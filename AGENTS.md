@@ -6,10 +6,11 @@ You can think of T3 Code as an open source "bring-your-own-subscription" alterna
 
 ## Serch Code fork compatibility
 
-- Work on `custom`. Keep `main` a fast-forward mirror of `upstream/main` (`pingdotgg/t3code`). Push fork changes only to `origin` (`SergioDevUni/serch-code`).
-- For every change, compare the affected upstream owners and callers. Prefer existing extension points, keep fork-specific code isolated, and preserve upstream defaults for ordinary providers and clients. Gate wire extensions on advertised capabilities.
-- Before handoff, check overlap with the latest upstream and run focused regressions for both upstream and custom behavior. Report conflicts or unverified paths explicitly. A clean Git merge alone does not establish compatibility.
-- Preserve the native Update button and the fork's own release feed. Follow [fork updates](docs/operations/fork-updates.md) when syncing or packaging. Keep the last working release available if merging, testing or packaging fails.
+- Develop on `custom`. Keep `main` a fast-forward mirror of `pingdotgg/t3code`. Push fork changes only to `origin` (`SergioDevUni/serch-code`).
+- Before each change, run `git fetch --no-tags upstream main`. Compare the affected files, owners and callers with `upstream/main`. Follow [fork updates](docs/operations/fork-updates.md) for setup or conflicts.
+- Prefer upstream extension points and small, isolated changes. Preserve upstream behavior for other providers and clients, gate wire extensions on advertised capabilities, and keep the native Update button and Serch Code feed working.
+- Before handoff, test both upstream and fork behavior. Check the actual candidate against freshly fetched upstream with `git merge-tree --write-tree HEAD upstream/main` for committed work. For uncommitted work, follow the [local check](docs/operations/fork-updates.md#local-check). Run `vp run check:changed upstream/main` before pushing.
+- Resolve conflicts in scope while preserving both sides' behavior. Report the upstream SHA, checks and any unverified paths. After a push, inspect the **Compatibility with upstream main** result. Treat a failed or missing check as unverified.
 
 ## What makes T3 Code special?
 

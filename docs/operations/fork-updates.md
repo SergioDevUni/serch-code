@@ -16,17 +16,32 @@ Import replaces both Serch Code folders and saves any previous folders beside th
 
 The workflow pins the latest stable upstream tag and skips versions already published. The first build uses v0.1.17 as its version because the fork already includes that tag and later main changes. Later tags must include the upstream changes already integrated. The workflow verifies the candidate, builds its matching WSL archive, packages Windows and checks the embedded GitHub feed and update files. Only the final job can push or publish. A failed build leaves the previous release available.
 
-## Sync and recovery
+## Local check
 
-On a fresh clone, add `upstream` once with `git remote add upstream https://github.com/pingdotgg/t3code.git`. Keep fork release tags separate from upstream tags. Never push upstream tags to the fork.
+On a fresh clone, add `upstream` once with `git remote add upstream https://github.com/pingdotgg/t3code.git`. Keep fork release tags separate with `git config remote.origin.tagOpt --no-tags`. Never push upstream tags to the fork.
+
+Start from a clean `custom` checkout. If work is already in progress, preserve it and skip the fast-forward until the checkout is clean.
 
 ```sh
-git config remote.origin.tagOpt --no-tags
 git fetch --no-tags origin custom main
-git fetch --no-tags upstream main
-git switch custom
 git merge --ff-only origin/custom
+git fetch --no-tags upstream main
+git rev-parse upstream/main
+git diff --name-only HEAD...upstream/main
 git merge-tree --write-tree HEAD upstream/main
+vp run check:changed upstream/main
 ```
+
+The merge check tests committed files only. To include tracked edits, run `git stash create` and substitute the returned SHA for `HEAD` in the merge check. This leaves the working tree and stash list intact. Untracked files are excluded. Check their paths against upstream and repeat the merge check after committing. Report any edits the check missed or any failure to refresh upstream.
+
+## Continuous checks
+
+[Upstream compatibility](../../.github/workflows/serch-compatibility.yml) runs on development branch pushes, mergeable pull requests into `custom`, daily on the default branch and on manual dispatch. It also checks `custom` when the branch advances during the Windows release workflow, since [GitHub suppresses push events from the workflow token](https://docs.github.com/en/actions/concepts/security/github_token).
+
+The job pins upstream main, checks a temporary merge, runs the repository's changed-file checks and exercises the desktop updater and sidebar. It cannot publish or change branches. Direct pushes land before the result arrives. For [PR conflicts with the base branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request), resolve the conflict before expecting a PR run.
+
+If a check fails, inspect the failing step and upstream SHA. Reproduce merge conflicts locally with `git merge-tree --write-tree <candidate> <upstream-sha>` after fetching both commits. Adapt the fork on `custom`, keep the last working release available and rerun the check. Integrate stable releases through the release workflow. Merging unreleased upstream changes into `custom` can put it ahead of the next stable tag.
+
+## Release recovery
 
 For a failed release merge, fetch the logged release SHA from upstream with `git fetch --no-tags upstream <sha>` and merge it into `custom` with `git merge --no-ff FETCH_HEAD`. Resolve conflicts at their source and run focused regressions plus `vp run check:changed`. Push only the reviewed result to `origin custom` and rerun the workflow. If GitHub blocks workflow-file changes, review those changes locally and fast-forward the mirror with `git push origin upstream/main:main` using a maintainer account. Never force a sync. If publication stopped at a draft, verify its target SHA before retrying.
