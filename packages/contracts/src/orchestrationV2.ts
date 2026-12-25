@@ -4697,6 +4697,8 @@ const OrchestrationV2ProjectionRecordField = Schema.Literals([
 export const OrchestrationV2GetThreadProjectionInput = Schema.Struct({
   threadId: ThreadId,
   acceptPrunedOffWindowMessages: Schema.optionalKey(Schema.Boolean),
+  /** Resolve missing per-turn counters from local history on explicit provider record reads. */
+  includeSessionUsage: Schema.optionalKey(Schema.Boolean),
   /** Optional record slices to load alongside `thread`; omitted loads the bounded snapshot. */
   fields: Schema.optionalKey(Schema.Array(OrchestrationV2ProjectionRecordField)),
   /** Narrow `"subagents"` to one subagent when `fields` includes it. */

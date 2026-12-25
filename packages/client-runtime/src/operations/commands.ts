@@ -460,6 +460,28 @@ const getProjection = (
     ...options,
   });
 
+export const getSessionUsage = Effect.fn("EnvironmentCommands.getSessionUsage")(function* (input: {
+  readonly threadId: ThreadId;
+  readonly lastTurnId: string | null;
+  readonly retryMissing: boolean;
+}) {
+  const read = () =>
+    getProjection(input.threadId, {
+      fields: ["providerThreads", "providerTurns"],
+      includeSessionUsage: true,
+    });
+  const records = yield* read();
+  // ACP can settle just before DSH flushes its final compressed frame.
+  if (
+    !input.retryMissing ||
+    records.providerTurns.some(
+      (turn) => turn.id === input.lastTurnId && turn.turnTokenUsage?.usageStatus === "complete",
+    )
+  )
+    return records;
+  return yield* read().pipe(Effect.delay(500));
+});
+
 // A dispatch uses the mode at commit time. Replaying after a lost reply could start a
 // new run under permissions another client raised, so recovery only reads the original run.
 export const confirmSideChatTurn = Effect.fn("EnvironmentCommands.confirmSideChatTurn")(

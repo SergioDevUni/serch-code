@@ -236,6 +236,7 @@ import {
   THREAD_RESUME_MAX_REPLAY_EVENTS,
   withLiveTextDeltas,
 } from "./orchestration-v2/ThreadStream.ts";
+import { resolveDshSessionUsage } from "./usage/dshSessionUsage.ts";
 import {
   buildBoundedThreadProjection,
   THREAD_HISTORY_PAGE_POLICY,
@@ -3096,6 +3097,7 @@ export const layerAuthAccessWsRpc = (currentSessionId: AuthSessionId) =>
 
 export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
   Effect.gen(function* () {
+    const usageContext = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
     const sql = yield* SqlClient.SqlClient;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
@@ -3179,6 +3181,11 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
         // Keep transcript-bearing slices behind the bounded snapshot window so callers cannot
         // materialize unbounded messages or turn items.
         const fields = input.fields;
+        const sessionUsage =
+          input.includeSessionUsage &&
+          fields?.length === 2 &&
+          fields.includes("providerThreads") &&
+          fields.includes("providerTurns");
         const canReadRecordSlice =
           fields !== undefined && !fields.includes("turnItems") && !fields.includes("messages");
         return Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
@@ -3188,9 +3195,11 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
                   .getThreadRecords(
                     input.threadId,
                     fields,
-                    input.subagentId !== undefined
-                      ? { subagentIds: [input.subagentId] }
-                      : undefined,
+                    sessionUsage
+                      ? { sessionUsageTurnsOnly: true }
+                      : input.subagentId !== undefined
+                        ? { subagentIds: [input.subagentId] }
+                        : undefined,
                   )
                   .pipe(
                     Effect.flatMap((records) => {
@@ -3200,11 +3209,17 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
                         );
                       }
                       const sliced = sliceProjection(records);
-                      return Effect.succeed(
-                        projectThreadProjectionForWire(
-                          omitCheckpointFiles
-                            ? omitProjectionCheckpointFilesForWire(sliced)
-                            : sliced,
+                      const resolved =
+                        sessionUsage && sliced.providerTurns.length && sliced.providerThreads.length
+                          ? resolveDshSessionUsage(sliced).pipe(Effect.provide(usageContext))
+                          : Effect.succeed(sliced);
+                      return resolved.pipe(
+                        Effect.map((projection) =>
+                          projectThreadProjectionForWire(
+                            omitCheckpointFiles
+                              ? omitProjectionCheckpointFilesForWire(projection)
+                              : projection,
+                          ),
                         ),
                       );
                     }),

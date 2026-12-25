@@ -24,6 +24,7 @@ import {
   createAtomCommandScheduler,
   createEnvironmentCommand,
   createEnvironmentRpcCommand,
+  createEnvironmentQueryAtomFamily,
   environmentConnectionAtom,
   provideAtomRuntime,
 } from "./runtime.ts";
@@ -36,6 +37,7 @@ import {
   resolveGuestMessage,
   cancelQueuedRun,
   confirmSideChatTurn,
+  getSessionUsage,
   deleteThread,
   editQueuedRun,
   interruptThreadTurn,
@@ -459,6 +461,12 @@ export function createThreadEnvironmentAtoms<R, E>(
   };
   return {
     ...commands,
+    sessionUsage: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:thread:session-usage",
+      execute: getSessionUsage,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+    }),
     regenerateTitle,
     rowActionsAtom,
     mcpSignedInAtom,

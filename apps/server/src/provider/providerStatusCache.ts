@@ -10,6 +10,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import { restoreAntigravityOrchestrator } from "./antigravityOrchestratorModels.ts";
 
 const decodeProviderStatusCache = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ServerProviderSchema),
@@ -79,7 +80,13 @@ export const hydrateCachedProvider = (input: {
   }
 
   const { message: _fallbackMessage, ...fallbackWithoutMessage } = input.fallbackProvider;
-  const models = mergeProviderModels(input.fallbackProvider.models, input.cachedProvider.models);
+  const cached = input.cachedProvider;
+  const models = mergeProviderModels(
+    input.fallbackProvider.models,
+    cached.driver === "antigravity" && cached.auth.status === "authenticated"
+      ? restoreAntigravityOrchestrator(cached.models)
+      : cached.models,
+  );
   const hydratedProvider: ServerProvider = {
     ...fallbackWithoutMessage,
     models: input.fallbackProvider.auth.subscriptionSharing

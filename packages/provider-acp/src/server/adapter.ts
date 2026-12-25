@@ -476,6 +476,14 @@ export interface AcpApprovalPresentation {
   readonly prompt?: string;
 }
 
+/** A second foreground prompt in the same session, only after a successful first reply. */
+interface AcpModelHandoff {
+  readonly model: string;
+  readonly planningInstruction: string;
+  readonly selectExecutor: Effect.Effect<void, EffectAcpErrors.AcpError>;
+  readonly executionInstruction: string;
+}
+
 export interface AcpAdapterFlavor {
   readonly buildAttachmentPrompt?: (input: {
     readonly text: string;
@@ -580,7 +588,7 @@ export interface AcpAdapterFlavor {
     readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
     readonly startResult: AcpSessionRuntime.AcpSessionRuntimeStartResult;
     readonly modelSelection: ModelSelection;
-  }) => Effect.Effect<string | undefined, EffectAcpErrors.AcpError>;
+  }) => Effect.Effect<string | AcpModelHandoff | undefined, EffectAcpErrors.AcpError>;
   /**
    * Model-selection option ids `applyModelSelection` sets itself under a
    * native id, which the generic option loop then skips (Kiro's
@@ -2143,6 +2151,9 @@ interface ActiveAcpTurn {
   readonly promptStarted: Deferred.Deferred<void, never>;
   promptUsage: EffectAcpSchema.Usage | undefined;
   promptUsageCount: number;
+  expectedUsageCount: number;
+  /** Direct prompt steers must not race a planner or the switch to its executor. */
+  readonly executorDispatched: Deferred.Deferred<void> | undefined;
   backgroundFinalizeGeneration: number;
   unsettledReplyVerifyGeneration: number;
   unsettledReplyVerifyFiber: Fiber.Fiber<void> | undefined;
@@ -3139,6 +3150,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           yield* resetPublishedCatalogKey;
         });
         const activeSelection = yield* Ref.make<ModelSelection | null>(null);
+        let configuredHandoff: AcpModelHandoff | undefined;
         const activeInteractionMode = yield* Ref.make<ProviderInteractionMode | null>(null);
         // Mode values configureSession left the agent in; a later difference is the agent's own change.
         const configuredModes = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
@@ -10078,7 +10090,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 modelSelection,
               })
               .pipe(Effect.mapError(rejectedModel));
-            if (applied !== undefined) yield* recordAppliedModel(applied);
+            configuredHandoff = typeof applied === "object" ? applied : undefined;
+            if (applied !== undefined)
+              yield* recordAppliedModel(typeof applied === "string" ? applied : applied.model);
           } else if (requestedModel.length > 0 && !(yield* applyCatalogModel())) {
             // The catalog can follow another picked option (a provider switch), so retry the
             // model after those apply. Without one, reject before changing the agent's settings.
@@ -10406,7 +10420,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   context.subagents.size > 0,
                   status,
                   flavor.geminiPromptUsage,
-                  !followsAgentWorkState && context.promptUsageCount < context.promptSequence,
+                  !followsAgentWorkState && context.promptUsageCount < context.expectedUsageCount,
                 ),
               }),
         });
@@ -11588,6 +11602,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
           return {
             prompt,
+            isNativeSlashCommand,
             sentInstructions,
             appContextEntries,
             compactionMarker,
@@ -11673,6 +11688,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           },
         ): Effect.Effect<void> => {
           const sequence = ++context.promptSequence;
+          context.expectedUsageCount += 1;
           const superseded = () => context.promptSequence !== sequence;
           const rollbackOfferedAppContext = () => {
             if (
@@ -12148,6 +12164,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 new Map(current).set(requestedSessionId, initialNativeMetadata),
               );
             }
+            const handoff =
+              turnInput.runtimePolicy.interactionMode === "plan" ||
+              !promptParts ||
+              promptParts.isNativeSlashCommand
+                ? undefined
+                : configuredHandoff;
             const context: ActiveAcpTurn = {
               input: turnInput,
               providerTurnId,
@@ -12208,6 +12230,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               promptStarted,
               promptUsage: undefined,
               promptUsageCount: 0,
+              expectedUsageCount: 0,
+              executorDispatched: handoff ? yield* Deferred.make<void>() : undefined,
               backgroundFinalizeGeneration: 0,
               unsettledReplyVerifyGeneration: 0,
               unsettledReplyVerifyFiber: undefined,
@@ -12453,15 +12477,49 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     sequence: ++context.appContextSequence,
                   }
                 : undefined;
+            const sendForeground = Effect.fnUntraced(function* (superseded: () => boolean) {
+              const send = (
+                prompt: ReadonlyArray<EffectAcpSchema.ContentBlock>,
+                dispatched = promptOptions.dispatched,
+              ) =>
+                sendPromptWhenIdle(
+                  context,
+                  () => runtime.prompt({ prompt }, { ...promptOptions, dispatched }),
+                  superseded,
+                );
+              if (!handoff) return yield* send(promptParts!.prompt);
+              const stopped = () => context.finalized || context.interrupted || superseded();
+              const planned = yield* send([
+                ...promptParts!.prompt,
+                { type: "text", text: handoff.planningInstruction },
+              ]);
+              if (planned.stopReason !== "end_turn" || stopped()) return planned;
+              yield* cancelUnsettledReplyVerification(context);
+              // Some agents report a clean stop for a failed generation. Let normal
+              // settlement surface that failure instead of executing a missing plan.
+              const outcome = yield* checkPromptOutcome?.(planned) ?? Effect.undefined;
+              if ((outcome && outcome !== "completed") || stopped()) return planned;
+              yield* closeTextStreams(context);
+              if (stopped()) return planned;
+              // Force the next turn to re-bind its planner, even on a failed switch.
+              yield* Ref.set(activeSelection, null);
+              if (planned.usage != null) {
+                context.promptUsage = addAcpUsage(context.promptUsage, planned.usage);
+                context.promptUsageCount += 1;
+              }
+              yield* handoff.selectExecutor;
+              if (stopped()) return { stopReason: "cancelled" as const };
+              context.expectedUsageCount += 1;
+              return yield* send(
+                [{ type: "text", text: handoff.executionInstruction }],
+                context.executorDispatched,
+              );
+            });
             yield* followPrompt(
               context,
               (superseded) =>
                 compactSession === undefined
-                  ? sendPromptWhenIdle(
-                      context,
-                      () => runtime.prompt({ prompt: promptParts!.prompt }, promptOptions),
-                      superseded,
-                    )
+                  ? sendForeground(superseded)
                   : Deferred.succeed(context.promptDispatched, undefined).pipe(
                       Effect.andThen(compactSession.compact(runtime, requestedSessionId)),
                       Effect.as({
@@ -12548,7 +12606,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   if (context.finalized || context.interrupted) return false;
                   if (
                     trackSteer &&
-                    ((yield* Ref.get(pendingRuntimeRequests)).size > 0 || agentRequests.size > 0)
+                    ((context.executorDispatched &&
+                      !(yield* Deferred.isDone(context.executorDispatched))) ||
+                      (yield* Ref.get(pendingRuntimeRequests)).size > 0 ||
+                      agentRequests.size > 0)
                   ) {
                     return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
                       driver,

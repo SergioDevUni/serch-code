@@ -719,6 +719,8 @@ export interface ProjectionRecordFilter {
     readonly withLaterWork?: true;
   };
   readonly providerTurnThreadIds?: ReadonlyArray<ProviderThreadId>;
+  /** Usage totals span the retained conversation, independent of transcript pagination. */
+  readonly sessionUsageTurnsOnly?: true;
   readonly runningProviderTurnsOnly?: true;
   /** Keeps the highest-ordinal turn of the selected provider thread. */
   readonly latestProviderTurnOnly?: true;
@@ -6694,7 +6696,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             : window === undefined
               ? sql<PayloadRow>`
             SELECT payload_json
-            FROM orchestration_v2_projection_provider_turns
+            FROM orchestration_v2_projection_provider_turns AS turn
             ${
               filter?.latestProviderTurnOnly === true && filter.providerTurnThreadIds?.length === 1
                 ? sql`INDEXED BY orchestration_v2_projection_provider_turns_thread_ordinal_idx`
@@ -6712,6 +6714,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   ? undefined
                   : []),
             )} = ${threadId}
+              ${
+                filter?.sessionUsageTurnsOnly
+                  ? sql`AND ${turnNotRolledBack}
+                AND provider_thread_id IN (
+                  SELECT provider_thread_id FROM orchestration_v2_projection_provider_threads
+                  WHERE thread_id = ${threadId} AND owner_node_id IS NULL
+                )`
+                  : sql``
+              }
               ${filter?.providerTurnIds === undefined ? sql`` : sql`AND provider_turn_id IN (SELECT value FROM json_each(${encodeIdList(filter.providerTurnIds)}))`}
               ${
                 recentRunIds === null
