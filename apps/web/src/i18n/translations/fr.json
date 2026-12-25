@@ -1,4 +1,5 @@
 {
+  "976cf407ec5371ce": "Version non officielle dérivée de T3 Code",
   "02a71092f364ea98": "Planificateur",
   "63fcae4eeba2dd95": "Exécuteur",
   "76413f68fb14b81c": "Agent unique",
@@ -11904,7 +11905,7 @@
   "5d79960ab601b701": "Choisir un raccourci",
   "2fbd421139ce3c29": "Revenir en arrière",
   "c4828c33d09ed09c": "Avancer",
-  "18600b36873c0a35": "Accueil T3 Code",
+  "6b9d8093274ea927": "Accueil Serch Code",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "one": [["count"], " pièce jointe"], "other": [["count"], " pièces jointes"] }]],
   "edb38fdc9f7c97fa": "Brouillon non envoyé",
   "90a349d827d1dcf5": "Abandonner le brouillon",

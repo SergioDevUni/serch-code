@@ -6707,7 +6707,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             : window === undefined
               ? sql<PayloadRow>`
             SELECT payload_json
-            FROM orchestration_v2_projection_provider_turns AS turn
+            FROM orchestration_v2_projection_provider_turns ${filter?.sessionUsageTurnsOnly ? sql`AS turn` : sql``}
             ${
               filter?.latestProviderTurnOnly === true && filter.providerTurnThreadIds?.length === 1
                 ? sql`INDEXED BY orchestration_v2_projection_provider_turns_thread_ordinal_idx`

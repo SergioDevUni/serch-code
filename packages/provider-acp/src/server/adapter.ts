@@ -2153,7 +2153,7 @@ interface ActiveAcpTurn {
   readonly promptStarted: Deferred.Deferred<void, never>;
   promptUsage: EffectAcpSchema.Usage | undefined;
   promptUsageCount: number;
-  expectedUsageCount: number;
+  pendingHandoff: AcpModelHandoff | undefined;
   /** Direct prompt steers must not race a planner or the switch to its executor. */
   readonly executorDispatched: Deferred.Deferred<void> | undefined;
   backgroundFinalizeGeneration: number;
@@ -10477,7 +10477,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   context.subagents.size > 0,
                   status,
                   flavor.geminiPromptUsage,
-                  !followsAgentWorkState && context.promptUsageCount < context.expectedUsageCount,
+                  !followsAgentWorkState && context.promptUsageCount < context.promptSequence,
                 ),
               }),
         });
@@ -11200,7 +11200,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         scheduleUnsettledReplyVerification = Effect.fn(
           "AcpAdapter.scheduleUnsettledReplyVerification",
         )(function* (context: ActiveAcpTurn) {
-          if (unsettledReplyVerifyGraceMillis === undefined) return;
+          if (unsettledReplyVerifyGraceMillis === undefined || context.pendingHandoff) return;
           yield* cancelUnsettledReplyVerification(context);
           if (
             followsAgentWorkState ||
@@ -11379,7 +11379,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               // Retirement stops background work the last check still saw, so a finished reply
               // does not make the turn completed.
               const stopsBackgroundWork = context.lastBackgroundProgressTokens !== undefined;
-              if (recorded === "completed" && !stopsBackgroundWork) {
+              if (recorded === "completed" && !stopsBackgroundWork && !context.pendingHandoff) {
                 yield* finalizeTurn(context, "completed");
                 return "retired" as const;
               }
@@ -11786,7 +11786,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           },
         ): Effect.Effect<void> => {
           const sequence = ++context.promptSequence;
-          context.expectedUsageCount += 1;
           const toolsBefore = context.tools.size;
           const superseded = () => context.promptSequence !== sequence;
           const rollbackOfferedAppContext = () => {
@@ -11901,38 +11900,82 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       )))
                       ? undefined
                       : outcome;
-                  const resumeWith = hiddenFailure?.resumeWith;
-                  if (
-                    hiddenFailure !== undefined &&
-                    resumeWith !== undefined &&
+                  const retry =
+                    hiddenFailure?.resumeWith !== undefined &&
                     steersWithPrompt &&
                     !context.outcomeResumed
-                  ) {
-                    context.outcomeResumed = true;
-                    yield* reportProviderRetry({
-                      sessionId: context.nativeThreadId,
-                      failure: hiddenFailure.failure,
-                    });
-                    yield* steerWithPrompt(
-                      {
-                        threadId: context.input.threadId,
-                        runId: context.input.runId,
-                        providerThread: context.input.providerThread,
-                        providerTurnId: context.providerTurnId,
-                        message: { ...context.input.message, text: resumeWith, attachments: [] },
-                      },
-                      false,
-                    ).pipe(
-                      Effect.catchCause(() =>
+                      ? hiddenFailure
+                      : undefined;
+                  // Keep a retry on the planner. A successful plan starts another prompt
+                  // with its own native log baseline, dispatch signals and watchdog.
+                  const next =
+                    !context.interrupted &&
+                    result.stopReason === "end_turn" &&
+                    outcome === undefined
+                      ? context.pendingHandoff
+                      : undefined;
+                  const text = retry?.resumeWith ?? next?.executionInstruction;
+                  if (text !== undefined) {
+                    if (retry) {
+                      context.outcomeResumed = true;
+                      yield* reportProviderRetry({
+                        sessionId: context.nativeThreadId,
+                        failure: retry.failure,
+                      });
+                    }
+                    if (next) {
+                      yield* closeTextStreams(context);
+                      yield* Ref.set(activeSelection, null);
+                      context.pendingHandoff = undefined;
+                    }
+                    yield* Effect.gen(function* () {
+                      if (context.finalized || context.interrupted) return;
+                      if (next) {
+                        yield* runtimeTransitionPermit.withPermit(
+                          Effect.gen(function* () {
+                            if (
+                              context.finalized ||
+                              context.interrupted ||
+                              (yield* Ref.get(activeTurn)) !== context ||
+                              (yield* Ref.get(runtimeCallbackGeneration)) !== settle.generation
+                            )
+                              return;
+                            yield* next.selectExecutor;
+                            context.turnOutcomeCheck = undefined;
+                            context.outcomeResumed = false;
+                          }),
+                        );
+                        if (context.finalized || context.interrupted) return;
+                      }
+                      yield* steerWithPrompt(
+                        {
+                          threadId: context.input.threadId,
+                          runId: context.input.runId,
+                          providerThread: context.input.providerThread,
+                          providerTurnId: context.providerTurnId,
+                          message: { ...context.input.message, text, attachments: [] },
+                        },
+                        false,
+                        next ? context.executorDispatched : undefined,
+                      );
+                    }).pipe(
+                      Effect.catchCause((cause) =>
                         runRuntimeCallbackAtGeneration(
                           settle.generation,
                           Effect.gen(function* () {
                             if (context.finalized || context.interrupted) return;
                             yield* requireRuntimeRestart;
                             yield* terminalizeOpenForegroundTools(context, "failed");
-                            yield* finalizeTurn(context, "failed", hiddenFailure.failure, {
+                            const failure =
+                              retry?.failure ??
+                              flavor.promptFailure?.(Cause.squash(cause)) ??
+                              makeProviderFailure({
+                                class: "provider_error",
+                                cause: Cause.squash(cause),
+                              });
+                            yield* finalizeTurn(context, "failed", failure, {
                               childTurnsContinue: hasSurvivingBackgroundWork(context),
-                              threadDisposition: hiddenFailure.threadDisposition,
+                              ...(retry ? { threadDisposition: retry.threadDisposition } : {}),
                             });
                           }),
                         ),
@@ -12339,7 +12382,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               promptStarted,
               promptUsage: undefined,
               promptUsageCount: 0,
-              expectedUsageCount: 0,
+              pendingHandoff: handoff,
               executorDispatched: handoff ? yield* Deferred.make<void>() : undefined,
               backgroundFinalizeGeneration: 0,
               unsettledReplyVerifyGeneration: 0,
@@ -12587,49 +12630,26 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     sequence: ++context.appContextSequence,
                   }
                 : undefined;
-            const sendForeground = Effect.fnUntraced(function* (superseded: () => boolean) {
-              const send = (
-                prompt: ReadonlyArray<EffectAcpSchema.ContentBlock>,
-                dispatched = promptOptions.dispatched,
-              ) =>
-                sendPromptWhenIdle(
-                  context,
-                  () => runtime.prompt({ prompt }, { ...promptOptions, dispatched }),
-                  superseded,
-                );
-              if (!handoff) return yield* send(promptParts!.prompt);
-              const stopped = () => context.finalized || context.interrupted || superseded();
-              const planned = yield* send([
-                ...promptParts!.prompt,
-                { type: "text", text: handoff.planningInstruction },
-              ]);
-              if (planned.stopReason !== "end_turn" || stopped()) return planned;
-              yield* cancelUnsettledReplyVerification(context);
-              // Some agents report a clean stop for a failed generation. Let normal
-              // settlement surface that failure instead of executing a missing plan.
-              const outcome = yield* checkPromptOutcome?.(planned) ?? Effect.undefined;
-              if ((outcome && outcome !== "completed") || stopped()) return planned;
-              yield* closeTextStreams(context);
-              if (stopped()) return planned;
-              // Force the next turn to re-bind its planner, even on a failed switch.
-              yield* Ref.set(activeSelection, null);
-              if (planned.usage != null) {
-                context.promptUsage = addAcpUsage(context.promptUsage, planned.usage);
-                context.promptUsageCount += 1;
-              }
-              yield* handoff.selectExecutor;
-              if (stopped()) return { stopReason: "cancelled" as const };
-              context.expectedUsageCount += 1;
-              return yield* send(
-                [{ type: "text", text: handoff.executionInstruction }],
-                context.executorDispatched,
-              );
-            });
             yield* followPrompt(
               context,
               (superseded) =>
                 compactSession === undefined
-                  ? sendForeground(superseded)
+                  ? sendPromptWhenIdle(
+                      context,
+                      () =>
+                        runtime.prompt(
+                          {
+                            prompt: handoff
+                              ? [
+                                  ...promptParts!.prompt,
+                                  { type: "text", text: handoff.planningInstruction },
+                                ]
+                              : promptParts!.prompt,
+                          },
+                          promptOptions,
+                        ),
+                      superseded,
+                    )
                   : Deferred.succeed(context.promptDispatched, undefined).pipe(
                       Effect.andThen(compactSession.compact(runtime, requestedSessionId)),
                       Effect.as({
@@ -12672,6 +12692,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const steerWithPrompt = Effect.fn("AcpAdapter.steerWithPrompt")(function* (
           turnInput: ProviderAdapter.ProviderAdapterSteerInput,
           trackSteer = true,
+          executorDispatched?: Deferred.Deferred<void>,
         ) {
           const isNativeSlashCommand = SLASH_COMMAND_PATTERN.test(
             turnInput.message.text.trimStart(),
@@ -12708,7 +12729,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       context.nativeThreadId,
                       context.turnOutcomeCheck,
                     );
-              const dispatched = yield* Deferred.make<void, never>();
+              const dispatched = executorDispatched ?? (yield* Deferred.make<void, never>());
               let pendingSteer: PendingPromptSteer | undefined;
               const steered = yield* runRuntimeCallbackAtGeneration(
                 generation,
@@ -12716,10 +12737,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   if (context.finalized || context.interrupted) return false;
                   if (
                     trackSteer &&
-                    ((context.executorDispatched &&
-                      !(yield* Deferred.isDone(context.executorDispatched))) ||
-                      (yield* Ref.get(pendingRuntimeRequests)).size > 0 ||
-                      agentRequests.size > 0)
+                    ((yield* Ref.get(pendingRuntimeRequests)).size > 0 || agentRequests.size > 0)
                   ) {
                     return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
                       driver,
@@ -12802,7 +12820,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   }
                   if (previousPromptSettled) {
                     context.promptWireSettled = yield* Deferred.make<void, never>();
-                    context.promptDispatched = yield* Deferred.make<void, never>();
+                    context.promptDispatched =
+                      executorDispatched ?? (yield* Deferred.make<void, never>());
                   }
                   context.inactivityOutcomeCheck = checkPromptOutcome;
                   if (promptInactivityTimeoutMillis !== undefined) {
@@ -13286,7 +13305,22 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             : {}),
           steerTurn: Effect.fn("AcpAdapter.steerTurn")(
             function* (turnInput) {
-              if (steersWithPrompt) return yield* steerWithPrompt(turnInput);
+              if (steersWithPrompt) {
+                // Reject immediately even while the executor switch owns the transition permit.
+                const active = yield* Ref.get(activeTurn);
+                if (
+                  active?.providerTurnId === turnInput.providerTurnId &&
+                  active.executorDispatched &&
+                  !(yield* Deferred.isDone(active.executorDispatched))
+                ) {
+                  return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                    driver,
+                    providerThreadId: turnInput.providerThread.id,
+                    providerTurnId: turnInput.providerTurnId,
+                  });
+                }
+                return yield* steerWithPrompt(turnInput);
+              }
               const steering = flavor.steering;
               // A text-only steer leaves attachments to the orchestrator's restart.
               if (

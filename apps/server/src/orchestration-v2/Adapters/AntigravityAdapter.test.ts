@@ -308,7 +308,11 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-"
     });
   const writePlannerStep = (
     index: number,
-    options?: { readonly status?: number; readonly withToolCall?: boolean },
+    options?: {
+      readonly status?: number;
+      readonly withToolCall?: boolean;
+      readonly blank?: boolean;
+    },
   ) =>
     Effect.sync(() => {
       const varint = (v: number) => {
@@ -329,7 +333,7 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-"
             field(1, Buffer.from("Running tool.")),
             field(7, field(1, Buffer.from("call_1"))),
           ])
-        : field(1, Buffer.from("Recovered reply."));
+        : field(1, Buffer.from(options?.blank ? "  " : "Recovered reply."));
       const db = new NodeSqlite.DatabaseSync(dbPath);
       try {
         db.exec(
@@ -798,6 +802,99 @@ describe("Antigravity Orchestrator", () => {
         assert.equal(agy.harness.providerTurns().at(-1)?.turnTokenUsage?.usageStatus, "partial");
       }).pipe(Effect.provide(layerSession)),
   );
+  it.effect("recovers one blank reply independently for the planner and executor", () =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("agy-retry-");
+      const agy = yield* openAgyHarness({
+        profileDirectory: profile.dir,
+        modelSelection: selection(),
+        runtime: {
+          ...runtime,
+          onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
+            const index = ctrl.prompts().length;
+            const blank = index === 1 || index === 3;
+            yield* profile.writePlannerStep(index, { blank });
+            yield* ctrl.emitSessionUpdate(u.msg(blank ? "  " : "Recovered reply."));
+            yield* ctrl.emitSessionUpdate(AGY_USAGE);
+            return END_TURN;
+          }),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("Do the work");
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.deepEqual(
+        agy
+          .controller()
+          .configWrites()
+          .filter((w) => w.configId === "model")
+          .map((w) => w.value),
+        [planner, executor],
+      );
+      assert.equal(agy.controller().prompts().length, 4);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("fails a silent executor even when the planner log shows a completed reply", () =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("agy-stall-");
+      const sent = yield* Deferred.make<void>();
+      const agy = yield* openAgyHarness({
+        profileDirectory: profile.dir,
+        modelSelection: selection(),
+        runtime: {
+          ...runtime,
+          onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
+            if (ctrl.prompts().length === 1) {
+              yield* profile.writePlannerStep(0, { status: 3 });
+              yield* ctrl.emitSessionUpdate(u.msg("Planner done."));
+              yield* ctrl.emitSessionUpdate(AGY_USAGE);
+              return END_TURN;
+            }
+            yield* ctrl.emitSessionUpdate(AGY_USAGE);
+            yield* Deferred.succeed(sent, undefined);
+            return yield* Effect.never;
+          }),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("Do the work");
+      yield* Deferred.await(sent);
+      yield* TestClock.adjust("15 minutes");
+      assert.equal((yield* turn.awaitTerminal()).status, "failed");
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("keeps a soft stop behind an in-flight executor model write", () =>
+    Effect.gen(function* () {
+      const switching = yield* Deferred.make<void>();
+      const resume = yield* Deferred.make<void>();
+      const agy = yield* openAgyHarness({
+        modelSelection: selection(),
+        runtime: {
+          ...runtime,
+          onSetConfigOption: Effect.fnUntraced(function* (_, value) {
+            if (value === executor) {
+              yield* Deferred.succeed(switching, undefined);
+              yield* Deferred.await(resume);
+            }
+            return { configOptions: optionsFor(String(value)) };
+          }),
+          onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
+            yield* ctrl.emitSessionUpdate(u.msg("Ready."));
+            yield* ctrl.emitSessionUpdate(AGY_USAGE);
+            return END_TURN;
+          }),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("Start");
+      yield* Deferred.await(switching);
+      const stop = yield* Effect.forkChild(turn.interrupt({}), { startImmediately: true });
+      yield* Deferred.succeed(resume, undefined);
+      yield* Fiber.join(stop);
+      assert.equal((yield* turn.awaitTerminal()).status, "interrupted");
+      assert.equal(agy.controller().prompts().length, 1);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
   it.effect("never starts the executor after a cancelled planner", () =>
     Effect.gen(function* () {
       const agy = yield* openAgyHarness({

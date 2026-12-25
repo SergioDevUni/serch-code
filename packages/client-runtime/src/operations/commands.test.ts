@@ -63,6 +63,7 @@ import {
   revertThreadCheckpoint,
   resumeThreadQueue,
   startThreadTurn,
+  getSessionUsage,
   stopThreadSession,
 } from "./commands.ts";
 
@@ -94,6 +95,7 @@ const makeSupervisor = Effect.fn("TestEnvironmentCommands.makeSupervisor")(funct
   readonly projectionRequests?: ThreadId[];
   readonly projectionInputs?: OrchestrationV2GetThreadProjectionInput[];
   readonly advertiseThreadStop?: boolean;
+  readonly advertiseSessionUsage?: boolean;
 }) {
   const client = {
     [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command: OrchestrationV2Command) =>
@@ -142,6 +144,7 @@ const makeSupervisor = Effect.fn("TestEnvironmentCommands.makeSupervisor")(funct
       environment: {
         capabilities: {
           repositoryIdentity: true,
+          ...(input.advertiseSessionUsage ? { sessionUsage: true } : {}),
           ...(input.advertiseThreadStop === true ? { threadStop: true } : {}),
         },
       },
@@ -1149,6 +1152,29 @@ describe("V2 environment commands", () => {
           { type: "thread.stop", commandId: "lineage-stop", threadId: childThreadId },
         ]);
       }).pipe(Effect.provide(layerTestRandom)),
+  );
+
+  it.effect("only reads rollback-filtered usage from hosts that advertise it", () =>
+    Effect.gen(function* () {
+      for (const advertiseSessionUsage of [false, true]) {
+        const projectionInputs: OrchestrationV2GetThreadProjectionInput[] = [];
+        const supervisor = yield* makeSupervisor({
+          commands: [],
+          projects: [],
+          projectionInputs,
+          advertiseSessionUsage,
+        });
+        const result = yield* getSessionUsage({
+          threadId: v2ThreadId,
+          lastTurnId: null,
+          retryMissing: false,
+        }).pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor));
+        expect(result).toEqual(advertiseSessionUsage ? v2Projection : null);
+        expect(projectionInputs.map((request) => request.includeSessionUsage)).toEqual(
+          advertiseSessionUsage ? [true] : [],
+        );
+      }
+    }),
   );
 
   it.effect("stops a thread without relying on background work in the history window", () =>

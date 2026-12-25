@@ -1,0 +1,208 @@
+name: Serch Code Windows releases
+
+on:
+  schedule:
+    - cron: "27 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish after verification
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: serch-windows-stable
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.repository == 'SergioDevUni/serch-code' && github.ref == 'refs/heads/custom'
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      revision: ${{ steps.release.outputs.revision }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/pingdotgg/t3code/releases/latest --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | sort -V | tail -1)
+          if [[ -n "$published" && "$(printf '%s\n' "$published" "$tag" | sort -V | tail -1)" == "$published" ]]; then
+            echo "Already serving $published"
+            exit 0
+          fi
+          revision=$(gh api "repos/pingdotgg/t3code/commits/$tag" --jq .sha)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: discover
+    if: needs.discover.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    env:
+      TAG: ${{ needs.discover.outputs.tag }}
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - name: Check stable ancestry
+        env:
+          REVISION: ${{ needs.discover.outputs.revision }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git main
+          mirror=$(git rev-parse FETCH_HEAD)
+          git merge-base --is-ancestor "$REVISION" "$mirror"
+          integrated=$(git merge-base "$mirror" HEAD)
+          # The initial fork already contains changes after 0.1.17.
+          if [[ "$TAG" != v0.1.17 ]]; then
+            git merge-base --is-ancestor "$integrated" "$REVISION"
+          fi
+      - uses: ./.github/actions/serch-source
+        id: source
+        with:
+          revision: ${{ needs.discover.outputs.revision }}
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Verify fork and upstream behavior
+        run: |
+          vp test run apps/server/src/orchestration-v2/Adapters/{AntigravityAdapter,AcpAdapter}.test.ts apps/server/src/provider/acp/AntigravityTurnOutcome.test.ts apps/server/src/provider/providerStatusCache.test.ts apps/server/src/usage/dshSessionUsage.test.ts packages/client-runtime/src/operations/commands.test.ts apps/web/src/components/chat/{sessionUsage.logic,threadDetailsItems}.test.ts apps/desktop/src/app/{DesktopAppIdentity,DesktopClerk,DesktopUserData}.test.ts apps/desktop/src/updates/DesktopUpdates.test.ts scripts/build-desktop-artifact.test.ts
+          apps/web/node_modules/.bin/playwright install --with-deps chromium
+          vp test run apps/web/src/components/chat/{AntigravityOrchestrator,ThreadDetailsPanel}.browser.test.tsx
+      - name: Build matching WSL runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf libsecret-1-dev
+          export APP_VERSION="${TAG#v}"
+          vp run --filter t3 build
+          node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+          node apps/server/scripts/cli.ts build-exe --verbose
+          cargo build --release --locked --manifest-path native/resource-monitor/Cargo.toml
+          mkdir -p monitor/linux-x64
+          cp native/resource-monitor/target/release/t3-resource-monitor monitor/linux-x64/
+          node scripts/build-cli-archive.ts --platform linux --arch x64 --version "$APP_VERSION" --resource-monitor-dir monitor
+          node scripts/smoke-cli-archive.ts --archive release-cli/*.tar.gz --expect-version "$APP_VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wsl
+          path: release-cli/*.tar.gz
+          if-no-files-found: error
+          retention-days: 2
+
+  package:
+    needs: [discover, verify]
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env:
+      TAG: ${{ needs.discover.outputs.tag }}
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: SergioDevUni/serch-code
+      T3CODE_DESKTOP_WINDOWS_FILE_LIMIT: "450"
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/serch-source
+        id: source
+        with:
+          revision: ${{ needs.discover.outputs.revision }}
+      - shell: bash
+        run: test "$(git rev-parse HEAD)" = "${{ needs.verify.outputs.commit }}"
+      - uses: ./.github/actions/setup-ci-deps
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: wsl
+          path: wsl
+      - name: Package and verify the fork feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 --build-version "$version" --wsl-runtime "$GITHUB_WORKSPACE/wsl/t3-$version-linux-x64.tar.gz" --keep-stage
+          temp=$(cygpath -u "$(node -p "require('node:os').tmpdir()")")
+          feed=("$temp"/t3code-desktop-win-stage-*/app/dist/win-unpacked/resources/app-update.yml)
+          test "${#feed[@]}" = 1
+          test -s "$(dirname "${feed[0]}")/Import-T3Code.ps1"
+          grep -Eq '^owner: SergioDevUni[[:space:]]*$' "${feed[0]}"
+          grep -Eq '^repo: serch-code[[:space:]]*$' "${feed[0]}"
+          test -s "release/Serch-Code-$version-x64.exe"
+          test -s "release/Serch-Code-$version-x64.exe.blockmap"
+          grep -F "version: $version" release/latest.yml
+          grep -F "path: Serch-Code-$version-x64.exe" release/latest.yml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows
+          path: |
+            release/Serch-Code-*.exe
+            release/Serch-Code-*.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [discover, verify, package]
+    if: github.event_name == 'schedule' || inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.discover.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/serch-source
+        id: source
+        with:
+          revision: ${{ needs.discover.outputs.revision }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows
+          path: release
+      - name: Promote only the verified revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXPECTED: ${{ needs.verify.outputs.commit }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          test "$(git ls-remote origin refs/heads/custom | cut -f1)" = "$GITHUB_SHA"
+          test "$(gh api repos/pingdotgg/t3code/releases/latest --jq .tag_name)" = "$TAG"
+          gh auth setup-git
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git main
+          mirror=$(git rev-parse FETCH_HEAD)
+          git merge-base --is-ancestor origin/main "$mirror"
+          git push --atomic origin HEAD:refs/heads/custom "$mirror:refs/heads/main"
+          if gh release view "$TAG" --json isDraft --jq .isDraft | grep -qx true; then
+            test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$EXPECTED"
+            gh release upload "$TAG" --clobber release/*
+          else
+            gh release create "$TAG" --target "$EXPECTED" --draft --title "Serch Code $TAG" --notes "Unofficial Windows x64 fork based on T3 Code. Unsigned installer. Source $EXPECTED, upstream ${{ needs.discover.outputs.revision }}." release/*
+          fi
+          gh release edit "$TAG" --draft=false --latest

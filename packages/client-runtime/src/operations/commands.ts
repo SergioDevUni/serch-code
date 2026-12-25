@@ -466,6 +466,10 @@ export const getSessionUsage = Effect.fn("EnvironmentCommands.getSessionUsage")(
   readonly lastTurnId: string | null;
   readonly retryMissing: boolean;
 }) {
+  // Stock servers ignore includeSessionUsage and return rolled-back turns without
+  // the runs and attempts needed to identify them. Never report those as totals.
+  const { environment } = yield* getInitialServerConfig();
+  if (environment.capabilities.sessionUsage !== true) return null;
   const read = () =>
     getProjection(input.threadId, {
       fields: ["providerThreads", "providerTurns"],

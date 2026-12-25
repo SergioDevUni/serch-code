@@ -4,6 +4,13 @@ T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provid
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
+## Serch Code fork compatibility
+
+- Work on `custom`. Keep `main` a fast-forward mirror of `upstream/main` (`pingdotgg/t3code`). Push fork changes only to `origin` (`SergioDevUni/serch-code`).
+- For every change, compare the affected upstream owners and callers. Prefer existing extension points, keep fork-specific code isolated, and preserve upstream defaults for ordinary providers and clients. Gate wire extensions on advertised capabilities.
+- Before handoff, check overlap with the latest upstream and run focused regressions for both upstream and custom behavior. Report conflicts or unverified paths explicitly. A clean Git merge alone does not establish compatibility.
+- Preserve the native Update button and the fork's own release feed. Follow [fork updates](docs/operations/fork-updates.md) when syncing or packaging. Keep the last working release available if merging, testing or packaging fails.
+
 ## What makes T3 Code special?
 
 We have over 500,000 users who love T3 Code. It's important we maintain the things they love as we continue to iterate on the product. Here's a brief list of the things we can never compromise on.

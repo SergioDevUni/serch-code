@@ -36,6 +36,7 @@
 
 !macro customInstall
   !ifndef DO_NOT_CREATE_START_MENU_SHORTCUT
+    CreateShortCut "$SMPROGRAMS\Serch Code - Import T3 Code data.lnk" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -STA -WindowStyle Hidden -File "$INSTDIR\resources\Import-T3Code.ps1"' "$appExe" 0
     ${IfNot} ${FileExists} "$newStartMenuLink"
       !insertmacro createMenuDirectory
       CreateShortCut "$newStartMenuLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
@@ -51,4 +52,8 @@
     HideWindow
     ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
   ${EndIf}
+!macroend
+
+!macro customUnInstall
+  Delete "$SMPROGRAMS\Serch Code - Import T3 Code data.lnk"
 !macroend

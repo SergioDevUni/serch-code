@@ -4,7 +4,7 @@ import type { Icon } from "../Icons";
  * Official DeepSeek whale SVG mark (Simple Icons / DeepSeek brand mark) for local `dsh` ACP provider instances.
  * Kept in a standalone module so upstream rebases on ProviderInstanceIcon stay minimal.
  */
-export const DeepSeekWhaleIcon: Icon = ({ style, ...props }) => (
+const DeepSeekWhaleIcon: Icon = ({ style, ...props }) => (
   <svg
     viewBox="0 0 24 24"
     fill="none"

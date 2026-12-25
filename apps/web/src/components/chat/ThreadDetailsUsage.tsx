@@ -623,6 +623,7 @@ export function UsageRow({
   ariaValue = value,
   description = [],
   tooltip,
+  muted = false,
   stacked = false,
   opensUsage = false,
 }: {
@@ -637,6 +638,7 @@ export function UsageRow({
   /** Tooltip details a screen reader reads after the value, as part of the row's name. */
   readonly description?: readonly string[];
   readonly tooltip: ReactNode;
+  readonly muted?: boolean;
   readonly stacked?: boolean;
   readonly opensUsage?: boolean;
 }) {
@@ -685,7 +687,9 @@ export function UsageRow({
                       ? "bg-warning"
                       : stacked
                         ? "bg-primary/75"
-                        : "bg-foreground/80",
+                        : muted
+                          ? "bg-muted-foreground"
+                          : "bg-foreground/80",
                 )}
                 style={{ width: `max(${fill}%, 6px)` }}
               />

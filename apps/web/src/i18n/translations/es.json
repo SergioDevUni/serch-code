@@ -1,4 +1,5 @@
 {
+  "976cf407ec5371ce": "Versión no oficial basada en T3 Code",
   "02a71092f364ea98": "Planificador",
   "63fcae4eeba2dd95": "Ejecutor",
   "76413f68fb14b81c": "Agente único",
@@ -11841,7 +11842,7 @@
   "5d79960ab601b701": "Elegir atajo",
   "2fbd421139ce3c29": "Atrás",
   "c4828c33d09ed09c": "Adelante",
-  "18600b36873c0a35": "Inicio de T3 Code",
+  "6b9d8093274ea927": "Inicio de Serch Code",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "one": [["count"], " adjunto"], "other": [["count"], " adjuntos"] }]],
   "edb38fdc9f7c97fa": "Borrador sin enviar",
   "90a349d827d1dcf5": "Descartar borrador",

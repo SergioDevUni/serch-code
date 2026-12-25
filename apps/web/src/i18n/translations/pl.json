@@ -1,4 +1,5 @@
 {
+  "976cf407ec5371ce": "Nieoficjalny fork T3 Code",
   "02a71092f364ea98": "Planista",
   "63fcae4eeba2dd95": "Wykonawca",
   "76413f68fb14b81c": "Jeden agent",
@@ -12535,7 +12536,7 @@
   "5d79960ab601b701": "Wybierz skrót",
   "2fbd421139ce3c29": "Wstecz",
   "c4828c33d09ed09c": "Do przodu",
-  "18600b36873c0a35": "Strona główna T3 Code",
+  "6b9d8093274ea927": "Strona główna Serch Code",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "few": [["count"], " załączniki"], "many": [["count"], " załączników"], "one": [["count"], " załącznik"], "other": [["count"], " załączników"] }]],
   "edb38fdc9f7c97fa": "Niewysłany szkic",
   "90a349d827d1dcf5": "Odrzuć szkic",

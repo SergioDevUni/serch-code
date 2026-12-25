@@ -1,4 +1,5 @@
 {
+  "976cf407ec5371ce": "Inoffizieller Fork von T3 Code",
   "02a71092f364ea98": "Planer",
   "63fcae4eeba2dd95": "Ausführung",
   "76413f68fb14b81c": "Einzelner Agent",
@@ -12095,7 +12096,7 @@
   "5d79960ab601b701": "Tastenkürzel wählen",
   "2fbd421139ce3c29": "Zurück",
   "c4828c33d09ed09c": "Vorwärts",
-  "18600b36873c0a35": "T3-Code-Startseite",
+  "6b9d8093274ea927": "Serch-Code-Startseite",
   "aba2fe3ecdb4e1ed": [["count", "plural", { "one": [["count"], " Anhang"], "other": [["count"], " Anhänge"] }]],
   "edb38fdc9f7c97fa": "Nicht gesendeter Entwurf",
   "90a349d827d1dcf5": "Entwurf verwerfen",

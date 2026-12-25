@@ -36,12 +36,16 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
     readonly appDataDirectory: string;
     readonly userDataDirectoryOverride?: string | undefined;
     readonly isDevelopment: boolean;
+    readonly isPackaged?: boolean;
     readonly platform: NodeJS.Platform;
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     if (input.isDevelopment && input.userDataDirectoryOverride !== undefined) {
       return path.resolve(input.userDataDirectoryOverride);
+    }
+    if (input.platform === "win32" && input.isPackaged && !input.isDevelopment) {
+      return path.join(input.appDataDirectory, "serch-code");
     }
     const names = input.isDevelopment
       ? { current: "t3code-dev", legacy: "T3 Code (Dev)" }

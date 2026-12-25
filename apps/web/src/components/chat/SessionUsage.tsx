@@ -53,7 +53,7 @@ export function SessionUsage({ threadRef }: { threadRef: ScopedThreadRef }) {
   );
 }
 
-export function SessionUsageView({
+function SessionUsageView({
   summary,
   cost,
   loading,
