@@ -34,6 +34,14 @@ vp run check:changed upstream/main
 
 The merge check tests committed files only. To include tracked edits, run `git stash create` and substitute the returned SHA for `HEAD` in the merge check. This leaves the working tree and stash list intact. Untracked files are excluded. Check their paths against upstream and repeat the merge check after committing. Report any edits the check missed or any failure to refresh upstream.
 
+## Before pushing
+
+Run `vp i` when setting up a clone. On `custom`, verify that `vp hooks status` shows an enabled dispatcher and lists `pre-push`. Run `vp hooks enable` to restore a missing or disabled dispatcher. Confirm that `git remote get-url upstream` points to `pingdotgg/t3code`. Push from a checkout containing the hook. The unmodified `main` mirror lacks it.
+
+The [pre-push hook](../../.vite-hooks/pre-push) fetches upstream main once and simulates a merge for each outgoing development branch tip. It skips the `main` mirror, tags and deletions. It leaves your checkout and index untouched. Keep running the local changed-file checks above.
+
+If a fetch fails, restore connectivity or correct the remote and retry. A conflict stops the entire push. Use the two SHAs printed by the hook with `git merge-tree --write-tree <outgoing-sha> <upstream-sha>` to reproduce it. Adapt the affected fork changes, commit and retry. Avoid pulling unreleased upstream changes into `custom` just to pass the check.
+
 ## Continuous checks
 
 [Upstream compatibility](../../.github/workflows/serch-compatibility.yml) runs on development branch pushes, mergeable pull requests into `custom`, daily on the default branch and on manual dispatch. It also checks `custom` when the branch advances during the Windows release workflow, since [GitHub suppresses push events from the workflow token](https://docs.github.com/en/actions/concepts/security/github_token).
