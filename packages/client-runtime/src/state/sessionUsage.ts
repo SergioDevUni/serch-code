@@ -15,13 +15,11 @@ import {
   type SessionCost,
   type SessionUsageRow,
 } from "@t3tools/shared/sessionUsage";
-import { inputCacheHitRate } from "@t3tools/shared/usageMerge";
 import { keptProviderTurns } from "./contextWindow.ts";
 import type { ThreadStructure } from "./shell.ts";
 
 export {
   DEFAULT_SESSION_USAGE_LIMIT,
-  inputCacheHitRate,
   summarizeSession,
   summarizeSessionCost,
   type SessionCost,
@@ -34,7 +32,7 @@ export interface SessionUsageRevision {
   readonly retryMissing: boolean;
 }
 
-export function sessionTurns(projection: ThreadStructure) {
+function sessionTurns(projection: ThreadStructure) {
   const roots = new Map(
     projection.providerThreads
       .filter((t) => t.appThreadId === projection.thread.id && t.ownerNodeId === null)

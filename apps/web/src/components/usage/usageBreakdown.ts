@@ -49,8 +49,6 @@ export function cacheHitRate({ tokens }: ModelTotals): number | null {
   return inputCacheHitRate(tokens.cachedInputTokens, input);
 }
 
-export { inputCacheHitRate };
-
 /** Effective USD per million priced tokens, or `null` when none were priced. */
 export function costPerMillionTokens(model: ModelTotals): number | null {
   const pricedTokens = model.totalTokens - model.unpricedTokens;

@@ -10,7 +10,7 @@ import * as DateTime from "effect/DateTime";
 import { inputCacheHitRate } from "./usageMerge.ts";
 
 export const DEFAULT_SESSION_USAGE_LIMIT = 10;
-export const MAX_SESSION_USAGE_LIMIT = 500;
+const MAX_SESSION_USAGE_LIMIT = 500;
 
 export function clampSessionUsageLimit(limit: number | undefined): number {
   if (limit === undefined || !Number.isFinite(limit)) return DEFAULT_SESSION_USAGE_LIMIT;
