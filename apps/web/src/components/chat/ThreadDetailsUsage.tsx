@@ -613,6 +613,12 @@ function LimitRow({
   );
 }
 
+const contextFill = {
+  normal: "bg-context-fill",
+  warning: "bg-context-warning",
+  error: "bg-context-error",
+};
+
 /** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
 export function UsageRow({
   label,
@@ -666,14 +672,21 @@ export function UsageRow({
           )
         }
       >
-        <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
+        <span
+          className={cn(
+            "max-w-28 truncate group-hover:text-foreground",
+            stacked ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
           {label}
         </span>
         {fill !== null ? (
           <span
             className={cn(
-              "relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline",
-              stacked && "col-span-2 row-start-2 h-1",
+              "relative rounded-full forced-colors:outline",
+              stacked
+                ? "col-span-2 row-start-2 h-1 bg-context-track"
+                : "h-[3px] bg-muted-foreground/30 dark:bg-muted-foreground/20",
             )}
           >
             {fill > 0 ? (
@@ -681,12 +694,12 @@ export function UsageRow({
                 className={cn(
                   "absolute inset-y-0 left-0 rounded-full",
                   "forced-colors:bg-[Highlight]",
-                  tone === "error"
-                    ? "bg-error"
-                    : tone === "warning"
-                      ? "bg-warning"
-                      : stacked
-                        ? "bg-primary/75"
+                  stacked
+                    ? contextFill[tone ?? "normal"]
+                    : tone === "error"
+                      ? "bg-error"
+                      : tone === "warning"
+                        ? "bg-warning"
                         : muted
                           ? "bg-muted-foreground"
                           : "bg-foreground/80",
@@ -697,7 +710,7 @@ export function UsageRow({
             {tick !== null ? (
               <span
                 aria-hidden
-                className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground/75"
+                className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground ring-1 ring-popover"
                 style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
               />
             ) : null}
@@ -714,7 +727,9 @@ export function UsageRow({
                 ? "text-warning-foreground"
                 : fill === null
                   ? "text-muted-foreground"
-                  : "text-foreground/80",
+                  : stacked
+                    ? "text-foreground"
+                    : "text-foreground/80",
           )}
         >
           {value}

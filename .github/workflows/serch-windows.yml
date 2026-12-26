@@ -80,7 +80,7 @@ jobs:
       - uses: ./.github/actions/setup-ci-deps
       - name: Verify fork and upstream behavior
         run: |
-          vp test run apps/server/src/orchestration-v2/Adapters/{AntigravityAdapter,AcpAdapter}.test.ts apps/server/src/provider/acp/AntigravityTurnOutcome.test.ts apps/server/src/provider/providerStatusCache.test.ts apps/server/src/usage/dshSessionUsage.test.ts packages/client-runtime/src/operations/commands.test.ts apps/web/src/components/chat/{sessionUsage.logic,threadDetailsItems}.test.ts apps/desktop/src/app/{DesktopAppIdentity,DesktopClerk,DesktopUserData}.test.ts apps/desktop/src/updates/DesktopUpdates.test.ts scripts/build-desktop-artifact.test.ts
+          vp test run apps/server/src/orchestration-v2/Adapters/{AntigravityAdapter,AcpAdapter}.test.ts apps/server/src/provider/acp/AntigravityTurnOutcome.test.ts apps/server/src/provider/providerStatusCache.test.ts apps/server/src/usage/dshSessionUsage.test.ts packages/client-runtime/src/operations/commands.test.ts packages/client-runtime/src/state/sessionUsage.test.ts apps/web/src/components/chat/threadDetailsItems.test.ts apps/desktop/src/app/{DesktopAppIdentity,DesktopClerk,DesktopUserData}.test.ts apps/desktop/src/updates/DesktopUpdates.test.ts scripts/build-desktop-artifact.test.ts
           apps/web/node_modules/.bin/playwright install --with-deps chromium
           vp test run apps/web/src/components/chat/{AntigravityOrchestrator,ThreadDetailsPanel}.browser.test.tsx
       - name: Build matching WSL runtime

@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import {
+  DEFAULT_SESSION_USAGE_LIMIT,
+  hasVisibleSessionUsage,
+  resolveSessionUsageSummary,
+  sessionRevision,
+  type SessionUsageSummary,
+} from "@t3tools/client-runtime/state/session-usage";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { ChartNoAxesColumnIcon, ChevronRightIcon } from "lucide-react";
@@ -9,9 +15,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { Button } from "../ui/button";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
-import { sessionRevision, sessionTurns, summarizeSession } from "./sessionUsage.logic";
 
-type Cost = ContextWindowSnapshot["cost"] | undefined;
 const toggle =
   "flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md py-1 font-medium text-foreground/90 hover:bg-muted/50 focus-visible:outline-ring [&::-webkit-details-marker]:hidden";
 const row =
@@ -19,6 +23,12 @@ const row =
 
 export function SessionUsage({ threadRef }: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
+  const [limitState, setLimitState] = useState<{ threadId: string; limit: number }>({
+    threadId: threadRef.threadId,
+    limit: DEFAULT_SESSION_USAGE_LIMIT,
+  });
+  const limit =
+    limitState.threadId === threadRef.threadId ? limitState.limit : DEFAULT_SESSION_USAGE_LIMIT;
   // Transcript pages do not restore omitted provider records. Keep this query mounted even
   // after the last older page is loaded, and use live events only to invalidate it.
   const revision = useAtomValue(
@@ -28,11 +38,23 @@ export function SessionUsage({ threadRef }: { threadRef: ScopedThreadRef }) {
     revision
       ? threadEnvironment.sessionUsage({
           environmentId: threadRef.environmentId,
-          input: { threadId: threadRef.threadId, ...revision },
+          input: { threadId: threadRef.threadId, ...revision, limit },
         })
       : null,
   );
-  if (!query.data) {
+  const freshSummary = query.data ? resolveSessionUsageSummary(query.data, limit) : null;
+  const [cached, setCached] = useState<{
+    readonly threadId: string;
+    readonly summary: SessionUsageSummary;
+  } | null>(null);
+  if (
+    freshSummary !== null &&
+    (cached?.threadId !== threadRef.threadId || cached.summary !== freshSummary)
+  ) {
+    setCached({ threadId: threadRef.threadId, summary: freshSummary });
+  }
+  const summary = freshSummary ?? (cached?.threadId === threadRef.threadId ? cached.summary : null);
+  if (!summary) {
     if (!revision || query.isPending) return null;
     return (
       <ThreadDetailsSection headingId="thread-session-usage" title={gt`Session usage`}>
@@ -40,32 +62,34 @@ export function SessionUsage({ threadRef }: { threadRef: ScopedThreadRef }) {
       </ThreadDetailsSection>
     );
   }
-  const { turns, cost, lastMissing } = sessionTurns(query.data);
-  const summary = summarizeSession(turns);
-  if (!summary.rows.length || (!summary.measured && !lastMissing && !cost)) return null;
+  if (!hasVisibleSessionUsage(summary)) return null;
   return (
     <SessionUsageView
       key={threadRef.threadId}
       summary={summary}
-      cost={cost}
       loading={query.isPending}
+      onShowMore={() =>
+        setLimitState({
+          threadId: threadRef.threadId,
+          limit: limit + DEFAULT_SESSION_USAGE_LIMIT,
+        })
+      }
     />
   );
 }
 
 function SessionUsageView({
   summary,
-  cost,
   loading,
+  onShowMore,
 }: {
-  summary: ReturnType<typeof summarizeSession>;
-  cost: Cost;
+  summary: SessionUsageSummary;
   loading: boolean;
+  onShowMore: () => void;
 }) {
   const gt = useGT();
   const locale = useFormattingLocale();
-  const [limit, setLimit] = useState(10);
-  const { input, output, cached, rate, speed, rows, measured } = summary;
+  const { input, output, cached, rate, speed, rows, measured, totalTurns, hasMore, cost } = summary;
   const number = (value: number | null) =>
     value === null ? gt`N/A` : value.toLocaleString(locale);
   const percent = (value: number | null) =>
@@ -78,7 +102,13 @@ function SessionUsageView({
         });
   const title = gt`Session usage`;
   const amount = cost ? cost.amount.toLocaleString(locale, { maximumFractionDigits: 6 }) : null;
-  const complete = measured === rows.length;
+  const costLabel =
+    cost === null
+      ? null
+      : `${cost.estimated ? "≈ " : ""}${amount} ${cost.currency}${
+          cost.pricedTurns < cost.totalTurns ? ` (${cost.pricedTurns}/${cost.totalTurns})` : ""
+        }`;
+  const complete = measured === totalTurns;
   return (
     <ThreadDetailsSection title={title} headingId="thread-session-usage" showHeading={false}>
       <details open className="group/session mx-2.5 text-xs tabular-nums">
@@ -98,7 +128,7 @@ function SessionUsageView({
             {loading
               ? gt`Loading usage…`
               : measured
-                ? gt`Totals for ${{ count: measured }} of ${{ total: rows.length }} turns`
+                ? gt`Totals for ${{ count: measured }} of ${{ total: totalTurns }} turns`
                 : gt`Token usage unavailable`}
           </p>
         ) : null}
@@ -148,14 +178,21 @@ function SessionUsageView({
           ) : null}
           <div className={row}>
             <dt>{gt`Est. cost`}</dt>
-            <dd>{cost ? `${amount} ${cost.currency}` : gt`Unpriced`}</dd>
+            <dd>{costLabel ?? gt`Unpriced`}</dd>
           </div>
         </dl>
+        {summary.pricingIssue ? (
+          <p className="mt-1 text-muted-foreground wrap-anywhere">
+            {summary.pricingIssue.kind === "missingModel"
+              ? gt`Model ID unavailable`
+              : gt`No price for ${{ model: summary.pricingIssue.model }}`}
+          </p>
+        ) : null}
         {measured > 0 ? (
           <details open className="group/turns mt-2 border-t border-border/65 pt-1">
             <summary className={toggle}>
               <span className="grow">
-                {gt`Usage by turn`} · {number(rows.length)}
+                {gt`Usage by turn`} · {number(totalTurns)}
               </span>
               <ChevronRightIcon aria-hidden className="size-3.5 group-open/turns:rotate-90" />
             </summary>
@@ -171,7 +208,7 @@ function SessionUsageView({
                 </tr>
               </thead>
               <tbody>
-                {rows.slice(0, limit).map((turn) => (
+                {rows.map((turn) => (
                   <tr key={turn.id} className="border-t border-border/50">
                     <td className="text-start">{number(turn.number)}</td>
                     <td>{number(turn.input)}</td>
@@ -181,11 +218,12 @@ function SessionUsageView({
                 ))}
               </tbody>
             </table>
-            {limit < rows.length ? (
+            {hasMore ? (
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={() => setLimit((n) => n + 10)}
+                disabled={loading}
+                onClick={onShowMore}
               >{gt`Show earlier turns`}</Button>
             ) : null}
           </details>

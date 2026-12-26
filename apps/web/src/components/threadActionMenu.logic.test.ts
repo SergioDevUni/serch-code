@@ -85,6 +85,18 @@ describe("buildThreadActionMenuItems", () => {
 });
 
 describe("buildSidebarThreadMenuItems", () => {
+  it.each([false, true])("gates transcript copying in both menus (available: %s)", (available) => {
+    const state = { ...baseState, canCopyTranscriptPath: available, confirmsDelete: true };
+    for (const menu of [buildSidebarThreadMenuItems(state), buildThreadActionMenuItems(state)]) {
+      const copy = menu.find((item) => item.id === "copy")?.children;
+      expect(copy?.map((item) => item.id)).toEqual([
+        "copy-thread-id",
+        "copy-path",
+        ...(available ? ["copy-transcript-path"] : []),
+      ]);
+    }
+  });
+
   it("keeps guest sharing, copying and triage open to read-only clients", () => {
     const items = buildSidebarThreadMenuItems({
       ...baseState,

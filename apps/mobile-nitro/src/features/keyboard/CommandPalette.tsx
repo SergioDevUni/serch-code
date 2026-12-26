@@ -386,6 +386,10 @@ function OpenCommandPaletteContent() {
     serverEnvironment.configValueAtom(activeThreadRef?.environmentId ?? null),
     (config) => canShareWithGuest(guestSharePermitted, config ?? undefined),
   );
+  const canViewSessionUsage = useAtomValue(
+    serverEnvironment.configValueAtom(activeThreadRef?.environmentId ?? null),
+    (config) => config?.environment.capabilities.sessionUsage === true,
+  );
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
 
   const contentMatchByKey = useMemo(
@@ -583,6 +587,15 @@ function OpenCommandPaletteContent() {
           run: () => openTabDetail("Chats", "ThreadGuestShare", activeThreadRef),
         });
       }
+      if (canViewSessionUsage) {
+        actions.push({
+          key: "sessionUsage",
+          kind: "action",
+          title: m(msg("Session usage")),
+          searchTerms: ["usage", "tokens", "cost", "cache", "speed", "session"],
+          run: () => openTabDetail("Chats", "ThreadSessionUsage", activeThreadRef),
+        });
+      }
       if (
         canMoveWorkspace &&
         activeThread != null &&
@@ -664,6 +677,7 @@ function OpenCommandPaletteContent() {
     boringSidebarEnabled,
     canMoveWorkspace,
     shareWithGuestAllowed,
+    canViewSessionUsage,
     canTriage,
     labelByEnvironmentId,
     m,

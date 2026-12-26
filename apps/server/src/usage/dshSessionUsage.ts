@@ -4,11 +4,13 @@ import * as NodeZlib from "node:zlib";
 import * as Config from "effect/Config";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import type { ProviderTurnId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import type { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { SessionRequest } from "./sessionUsagePricing.ts";
 
 const decompress = NodeUtil.promisify(NodeZlib.zstdDecompress);
 const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -19,6 +21,14 @@ const Usage = Schema.Struct({
   cacheReadTokens: Schema.optional(count),
   cacheWriteTokens: Schema.optional(count),
 });
+const readModel = Schema.decodeUnknownOption(
+  Schema.Struct({
+    data: Schema.Struct({ provider: Schema.String, model: Schema.String }),
+  }),
+);
+
+export type DshCallsByTurn = ReadonlyMap<ProviderTurnId, readonly SessionRequest[]>;
+
 const RecordHeader = Schema.Struct({
   type: Schema.String,
   time: count,
@@ -84,12 +94,14 @@ interface Sample {
   input: number;
   output: number;
   cached: number | undefined;
+  written: number | undefined;
   ms: number | undefined;
   calls: number;
+  requests: SessionRequest[];
   invalid: boolean;
 }
 
-function addCall(sample: Sample, record: unknown) {
+function addCall(sample: Sample, record: unknown, model: string | null) {
   const parsed = readAssistant(record);
   if (parsed._tag === "None") {
     sample.invalid = true;
@@ -106,9 +118,28 @@ function addCall(sample: Sample, record: unknown) {
   sample.input += input;
   sample.output += usage.outputTokens;
   sample.calls++;
-  if (usage.cacheReadTokens === undefined && usage.totalTokens === undefined)
-    sample.cached = undefined;
+  const unknownReads = usage.cacheReadTokens === undefined && usage.totalTokens === undefined;
+  const unknownWrites = usage.cacheWriteTokens === undefined && usage.totalTokens === undefined;
+  if (model) {
+    sample.requests.push({
+      model,
+      unknownReads,
+      unknownWrites,
+      speed: "standard",
+      reportedCostUsd: null,
+      totals: {
+        uncachedInputTokens: usage.inputTokens,
+        cachedInputTokens: usage.cacheReadTokens ?? 0,
+        cacheCreationTokens: usage.cacheWriteTokens ?? 0,
+        outputTokens: usage.outputTokens,
+        reasoningTokens: 0,
+      },
+    });
+  }
+  if (unknownReads) sample.cached = undefined;
   else if (sample.cached !== undefined) sample.cached += usage.cacheReadTokens ?? 0;
+  if (unknownWrites) sample.written = undefined;
+  else if (sample.written !== undefined) sample.written += usage.cacheWriteTokens ?? 0;
   const first = firstTokenTime(stream ?? []);
   const finish = parsed.value.time;
   if (first === undefined || !Number.isSafeInteger(first) || finish <= first) sample.ms = undefined;
@@ -117,6 +148,8 @@ function addCall(sample: Sample, record: unknown) {
 
 export function parseDshUsage(content: string, id: string) {
   const turns = new Map<number, Sample>();
+  // DSH writes request/context only when the active context changes, even across turns.
+  let model: string | null = null;
   let offset = 0;
   while (offset < content.length) {
     const end = content.indexOf("\n", offset);
@@ -125,10 +158,34 @@ export function parseDshUsage(content: string, id: string) {
     const line = content.slice(offset, end);
     const first = offset === 0;
     offset = end + 1;
-    if (!first && !/assistant\/message|turn\/start|turn\/end/.test(line)) continue;
+    if (
+      !first &&
+      !/request\/context|model\/selection|assistant\/message|turn\/start|turn\/end/.test(line)
+    )
+      continue;
     const row: unknown = JSON.parse(line);
     if (first) {
       if (readSession(row).id !== id) throw new Error("DSH session mismatch");
+      continue;
+    }
+    if (
+      typeof row === "object" &&
+      row !== null &&
+      "type" in row &&
+      (row.type === "request/context" || row.type === "model/selection")
+    ) {
+      // A selection invalidates the previous request, but isn't proof of execution.
+      model = null;
+      if (row.type === "request/context") {
+        const context = readModel(row);
+        if (context._tag === "Some") {
+          const provider = context.value.data.provider.trim();
+          const modelId = context.value.data.model.trim();
+          // Bare rate keys may come from a reseller. Keep the catalog provider explicit.
+          const vendor = provider === "deepseek-official" ? "deepseek" : provider;
+          if (vendor && modelId) model = `${vendor}/${modelId}`;
+        }
+      }
       continue;
     }
     const header = readHeader(row);
@@ -145,12 +202,14 @@ export function parseDshUsage(content: string, id: string) {
         input: 0,
         output: 0,
         cached: 0,
+        written: 0,
         ms: 0,
         calls: 0,
+        requests: [],
         invalid: sample !== undefined,
       });
     } else if (sample && sample.end === undefined) {
-      if (type === "assistant/message") addCall(sample, row);
+      if (type === "assistant/message") addCall(sample, row, model);
       if (type === "turn/end") sample.end = time;
     }
   }
@@ -226,6 +285,7 @@ export const resolveDshSessionUsage = Effect.fn("usage.resolveDshSessionUsage")(
   );
   const archives = new Map<string, Map<number, Sample>>();
   const providerTurns = [];
+  const callsByTurn = new Map<ProviderTurnId, readonly SessionRequest[]>();
   for (const turn of projection.providerTurns) {
     const thread = threads.get(turn.providerThreadId);
     const id = turn.nativeThreadRef?.nativeId ?? thread?.nativeThreadRef?.nativeId;
@@ -267,16 +327,23 @@ export const resolveDshSessionUsage = Effect.fn("usage.resolveDshSessionUsage")(
       providerTurns.push(turn);
       continue;
     }
+    const identified = sample.requests.length === sample.calls;
+    // An incomplete request history must never fall back to the last selected model.
+    callsByTurn.set(turn.id, identified ? sample.requests : []);
     const usage: TurnTokenUsage = {
+      ...(identified
+        ? { models: [...new Set(sample.requests.map((request) => request.model))] }
+        : {}),
       usageScope: "main_agent",
       usageStatus: "complete",
       hasSubagents: turn.turnTokenUsage?.hasSubagents ?? false,
       inputTokens: sample.input,
       outputTokens: sample.output,
       ...(sample.cached !== undefined ? { cachedInputTokens: sample.cached } : {}),
+      ...(sample.written !== undefined ? { cacheCreationTokens: sample.written } : {}),
       ...(sample.ms ? { generationMs: sample.ms } : {}),
     };
     providerTurns.push({ ...turn, turnTokenUsage: usage });
   }
-  return { ...projection, providerTurns };
+  return { projection: { ...projection, providerTurns }, callsByTurn };
 });

@@ -802,6 +802,47 @@ describe("Antigravity Orchestrator", () => {
         assert.equal(agy.harness.providerTurns().at(-1)?.turnTokenUsage?.usageStatus, "partial");
       }).pipe(Effect.provide(layerSession)),
   );
+  it.effect(
+    "retains both reported models and does not invent cache hits for an unmeasured prompt",
+    () =>
+      Effect.gen(function* () {
+        const profile = yield* makeAgyProfile("agy-usage-");
+        const agy = yield* openAgyHarness({
+          profileDirectory: profile.dir,
+          modelSelection: selection(),
+          runtime: {
+            ...runtime,
+            onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
+              const first = ctrl.prompts().length === 1;
+              yield* profile.writeTranscript(SESSION_ID, [
+                tStep(0, "USER_INPUT", undefined, { source: "USER_EXPLICIT" }),
+                tStep(1, "PLANNER_RESPONSE", "Finished.", {
+                  source: "MODEL",
+                  model: first ? planner : executor,
+                }),
+              ]);
+              yield* ctrl.emitSessionUpdate(u.msg("Finished."));
+              yield* ctrl.emitSessionUpdate(AGY_USAGE);
+              return {
+                ...END_TURN,
+                usage: {
+                  inputTokens: 12,
+                  outputTokens: 3,
+                  totalTokens: first ? 25 : 15,
+                  ...(first ? { cachedReadTokens: 10 } : {}),
+                },
+              };
+            }),
+          },
+        });
+        assert.equal((yield* agy.thread.turn("Start")).terminal.status, "completed");
+        const usage = agy.harness.providerTurns().at(-1)?.turnTokenUsage;
+        assert.deepEqual(usage?.models, [planner, executor]);
+        assert.equal(usage?.inputTokens, 34);
+        assert.equal(usage?.cachedInputTokens, undefined);
+        assert.equal(usage?.outputTokens, 6);
+      }).pipe(Effect.provide(layerSession)),
+  );
   it.effect("recovers one blank reply independently for the planner and executor", () =>
     Effect.gen(function* () {
       const profile = yield* makeAgyProfile("agy-retry-");

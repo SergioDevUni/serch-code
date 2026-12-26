@@ -696,6 +696,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       : {}),
   });
   const canShareWithGuest = useCanShareWithGuest(environmentId);
+  const canViewSessionUsage = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.sessionUsage === true,
+  );
   const { totalCount: linkedPullRequests, hasOverflow: hasLinkedPullRequestOverflow } =
     gitMenu.linkedPullRequests;
   const hasSubagents = useThreadHasSubagents(threadRef);
@@ -836,6 +840,16 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             title: m(msg("Share with guest")),
             icon: "person.badge.plus",
             onPress: () => navigation.push("ThreadGuestShare", threadRef),
+          },
+        ]
+      : []),
+    ...(canViewSessionUsage
+      ? [
+          {
+            id: "thread-session-usage",
+            title: m(msg("Session usage")),
+            icon: "chart.bar",
+            onPress: () => navigation.push("ThreadSessionUsage", threadRef),
           },
         ]
       : []),

@@ -6,11 +6,34 @@ import { COMPOSER_CONTEXT_CLIPBOARD_MIME } from "@t3tools/shared/composerContext
 
 import { toastManager } from "../components/ui/toast";
 import { copyActiveReference, resolveActiveReferenceCopyTarget } from "../lib/copyThreadReference";
-import { writePngToClipboard, writeTextToClipboard } from "./useCopyToClipboard";
+import {
+  writeDeferredTextToClipboard,
+  writePngToClipboard,
+  writeTextToClipboard,
+} from "./useCopyToClipboard";
 
 describe("writeTextToClipboard", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("starts a plain text write before the transcript lookup settles", async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { write } });
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        constructor(readonly data: Record<string, Promise<Blob>>) {}
+      },
+    );
+    const path = Promise.withResolvers<string>();
+    const copied = writeDeferredTextToClipboard(path.promise);
+    expect(write).toHaveBeenCalledOnce();
+    const [item] = write.mock.calls[0]![0] as Array<{ data: Record<string, Promise<Blob>> }>;
+    expect(Object.keys(item!.data)).toEqual(["text/plain"]);
+    path.resolve("/session files/one.jsonl");
+    expect(await (await item!.data["text/plain"]!).text()).toBe("/session files/one.jsonl");
+    await expect(copied).resolves.toBe(true);
   });
 
   it("keeps caller-built rich HTML when attaching a context fragment", async () => {

@@ -1,5 +1,6 @@
 import type { UsageTokenTotals } from "@t3tools/contracts/usage";
 import {
+  inputCacheHitRate,
   isModelCostUnknown,
   splitOutputTokens,
   type CategoryCost,
@@ -48,9 +49,7 @@ export function cacheHitRate({ tokens }: ModelTotals): number | null {
   return inputCacheHitRate(tokens.cachedInputTokens, input);
 }
 
-export function inputCacheHitRate(cached: number, input: number): number | null {
-  return input === 0 ? null : cached / input;
-}
+export { inputCacheHitRate };
 
 /** Effective USD per million priced tokens, or `null` when none were priced. */
 export function costPerMillionTokens(model: ModelTotals): number | null {

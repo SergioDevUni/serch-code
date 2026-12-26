@@ -43,6 +43,7 @@ import { ATOMIC_WRITE_TEMP_PREFIX, writeFileStringAtomically } from "@t3tools/sh
 import { formatMalformedUsageWarning } from "@t3tools/shared/usageFormat";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import type { SessionUsagePricing, SessionUsageTurnCost } from "@t3tools/contracts/orchestrationV2";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
@@ -69,9 +70,21 @@ import {
   type RateTable,
   sameRateTable,
 } from "./usagePricing.ts";
+import {
+  priceSessionTurn,
+  turnRecords,
+  type SessionTurnPricingInput,
+} from "./sessionUsagePricing.ts";
+import { AntigravityUsage } from "../provider/Drivers/AntigravityUsage.ts";
+import {
+  sessionUsageSources,
+  type SessionPricingScope,
+  type SessionRecords,
+} from "./sessionUsageSources.ts";
 import { piLaunchSessionDir } from "@t3tools/provider-pi/server/usage";
 import {
   DESKTOP_HOST_SCOPE_ENV,
+  findSessionTranscript,
   hashCacheDiscriminator,
   listTranscriptFiles,
   readDirectoryVolumeId,
@@ -129,6 +142,14 @@ const providerRateModels = new Map(
     usage?.rateModel === undefined ? [] : [[usage.provider, usage.rateModel] as const],
   ),
 );
+
+const usageProviders = new Map<string, UsageProviderKind>(
+  BUILT_IN_USAGE_DRIVERS.flatMap(({ driverKind, usage }) =>
+    usage ? [[driverKind, usage.provider] as const] : [],
+  ),
+);
+const rateModelResolver = (provider: UsageProviderKind, model: string) =>
+  providerRateModels.get(provider)?.(model);
 
 const transcriptFormats = new Map(
   transcriptReaders.map(({ reader }) => [reader.provider, reader.format] as const),
@@ -340,13 +361,76 @@ const decodeCachedSources = Schema.decodeUnknownOption(
   }),
 );
 
+const rateSnapshots = new WeakMap<RateTable, SessionUsagePricing["pricing"]>();
+
+export interface PreparedSessionUsagePricing {
+  readonly revision: (turn: SessionTurnPricingInput) => string;
+  readonly pricing: SessionUsagePricing["pricing"];
+  readonly priceTurn: (input: SessionTurnPricingInput) => SessionUsageTurnCost;
+}
+
 export class UsageService extends Context.Service<
   UsageService,
   {
     readonly readSummary: (input: UsageSummaryInput) => Effect.Effect<UsageSummary, UsageReadError>;
     readonly refreshRates: Effect.Effect<UsagePricing>;
+    readonly readRates: Effect.Effect<RateTable | null>;
   }
 >()("t3/usage/UsageService") {}
+
+export class SessionPricing extends Context.Service<
+  SessionPricing,
+  {
+    readonly prepareSessionUsagePricing: (
+      scope: SessionPricingScope,
+    ) => Effect.Effect<PreparedSessionUsagePricing>;
+    readonly priceSessionUsage: (
+      turns: readonly SessionTurnPricingInput[],
+      scope: SessionPricingScope,
+    ) => Effect.Effect<SessionUsagePricing>;
+  }
+>()("t3/usage/UsageService/SessionPricing") {}
+
+// Only enabled instances, and only those the user allowed; the rest are never read.
+const makeUsageInstances = (hostEnvironment: NodeJS.ProcessEnv) =>
+  Effect.fn("UsageService.usageInstances")(function* <Config>(
+    driver: ProviderDriver<Config, unknown, unknown>,
+    settings: ServerSettingsValue,
+    access: "allowed" | "unasked" = "allowed",
+  ) {
+    const entries = Object.entries(settings.providerInstances).filter(
+      ([, instance]) => instance.driver === driver.driverKind,
+    );
+    const defaultId = defaultInstanceIdForDriver(driver.driverKind);
+    if (
+      driver.metadata.hasDefaultInstance !== false &&
+      !Object.hasOwn(settings.providerInstances, defaultId)
+    ) {
+      entries.push([defaultId, { driver: driver.driverKind }]);
+    }
+    const decodeConfig = Schema.decodeUnknownOption(driver.configSchema);
+    return yield* Effect.forEach(
+      entries.filter(
+        ([, instance]) =>
+          usageInstanceEnabled(instance) &&
+          (access === "allowed"
+            ? instance.usageAccess === "allowed"
+            : instance.usageAccess === undefined),
+      ),
+      Effect.fnUntraced(function* ([id, instance]) {
+        const instanceConfig: ProviderUsageInstance<Config> = {
+          instanceId: ProviderInstanceId.make(id),
+          config: Option.getOrUndefined(decodeConfig(instance.config ?? {})),
+          environment: yield* mergeProviderInstanceEnvironment(
+            instance.environment,
+            hostEnvironment,
+          ),
+          configured: Object.hasOwn(settings.providerInstances, id),
+        };
+        return instanceConfig;
+      }),
+    );
+  });
 
 export const make = Effect.gen(function* () {
   const serviceScope = yield* Effect.scope;
@@ -602,6 +686,13 @@ export const make = Effect.gen(function* () {
   let backgroundRatesRefreshRunning = false;
   const ratesLock = yield* Semaphore.make(1);
 
+  const setRatesStatus = (status: UsagePricing["status"]) => {
+    ratesStatus = status;
+    rateSnapshots.set(rates, {
+      fetchedAt: ratesFetchedAtMs === null ? null : DateTime.makeUnsafe(ratesFetchedAtMs),
+      status,
+    });
+  };
   const pricing = (): UsagePricing => ({
     status: ratesStatus,
     source: LITELLM_RATES_URL,
@@ -634,7 +725,7 @@ export const make = Effect.gen(function* () {
         ratesVersion += 1;
         persistedRatesVersion = ratesVersion;
         ratesFetchedAtMs = saved.fetchedAtMs;
-        ratesStatus = "cached";
+        setRatesStatus("cached");
       }),
       Effect.ignoreCause,
     ),
@@ -648,7 +739,7 @@ export const make = Effect.gen(function* () {
     }
     if (fetched === null) {
       ratesLastFailedAtMs = yield* Clock.currentTimeMillis;
-      if (rates.size > 0) ratesStatus = "cached";
+      if (rates.size > 0) setRatesStatus("cached");
       return;
     }
 
@@ -658,7 +749,7 @@ export const make = Effect.gen(function* () {
     ratesFileUpdatedSinceBoot = true;
     ratesFetchedAtMs = now;
     ratesLastFailedAtMs = null;
-    ratesStatus = "fresh";
+    setRatesStatus("fresh");
 
     const savedRatesVersion = ratesVersion;
     yield* encodeRatesCache({ fetchedAtMs: now, document: fetched.document }).pipe(
@@ -682,7 +773,7 @@ export const make = Effect.gen(function* () {
     // When cached rates are already available, refresh stale tables in the background so a slow
     // GitHub fetch never stalls Usage tab loads; forced refreshes and cold starts still await.
     if (!force && rates.size > 0) {
-      ratesStatus = "cached";
+      setRatesStatus("cached");
       yield* Effect.uninterruptible(
         Effect.suspend(() => {
           if (backgroundRatesRefreshRunning) return Effect.void;
@@ -755,6 +846,11 @@ export const make = Effect.gen(function* () {
     Effect.withSpan("UsageService.refreshRates"),
   );
 
+  const readRates = ensureRates(false).pipe(
+    Effect.map(() => (rates.size > 0 ? rates : null)),
+    Effect.withSpan("UsageService.readRates"),
+  );
+
   const readSettings = settingsService.getSettings.pipe(
     Effect.catchCause(
       (cause) =>
@@ -766,45 +862,7 @@ export const make = Effect.gen(function* () {
     ),
   );
 
-  // Only enabled instances, and only those the user allowed; the rest are never read.
-  const usageInstances = Effect.fn("UsageService.usageInstances")(function* <Config>(
-    driver: ProviderDriver<Config, unknown, unknown>,
-    settings: ServerSettingsValue,
-    access: "allowed" | "unasked" = "allowed",
-  ) {
-    const entries = Object.entries(settings.providerInstances).filter(
-      ([, instance]) => instance.driver === driver.driverKind,
-    );
-    const defaultId = defaultInstanceIdForDriver(driver.driverKind);
-    if (
-      driver.metadata.hasDefaultInstance !== false &&
-      !Object.hasOwn(settings.providerInstances, defaultId)
-    ) {
-      entries.push([defaultId, { driver: driver.driverKind }]);
-    }
-    const decodeConfig = Schema.decodeUnknownOption(driver.configSchema);
-    return yield* Effect.forEach(
-      entries.filter(
-        ([, instance]) =>
-          usageInstanceEnabled(instance) &&
-          (access === "allowed"
-            ? instance.usageAccess === "allowed"
-            : instance.usageAccess === undefined),
-      ),
-      Effect.fnUntraced(function* ([id, instance]) {
-        const instanceConfig: ProviderUsageInstance<Config> = {
-          instanceId: ProviderInstanceId.make(id),
-          config: Option.getOrUndefined(decodeConfig(instance.config ?? {})),
-          environment: yield* mergeProviderInstanceEnvironment(
-            instance.environment,
-            hostEnvironment,
-          ),
-          configured: Object.hasOwn(settings.providerInstances, id),
-        };
-        return instanceConfig;
-      }),
-    );
-  });
+  const usageInstances = makeUsageInstances(hostEnvironment);
 
   // Enabled instances nobody has answered for yet. Finding a transcript folder only resolves paths.
   const accessRequests = Effect.fn("UsageService.accessRequests")(function* (
@@ -2325,8 +2383,6 @@ export const make = Effect.gen(function* () {
     const scanRatesVersion = ratesVersion;
     const scanRollupRatesVersion = rollupRatesVersion;
     const summaryPricing = pricing();
-    const rateModelResolver = (provider: UsageProviderKind, model: string) =>
-      providerRateModels.get(provider)?.(model);
 
     const aggregator = new UsageAggregator({
       timeZone: input.timeZone,
@@ -2791,7 +2847,7 @@ export const make = Effect.gen(function* () {
     return summary;
   });
 
-  return { readSummary, refreshRates, awaitPersisted } as const;
+  return { readSummary, refreshRates, readRates, awaitPersisted } as const;
 });
 
 const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -2814,4 +2870,194 @@ function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown)
     .digest("base64url");
 }
 
-export const layer = Layer.effect(UsageService, make);
+export const makeSessionPricing = Effect.gen(function* () {
+  const usage = yield* UsageService;
+  const scope = yield* Effect.scope;
+  const readRates = Effect.gen(function* () {
+    const fiber = yield* usage.readRates.pipe(Effect.forkIn(scope));
+    // A cold fetch may outlive the sidebar request. The next read sees the loaded rates.
+    return yield* Fiber.join(fiber).pipe(
+      Effect.timeoutOption("500 millis"),
+      Effect.map(Option.getOrNull),
+    );
+  });
+  const settingsService = yield* ServerSettings.ServerSettingsService;
+  const usageInstances = makeUsageInstances(yield* HostProcess.Environment);
+  const readerContext = yield* Effect.context<BuiltInUsageReadersEnv>();
+  let previousRates: RateTable | null = null;
+  let ratesVersion = 0;
+  const emptyRates: RateTable = new Map();
+  const receiptKeys = new WeakMap<
+    readonly UsageRecord[],
+    WeakMap<SessionTurnPricingInput, string>
+  >();
+  const receiptKey = (
+    turn: SessionTurnPricingInput,
+    records: readonly UsageRecord[] | undefined,
+  ) => {
+    if (!records?.length) return "";
+    let keys = receiptKeys.get(records);
+    if (!keys) {
+      keys = new WeakMap();
+      receiptKeys.set(records, keys);
+    }
+    let key = keys.get(turn);
+    if (key === undefined) {
+      // A late receipt affects only the turn whose verified inputs changed.
+      key = hashCacheDiscriminator(encodeRevisionPayload(turnRecords(turn, records)));
+      keys.set(turn, key);
+    }
+    return key;
+  };
+  const sessionFiles = new Map<
+    string,
+    SessionRecords & { readonly parsed: TranscriptParseResult }
+  >();
+  const readSessionRecords = Effect.fn("UsageService.readSessionRecords")(
+    function* (
+      settings: ServerSettingsValue | null,
+      thread: SessionPricingScope["threads"][number],
+      native: string,
+    ) {
+      const config = settings?.providerInstances[thread.providerInstanceId];
+      if (
+        !settings ||
+        !config ||
+        config.driver !== thread.driver ||
+        config.usageAccess !== "allowed" ||
+        !usageInstanceEnabled(config)
+      )
+        return;
+      if (thread.driver === "antigravity") {
+        const antigravity = Context.get(readerContext, AntigravityUsage);
+        return yield* antigravity.session(thread.providerInstanceId, native);
+      }
+      const source = transcriptReaders.find(({ driver }) => driver.driverKind === thread.driver);
+      if (!source || (source.reader.provider !== "codex" && source.reader.provider !== "claude"))
+        return;
+      const { driver, reader } = source;
+      const instance = (yield* usageInstances(driver, settings)).find(
+        (item) => item.instanceId === thread.providerInstanceId,
+      );
+      if (!instance) return;
+      const dirs = yield* reader
+        .directories(instance, { awaitRefresh: false })
+        .pipe(Effect.provideContext(readerContext));
+      const roots = dirs.flatMap((entry) => entry.transcriptDirs ?? [entry.dir]);
+      const readError = (cause: unknown) =>
+        new UsageReadError({
+          reason: "scanFailed",
+          detail: "Session transcript could not be read.",
+          cause,
+        });
+      const file = yield* Effect.tryPromise({
+        try: () =>
+          findSessionTranscript(
+            source.reader.provider === "codex" ? "codex" : "claude",
+            roots,
+            native,
+          ),
+        catch: readError,
+      });
+      if (!file) return;
+      const key = thread.providerInstanceId + "\0" + file.path;
+      const fingerprint = hashCacheDiscriminator(key + "\0" + file.size + "\0" + file.mtimeMs);
+      const previous = sessionFiles.get(key);
+      if (previous?.fingerprint === fingerprint) return previous;
+      const parsed = yield* Effect.tryPromise({
+        try: () => readTranscriptRecords(file.path, reader.format, previous?.parsed.position),
+        catch: readError,
+      });
+      if (!parsed) return;
+      const committed = dedupeWithinFile(
+        parsed.resumed && previous
+          ? [...previous.parsed.records, ...parsed.records]
+          : parsed.records,
+      );
+      let records = parsed.tailRecords.length
+        ? dedupeWithinFile([...committed, ...parsed.tailRecords])
+        : committed;
+      if (reader.resolveServiceTiers) {
+        const speeds = yield* reader
+          .resolveServiceTiers(records)
+          .pipe(Effect.provideContext(readerContext));
+        records = records.map((record) => {
+          const speed = speeds.get(record);
+          if (speed === undefined) return record;
+          const { unresolvedServiceTierTurnId: _unresolved, ...resolved } = record;
+          return { ...resolved, speed };
+        });
+      }
+      const result = { fingerprint, records, parsed: { ...parsed, records: committed } };
+      if (sessionFiles.size >= 16) sessionFiles.delete(sessionFiles.keys().next().value!);
+      sessionFiles.set(key, result);
+      return result;
+    },
+    Effect.catch((error) =>
+      Effect.logDebug("Session usage records unavailable", error).pipe(Effect.as(undefined)),
+    ),
+  );
+
+  const prepareSessionUsagePricing = Effect.fn("UsageService.prepareSessionUsagePricing")(
+    function* (scope: SessionPricingScope) {
+      const settings = yield* settingsService.getSettings.pipe(Effect.orElseSucceed(() => null));
+      const snapshot = yield* readRates;
+      if (snapshot !== previousRates) {
+        ratesVersion++;
+        previousRates = snapshot;
+      }
+      const sessionRates = snapshot ?? emptyRates;
+      const version = ratesVersion;
+      const { sources } = yield* sessionUsageSources(scope, usageProviders, (thread, native) =>
+        readSessionRecords(settings, thread, native),
+      );
+      const rawOverrides = settings?.usagePriceOverrides ?? {};
+      const rawAliases = settings?.usageModelAliases ?? {};
+      const priceOverrides = createOverrideRateTable(rawOverrides);
+      const modelAliases = resolveModelAliases(rawAliases);
+      const pricing =
+        rateSnapshots.get(sessionRates) ??
+        ({
+          fetchedAt: null,
+          status: snapshot ? "cached" : "unavailable",
+        } satisfies SessionUsagePricing["pricing"]);
+      const revision = hashCacheDiscriminator(
+        encodeRevisionPayload([version, rawOverrides, rawAliases]),
+      );
+      return {
+        revision: (turn: SessionTurnPricingInput) => {
+          const source = sources.get(turn.turnId);
+          return (
+            revision + "\0" + (source?.provider ?? "") + "\0" + receiptKey(turn, source?.records)
+          );
+        },
+        pricing,
+        priceTurn: (turn: SessionTurnPricingInput) =>
+          priceSessionTurn(sessionRates, priceOverrides, modelAliases, turn, {
+            ...sources.get(turn.turnId),
+            rateModel: rateModelResolver,
+          }),
+      };
+    },
+  );
+
+  const priceSessionUsage = Effect.fn("UsageService.priceSessionUsage")(function* (
+    turns: readonly SessionTurnPricingInput[],
+    scope: SessionPricingScope,
+  ) {
+    const prepared = yield* prepareSessionUsagePricing(scope);
+    return {
+      turns: turns.map((turn) => prepared.priceTurn(turn)),
+      pricing: prepared.pricing,
+    } satisfies SessionUsagePricing;
+  });
+
+  return {
+    prepareSessionUsagePricing,
+    priceSessionUsage,
+  } as const;
+});
+
+export const layer = Layer.effect(SessionPricing, makeSessionPricing).pipe(
+  Layer.provideMerge(Layer.effect(UsageService, make)),
+);

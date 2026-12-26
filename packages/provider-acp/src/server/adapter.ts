@@ -388,21 +388,34 @@ const refusedWithSessionIntact = (cause: unknown) =>
 function addAcpUsage(
   total: EffectAcpSchema.Usage | undefined,
   usage: EffectAcpSchema.Usage | null | undefined,
+  excludesCacheReads: boolean | undefined,
 ): EffectAcpSchema.Usage | undefined {
   if (usage == null) return total;
   if (total === undefined) return usage;
   const optional = (left: number | null | undefined, right: number | null | undefined) =>
     left == null && right == null ? {} : { value: (left ?? 0) + (right ?? 0) };
   const thought = optional(total.thoughtTokens, usage.thoughtTokens);
-  const cachedRead = optional(total.cachedReadTokens, usage.cachedReadTokens);
-  const cachedWrite = optional(total.cachedWriteTokens, usage.cachedWriteTokens);
+  // A missing cache counter on any prompt makes the combined bucket unknown.
+  const cachedRead =
+    total.cachedReadTokens == null || usage.cachedReadTokens == null
+      ? undefined
+      : total.cachedReadTokens + usage.cachedReadTokens;
+  const cachedWrite =
+    total.cachedWriteTokens == null || usage.cachedWriteTokens == null
+      ? undefined
+      : total.cachedWriteTokens + usage.cachedWriteTokens;
   return {
     totalTokens: total.totalTokens + usage.totalTokens,
-    inputTokens: total.inputTokens + usage.inputTokens,
+    inputTokens:
+      total.inputTokens +
+      usage.inputTokens +
+      (excludesCacheReads && cachedRead === undefined
+        ? (total.cachedReadTokens ?? 0) + (usage.cachedReadTokens ?? 0)
+        : 0),
     outputTokens: total.outputTokens + usage.outputTokens,
     ...("value" in thought ? { thoughtTokens: thought.value } : {}),
-    ...("value" in cachedRead ? { cachedReadTokens: cachedRead.value } : {}),
-    ...("value" in cachedWrite ? { cachedWriteTokens: cachedWrite.value } : {}),
+    ...(cachedRead === undefined ? {} : { cachedReadTokens: cachedRead }),
+    ...(cachedWrite === undefined ? {} : { cachedWriteTokens: cachedWrite }),
   };
 }
 
@@ -2154,6 +2167,7 @@ interface ActiveAcpTurn {
   promptUsage: EffectAcpSchema.Usage | undefined;
   promptUsageCount: number;
   pendingHandoff: AcpModelHandoff | undefined;
+  plannerModel?: string;
   /** Direct prompt steers must not race a planner or the switch to its executor. */
   readonly executorDispatched: Deferred.Deferred<void> | undefined;
   backgroundFinalizeGeneration: number;
@@ -7725,7 +7739,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           // followPrompt's deferred returns. Clear consumed usage on agentWork so a later turn
           // cannot re-read it.
           if (context.workAccepted && work.usage != null) {
-            context.promptUsage = addAcpUsage(context.promptUsage, work.usage);
+            context.promptUsage = addAcpUsage(
+              context.promptUsage,
+              work.usage,
+              flavor.geminiPromptUsage,
+            );
             agentWork = { ...work, usage: null };
           }
           const failure = context.interrupted
@@ -10800,7 +10818,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   ...(settledTurn.turnTokenUsage === undefined
                     ? {}
                     : {
-                        turnTokenUsage: { ...settledTurn.turnTokenUsage, models: [executedModel] },
+                        turnTokenUsage: {
+                          ...settledTurn.turnTokenUsage,
+                          models:
+                            context.plannerModel && context.plannerModel !== executedModel
+                              ? [context.plannerModel, executedModel]
+                              : [executedModel],
+                        },
                       }),
                 };
           yield* emitProviderEvent({
@@ -11815,7 +11839,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             Effect.tap((result) =>
               Effect.suspend(() => {
                 if (!context.finalized && !followsAgentWorkState && result.usage != null) {
-                  context.promptUsage = addAcpUsage(context.promptUsage, result.usage);
+                  context.promptUsage = addAcpUsage(
+                    context.promptUsage,
+                    result.usage,
+                    flavor.geminiPromptUsage,
+                  );
                   context.promptUsageCount += 1;
                 }
                 return superseded()
@@ -11940,6 +11968,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                               (yield* Ref.get(runtimeCallbackGeneration)) !== settle.generation
                             )
                               return;
+                            // The native transcript reports only the latest prompt's model.
+                            context.plannerModel = flavor.executedModel
+                              ? ((yield* flavor.executedModel(context.nativeThreadId)) ??
+                                next.model)
+                              : next.model;
                             yield* next.selectExecutor;
                             context.turnOutcomeCheck = undefined;
                             context.outcomeResumed = false;
@@ -12298,6 +12331,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const promptWireSettled = yield* Deferred.make<void, never>();
             const promptDispatched = yield* Deferred.make<void, never>();
             const promptStarted = yield* Deferred.make<void, never>();
+            const handoff =
+              turnInput.runtimePolicy.interactionMode === "plan" ||
+              !promptParts ||
+              promptParts.isNativeSlashCommand
+                ? undefined
+                : configuredHandoff;
             const rememberedContextUsage = (yield* Ref.get(contextUsageBySessionId)).get(
               requestedSessionId,
             );
@@ -12316,12 +12355,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 new Map(current).set(requestedSessionId, initialNativeMetadata),
               );
             }
-            const handoff =
-              turnInput.runtimePolicy.interactionMode === "plan" ||
-              !promptParts ||
-              promptParts.isNativeSlashCommand
-                ? undefined
-                : configuredHandoff;
             const context: ActiveAcpTurn = {
               input: turnInput,
               providerTurnId,

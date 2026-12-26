@@ -14,6 +14,7 @@ import type {
   TranscriptUsageFormat,
   UsageRecord,
 } from "@t3tools/provider-core/server/usage";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -70,6 +71,51 @@ function selectUsageFields(fields: SelectedFields) {
     }
     return true;
   };
+}
+
+export async function findSessionTranscript(
+  provider: "codex" | "claude",
+  roots: readonly string[],
+  id: string,
+): Promise<TranscriptFile | undefined> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return;
+  const candidates: string[] = [];
+  for (const directory of roots) {
+    const root = await NodeFSP.realpath(directory).catch(() => undefined);
+    if (!root) continue;
+    if (provider === "claude") {
+      const projects = await NodeFSP.readdir(root, { withFileTypes: true });
+      for (const project of projects) {
+        if (project.isDirectory())
+          candidates.push(NodePath.join(root, project.name, id + ".jsonl"));
+      }
+      continue;
+    }
+    // Codex UUIDv7 embeds the session start. Include adjacent days for local time zones.
+    const days = [root];
+    if (id[14] === "7") {
+      const start = Number.parseInt(id.replaceAll("-", "").slice(0, 12), 16);
+      for (const offset of [0, -1, 1]) {
+        const date = DateTime.formatIsoDate(DateTime.makeUnsafe(start + offset * 86400000));
+        days.push(NodePath.join(root, ...date.split("-")));
+      }
+    }
+    for (const day of days) {
+      if (day !== root && (await NodeFSP.realpath(day).catch(() => undefined)) !== day) continue;
+      const entries = await NodeFSP.readdir(day, { withFileTypes: true });
+      for (const entry of entries) {
+        const name = entry.name.replace(/\.jsonl(?:\.zst)?$/, "");
+        if (entry.isFile() && name !== entry.name && (name === id || name.endsWith("-" + id))) {
+          candidates.push(NodePath.join(day, entry.name));
+        }
+      }
+    }
+  }
+  for (const path of candidates) {
+    const stat = await NodeFSP.lstat(path).catch(() => undefined);
+    if (stat?.isFile()) return { path, size: stat.size, mtimeMs: stat.mtimeMs };
+  }
+  return;
 }
 
 function fnv1a(buffer: Buffer): number {

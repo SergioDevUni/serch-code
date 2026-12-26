@@ -65,6 +65,7 @@ import { OrchestrationDispatchCommandError } from "@t3tools/contracts/orchestrat
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import {
   type OrchestrationV2Command,
+  type OrchestrationV2ProviderTurn,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2GetArchivedShellSnapshotInput,
@@ -236,7 +237,10 @@ import {
   THREAD_RESUME_MAX_REPLAY_EVENTS,
   withLiveTextDeltas,
 } from "./orchestration-v2/ThreadStream.ts";
-import { resolveDshSessionUsage } from "./usage/dshSessionUsage.ts";
+import { resolveDshSessionUsage, type DshCallsByTurn } from "./usage/dshSessionUsage.ts";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { planSessionUsageRefresh, SessionUsageCache } from "./usage/sessionUsageCache.ts";
+import { sessionTurnPricingInput } from "./usage/sessionUsagePricing.ts";
 import {
   buildBoundedThreadProjection,
   THREAD_HISTORY_PAGE_POLICY,
@@ -3060,6 +3064,10 @@ export const layerAuthAccessWsRpc = (currentSessionId: AuthSessionId) =>
 export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
   Effect.gen(function* () {
     const usageContext = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+    const usage = yield* Effect.serviceOption(UsageService.SessionPricing);
+    const scanner = yield* Effect.serviceOption(AgentSessionScanner.AgentSessionScanner);
+    const sessionUsageCache = new SessionUsageCache();
+    const sessionRefreshes = yield* KeyedLock.make<string>();
     const sql = yield* SqlClient.SqlClient;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
@@ -3148,6 +3156,82 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
           fields?.length === 2 &&
           fields.includes("providerThreads") &&
           fields.includes("providerTurns");
+        if (sessionUsage && input.sessionUsageLimit !== undefined) {
+          const limit = input.sessionUsageLimit;
+          return Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
+            Effect.andThen(
+              Effect.gen(function* () {
+                const base = yield* threadManagement.getThreadRecords(input.threadId, [
+                  "providerThreads",
+                ]);
+                if (base.thread.deletedAt !== null) {
+                  sessionUsageCache.evict(input.threadId);
+                  return yield* new ProjectionStoreThreadNotFoundError({
+                    threadId: input.threadId,
+                  });
+                }
+                const roots = new Map(
+                  base.providerThreads
+                    .filter((t) => t.appThreadId === base.thread.id && t.ownerNodeId === null)
+                    .map((t) => [t.id, t]),
+                );
+                const metaRows = yield* sessionUsageCache.readMeta(sql, input.threadId);
+                const { deletedTurnIds, dirtyTurnIds } = planSessionUsageRefresh(
+                  sessionUsageCache.getCached(input.threadId),
+                  metaRows,
+                  roots,
+                );
+                let refreshedTurns: readonly OrchestrationV2ProviderTurn[] = [];
+                let callsByTurn: DshCallsByTurn | undefined;
+                if (dirtyTurnIds.length > 0 && roots.size > 0) {
+                  const dirtyRecords = yield* threadManagement.getThreadRecords(
+                    input.threadId,
+                    ["providerThreads", "providerTurns"],
+                    { sessionUsageTurnsOnly: true, providerTurnIds: dirtyTurnIds },
+                  );
+                  const slicedDirty = sliceProjection(dirtyRecords);
+                  const resolvedDirty = yield* resolveDshSessionUsage(slicedDirty).pipe(
+                    Effect.provide(usageContext),
+                  );
+                  refreshedTurns = resolvedDirty.projection.providerTurns;
+                  callsByTurn = resolvedDirty.callsByTurn;
+                }
+                const preparedPricing = Option.isSome(usage)
+                  ? yield* usage.value.prepareSessionUsagePricing({
+                      threads: base.providerThreads,
+                      rows: metaRows,
+                    })
+                  : null;
+                const sessionUsageSummary = sessionUsageCache.applyRefresh({
+                  threadId: input.threadId,
+                  thread: base.thread,
+                  metaRows,
+                  roots,
+                  deletedTurnIds,
+                  refreshedTurns,
+                  callsByTurn,
+                  preparedPricing,
+                  limit,
+                });
+                return {
+                  ...sliceProjection({ thread: base.thread }),
+                  sessionUsageSummary,
+                };
+              }).pipe(
+                (read) => sessionRefreshes.withLock(input.threadId, read),
+                Effect.mapError(
+                  (cause) =>
+                    new OrchestrationV2GetThreadProjectionError({
+                      threadId: input.threadId,
+                      message: `Failed to load orchestration V2 thread ${input.threadId}`,
+                      cause,
+                    }),
+                ),
+              ),
+            ),
+          );
+        }
+        const locateTranscript = input.includeTranscriptPath === true && fields?.length === 0;
         const canReadRecordSlice =
           fields !== undefined && !fields.includes("turnItems") && !fields.includes("messages");
         return Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
@@ -3156,7 +3240,7 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
               ? threadManagement
                   .getThreadRecords(
                     input.threadId,
-                    fields,
+                    locateTranscript ? ["providerThreads"] : fields,
                     sessionUsage
                       ? { sessionUsageTurnsOnly: true }
                       : input.subagentId !== undefined
@@ -3171,11 +3255,69 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
                         );
                       }
                       const sliced = sliceProjection(records);
-                      const resolved =
+                      if (locateTranscript) {
+                        const active = records.providerThreads.find(
+                          (row) =>
+                            row.id === records.thread.activeProviderThreadId &&
+                            row.appThreadId === input.threadId &&
+                            row.ownerNodeId === null,
+                        );
+                        const path =
+                          active && Option.isSome(scanner)
+                            ? scanner.value
+                                .transcriptPath(active, records.thread)
+                                .pipe(
+                                  Effect.catch((error) =>
+                                    Effect.logDebug("Session transcript unavailable", error).pipe(
+                                      Effect.as(null),
+                                    ),
+                                  ),
+                                )
+                            : Effect.succeed(null);
+                        return path.pipe(
+                          Effect.map((transcriptPath) => ({ ...sliced, transcriptPath })),
+                        );
+                      }
+                      const resolved: Effect.Effect<{
+                        projection: OrchestrationV2ThreadProjection;
+                        callsByTurn?: DshCallsByTurn;
+                      }> =
                         sessionUsage && sliced.providerTurns.length && sliced.providerThreads.length
                           ? resolveDshSessionUsage(sliced).pipe(Effect.provide(usageContext))
-                          : Effect.succeed(sliced);
+                          : Effect.succeed({ projection: sliced });
                       return resolved.pipe(
+                        Effect.flatMap(({ projection, callsByTurn }) => {
+                          if (
+                            !sessionUsage ||
+                            Option.isNone(usage) ||
+                            projection.providerTurns.length === 0
+                          ) {
+                            return Effect.succeed(projection);
+                          }
+                          const inputs = projection.providerTurns.flatMap((turn) => {
+                            const input = sessionTurnPricingInput(turn, callsByTurn?.get(turn.id));
+                            return input === null ? [] : [input];
+                          });
+                          if (inputs.length === 0) return Effect.succeed(projection);
+                          const service = usage.value;
+                          return sessionUsageCache.readMeta(sql, input.threadId).pipe(
+                            Effect.flatMap((rows) =>
+                              service.priceSessionUsage(inputs, {
+                                threads: projection.providerThreads,
+                                rows,
+                              }),
+                            ),
+                            Effect.map((sessionUsagePricing) => ({
+                              ...projection,
+                              sessionUsagePricing,
+                            })),
+                            Effect.catch((cause) =>
+                              Effect.logDebug("Session pricing metadata unavailable", cause).pipe(
+                                Effect.as(projection),
+                              ),
+                            ),
+                          );
+                        }),
                         Effect.map((projection) =>
                           projectThreadProjectionForWire(
                             omitCheckpointFiles

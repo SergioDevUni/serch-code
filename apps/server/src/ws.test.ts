@@ -31,6 +31,7 @@ import {
   ThreadId,
   TurnItemId,
   ProviderSessionId,
+  ProviderThreadId,
   RunId,
 } from "@t3tools/contracts/baseSchemas";
 import {
@@ -124,6 +125,7 @@ import {
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
+import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
@@ -157,6 +159,7 @@ import { makeMcpTestBaseLayer } from "../testkit/McpToolkitSupport.ts";
 import {
   makeMessage,
   makeProviderSession,
+  makeProviderThread,
   makeThread,
   makeTurnItem,
   messageUpdatedEvent,
@@ -4700,6 +4703,7 @@ it.effect(
       const thread = makeThread(threadId, now, {
         projectId,
         title: "Targeted",
+        activeProviderThreadId: ProviderThreadId.make("active"),
         providerInstanceId,
         modelSelection: { instanceId: providerInstanceId, model: "claude-sonnet-4-5" },
       });
@@ -4781,6 +4785,16 @@ it.effect(
       const fullProjection: OrchestrationV2ThreadProjection = {
         ...makeEmptyThreadProjection(thread),
         subagents: [subagentA, subagentB],
+        providerThreads: [
+          makeProviderThread(threadId, ProviderThreadId.make("previous"), now),
+          makeProviderThread(threadId, ProviderThreadId.make("active"), now, {
+            nativeThreadRef: {
+              driver: session.driver,
+              nativeId: "active-session",
+              strength: "strong",
+            },
+          }),
+        ],
         providerSessions: [session],
         messages: [
           makeMessage(threadId, messageId, now, { role: "user", text: "Heavy history message" }),
@@ -4840,6 +4854,18 @@ it.effect(
         Effect.provide(
           Ws.layerOrchestrationReadWsRpc.pipe(
             Layer.provide(services),
+            Layer.provide(
+              Layer.succeed(AgentSessionScanner.AgentSessionScanner, {
+                scan: Effect.succeed({ candidates: [], scannedAt: DateTime.formatIso(now) }),
+                recentThreads: () => Stream.empty,
+                transcriptPath: (record) =>
+                  Effect.succeed(
+                    record.nativeThreadRef?.nativeId === "active-session"
+                      ? "/sessions/active.jsonl"
+                      : null,
+                  ),
+              }),
+            ),
             Layer.merge(RpcAuthorization.layer([AuthOrchestrationReadScope])),
           ),
         ),
@@ -4887,6 +4913,17 @@ it.effect(
         { fields: ["subagents"], filter: { subagentIds: [subagentB.id] } },
         { fields: ["checkpoints", "checkpointScopes"], filter: undefined },
       ]);
+
+      const pathOnly = yield* client[ORCHESTRATION_V2_WS_METHODS.getThreadProjection]({
+        threadId,
+        fields: [],
+        includeTranscriptPath: true,
+      });
+      assert.equal(pathOnly.transcriptPath, "/sessions/active.jsonl");
+      assert.deepEqual(pathOnly.providerThreads, []);
+      assert.deepEqual(recordCalls.at(-1)?.fields, ["providerThreads"]);
+      assert.equal(snapshotWindowCalls, 0);
+      assert.isUndefined(sessionsOnly.transcriptPath);
 
       const deletedError = yield* client[ORCHESTRATION_V2_WS_METHODS.getThreadProjection]({
         threadId: deletedThreadId,

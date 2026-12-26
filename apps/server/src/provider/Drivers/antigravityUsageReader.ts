@@ -168,7 +168,7 @@ export const antigravityRateModel = (model: string) => {
     model.startsWith("gemini-") && /-[bh]$/.test(model)
       ? model.slice(0, -2)
       : model.replace(
-          /-(?:extra-low|low|medium|high|tiered|control|thinking|agent|orchestrator|trial|n|r)$/,
+          /-(?:(?:tiered-)?(?:extra-low|low|medium|high|xhigh|max)|tiered|control|thinking|agent|orchestrator|trial|n|r)$/,
           "",
         );
   return /^gemini-3-flash-(?:agent(?:-[ab])?|[ab])$/.test(model)
@@ -947,6 +947,28 @@ const isWithin = (pathService: Path.Path, filePath: string, root: string) => {
     !pathService.isAbsolute(relative)
   );
 };
+
+// Session reads must never walk unrelated conversations or change the dashboard's retention cache.
+export const readAntigravitySession = Effect.fn("readAntigravitySession")(function* (
+  root: string,
+  sessionId: string,
+  previous?: { readonly fingerprint: string; readonly records: readonly UsageRecord[] },
+) {
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  if (!/^[a-f0-9-]{36}$/i.test(sessionId)) return;
+  const file = path.join(root, sessionId + ".db");
+  if ((yield* fs.realPath(file)) !== file) return;
+  const [stat] = yield* Effect.promise(() =>
+    statDatabases([{ root, path: file, canonical: file }]),
+  );
+  if (!stat?.fingerprint) return;
+  if (previous?.fingerprint === stat.fingerprint) return previous;
+  const data = yield* readDatabase(file, sessionId, stat.mtimeMs);
+  if (!data) return;
+  const [resolved] = yield* resolveCandidates([{ root, path: file, data }]);
+  return { fingerprint: stat.fingerprint, records: resolved!.records };
+});
 
 const compareSegments = (a: readonly string[], b: readonly string[]) => {
   const min = Math.min(a.length, b.length);
