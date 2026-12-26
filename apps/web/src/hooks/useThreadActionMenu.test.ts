@@ -17,6 +17,8 @@ function deferred<T>() {
 const state = vi.hoisted(() => ({
   granted: new Set<string>(),
   effects: [] as string[],
+  transcript: null as string | null,
+  clipboard: vi.fn(),
   latestRun: null as { readonly status: string; readonly completedAt: string | null } | null,
   completed: deferred<void>(),
   show: vi.fn<
@@ -59,6 +61,7 @@ vi.mock("../state/session", () => ({
   readEnvironmentScopeDenied: (environmentId: string) => !state.granted.has(environmentId),
 }));
 vi.mock("../state/entities", () => ({
+  readCanCopyTranscriptPath: () => true,
   readEnvironmentServerConfigLoaded: () => true,
   readEnvironmentSupportsAutoSettleOptOut: () => true,
   readThreadShell: () => ({
@@ -84,9 +87,12 @@ vi.mock("../state/threadHandoff", () => ({
   readCanMoveThreads: () => false,
 }));
 vi.mock("../state/environments", () => ({ usePrimaryEnvironmentId: () => "primary" }));
-vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));
+vi.mock("../state/threads", () => ({
+  threadEnvironment: { updateMetadata: "metadata", transcriptPath: "transcript" },
+}));
 vi.mock("../state/use-atom-command", () => ({
-  useAtomCommand: () => async () => {
+  useAtomCommand: (command: string) => async () => {
+    if (command === "transcript") return AsyncResult.success(state.transcript);
     recordEffect("metadata");
     return AsyncResult.success(undefined);
   },
@@ -130,6 +136,13 @@ vi.mock("../components/Sidebar.snooze", () => ({
 }));
 vi.mock("./useCopyToClipboard", () => ({
   useCopyToClipboard: () => ({ copyToClipboard: () => recordEffect("copy") }),
+  writeDeferredTextToClipboard: async (value: Promise<string | null>) => {
+    const path = await value;
+    if (!path) return false;
+    state.clipboard(path);
+    recordEffect("copy");
+    return true;
+  },
 }));
 vi.mock("./useHandleNewThread", () => ({
   useNewThreadHandler: () => async () => recordEffect("draft"),
@@ -186,9 +199,20 @@ const createMenu = (options: { readonly onFind?: (threadRef: typeof target) => v
 beforeEach(() => {
   state.granted = new Set(["primary"]);
   state.effects = [];
+  state.clipboard.mockClear();
   state.latestRun = null;
   state.completed = deferred<void>();
   state.show.mockReset().mockResolvedValue(null);
+});
+
+describe("thread menu transcript path", () => {
+  it.each([null, "/sessions/a b.jsonl"])("copies only an existing path (%s)", async (path) => {
+    state.transcript = path;
+    state.show.mockResolvedValue("copy-transcript-path");
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.clipboard.mock.calls).toEqual(path ? [[path]] : []);
+  });
 });
 
 describe("thread menu permissions", () => {

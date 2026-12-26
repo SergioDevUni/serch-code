@@ -361,6 +361,8 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
   const gt = useGT();
   const m = useMessages();
   const locale = useFormattingLocale();
+  const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+  const contextCount = (n: number) => compact.format(n).replace(/K$/, "k");
   const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
   // NVDA splits browse mode lines at 100 characters, so the spoken details stay shorter than the tooltip.
   const description = [
@@ -397,10 +399,10 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
           fill={used}
           tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
           tick={tick}
-          muted
+          stacked
           value={
             maxTokens !== null
-              ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, locale)}`
+              ? `${contextCount(usage.usedTokens)} / ${contextCount(maxTokens)}${used === null ? "" : `  ${used}%`}`
               : usedTokens
           }
           ariaValue={used !== null ? gt`${{ used }}% used` : gt`${{ usedTokens }} tokens used`}
@@ -611,6 +613,12 @@ function LimitRow({
   );
 }
 
+const contextFill = {
+  normal: "bg-context-fill",
+  warning: "bg-context-warning",
+  error: "bg-context-error",
+};
+
 /** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
 export function UsageRow({
   label,
@@ -622,6 +630,7 @@ export function UsageRow({
   description = [],
   tooltip,
   muted = false,
+  stacked = false,
   opensUsage = false,
 }: {
   readonly label: string;
@@ -636,6 +645,7 @@ export function UsageRow({
   readonly description?: readonly string[];
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
+  readonly stacked?: boolean;
   readonly opensUsage?: boolean;
 }) {
   const gt = useGT();
@@ -644,6 +654,7 @@ export function UsageRow({
     "aria-label": [gt`${{ label }}: ${{ value: ariaValue }}`, ...description].join(". "),
     className: cn(
       "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
+      stacked && "h-auto grid-cols-[auto_1fr] gap-y-1.5 py-1",
       opensUsage
         ? "group cursor-pointer active:bg-black/[0.06] dark:active:bg-white/[0.12]"
         : "cursor-default",
@@ -661,23 +672,37 @@ export function UsageRow({
           )
         }
       >
-        <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
+        <span
+          className={cn(
+            "max-w-28 truncate group-hover:text-foreground",
+            stacked ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
           {label}
         </span>
         {fill !== null ? (
-          <span className="relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">
+          <span
+            className={cn(
+              "relative rounded-full forced-colors:outline",
+              stacked
+                ? "col-span-2 row-start-2 h-1 bg-context-track"
+                : "h-[3px] bg-muted-foreground/30 dark:bg-muted-foreground/20",
+            )}
+          >
             {fill > 0 ? (
               <span
                 className={cn(
                   "absolute inset-y-0 left-0 rounded-full",
                   "forced-colors:bg-[Highlight]",
-                  tone === "error"
-                    ? "bg-error"
-                    : tone === "warning"
-                      ? "bg-warning"
-                      : muted
-                        ? "bg-muted-foreground"
-                        : "bg-foreground/80",
+                  stacked
+                    ? contextFill[tone ?? "normal"]
+                    : tone === "error"
+                      ? "bg-error"
+                      : tone === "warning"
+                        ? "bg-warning"
+                        : muted
+                          ? "bg-muted-foreground"
+                          : "bg-foreground/80",
                 )}
                 style={{ width: `max(${fill}%, 6px)` }}
               />
@@ -685,7 +710,7 @@ export function UsageRow({
             {tick !== null ? (
               <span
                 aria-hidden
-                className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground/75"
+                className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground ring-1 ring-popover"
                 style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
               />
             ) : null}
@@ -695,14 +720,16 @@ export function UsageRow({
           className={cn(
             // Text-only rows span the bar column so they never widen the shared value column.
             "text-end font-medium whitespace-nowrap tabular-nums",
-            fill === null && "col-span-2",
+            !stacked && fill === null && "col-span-2",
             tone === "error"
               ? "text-error-foreground"
               : tone === "warning"
                 ? "text-warning-foreground"
                 : fill === null
                   ? "text-muted-foreground"
-                  : "text-foreground/80",
+                  : stacked
+                    ? "text-foreground"
+                    : "text-foreground/80",
           )}
         >
           {value}

@@ -104,6 +104,7 @@ import {
   offerablePromptSuggestion,
 } from "@t3tools/provider-core/server/promptSuggestion";
 import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpBridge.ts";
+import { prepareModelHandoff, type AcpModelHandoff } from "./modelHandoff.ts";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
@@ -388,21 +389,34 @@ const refusedWithSessionIntact = (cause: unknown) =>
 function addAcpUsage(
   total: EffectAcpSchema.Usage | undefined,
   usage: EffectAcpSchema.Usage | null | undefined,
+  excludesCacheReads: boolean | undefined,
 ): EffectAcpSchema.Usage | undefined {
   if (usage == null) return total;
   if (total === undefined) return usage;
   const optional = (left: number | null | undefined, right: number | null | undefined) =>
     left == null && right == null ? {} : { value: (left ?? 0) + (right ?? 0) };
   const thought = optional(total.thoughtTokens, usage.thoughtTokens);
-  const cachedRead = optional(total.cachedReadTokens, usage.cachedReadTokens);
-  const cachedWrite = optional(total.cachedWriteTokens, usage.cachedWriteTokens);
+  // A missing cache counter on any prompt makes the combined bucket unknown.
+  const cachedRead =
+    total.cachedReadTokens == null || usage.cachedReadTokens == null
+      ? undefined
+      : total.cachedReadTokens + usage.cachedReadTokens;
+  const cachedWrite =
+    total.cachedWriteTokens == null || usage.cachedWriteTokens == null
+      ? undefined
+      : total.cachedWriteTokens + usage.cachedWriteTokens;
   return {
     totalTokens: total.totalTokens + usage.totalTokens,
-    inputTokens: total.inputTokens + usage.inputTokens,
+    inputTokens:
+      total.inputTokens +
+      usage.inputTokens +
+      (excludesCacheReads && cachedRead === undefined
+        ? (total.cachedReadTokens ?? 0) + (usage.cachedReadTokens ?? 0)
+        : 0),
     outputTokens: total.outputTokens + usage.outputTokens,
     ...("value" in thought ? { thoughtTokens: thought.value } : {}),
-    ...("value" in cachedRead ? { cachedReadTokens: cachedRead.value } : {}),
-    ...("value" in cachedWrite ? { cachedWriteTokens: cachedWrite.value } : {}),
+    ...(cachedRead === undefined ? {} : { cachedReadTokens: cachedRead }),
+    ...(cachedWrite === undefined ? {} : { cachedWriteTokens: cachedWrite }),
   };
 }
 
@@ -582,7 +596,7 @@ export interface AcpAdapterFlavor {
     readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
     readonly startResult: AcpSessionRuntime.AcpSessionRuntimeStartResult;
     readonly modelSelection: ModelSelection;
-  }) => Effect.Effect<string | undefined, EffectAcpErrors.AcpError>;
+  }) => Effect.Effect<string | AcpModelHandoff | undefined, EffectAcpErrors.AcpError>;
   /**
    * Model-selection option ids `applyModelSelection` sets itself under a
    * native id, which the generic option loop then skips (Kiro's
@@ -2145,6 +2159,10 @@ interface ActiveAcpTurn {
   readonly promptStarted: Deferred.Deferred<void, never>;
   promptUsage: EffectAcpSchema.Usage | undefined;
   promptUsageCount: number;
+  pendingHandoff: AcpModelHandoff | undefined;
+  plannerModel?: string;
+  /** Direct prompt steers must not race a planner or the switch to its executor. */
+  readonly executorDispatched: Deferred.Deferred<void> | undefined;
   backgroundFinalizeGeneration: number;
   unsettledReplyVerifyGeneration: number;
   unsettledReplyVerifyFiber: Fiber.Fiber<void> | undefined;
@@ -3162,6 +3180,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           yield* resetPublishedCatalogKey;
         });
         const activeSelection = yield* Ref.make<ModelSelection | null>(null);
+        let configuredHandoff: AcpModelHandoff | undefined;
         const activeInteractionMode = yield* Ref.make<ProviderInteractionMode | null>(null);
         // Mode values configureSession left the agent in; a later difference is the agent's own change.
         const configuredModes = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
@@ -7713,7 +7732,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           // followPrompt's deferred returns. Clear consumed usage on agentWork so a later turn
           // cannot re-read it.
           if (context.workAccepted && work.usage != null) {
-            context.promptUsage = addAcpUsage(context.promptUsage, work.usage);
+            context.promptUsage = addAcpUsage(
+              context.promptUsage,
+              work.usage,
+              flavor.geminiPromptUsage,
+            );
             agentWork = { ...work, usage: null };
           }
           const failure = context.interrupted
@@ -10135,7 +10158,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 modelSelection,
               })
               .pipe(Effect.mapError(rejectedModel));
-            if (applied !== undefined) yield* recordSessionModel(applied);
+            configuredHandoff = typeof applied === "object" ? applied : undefined;
+            if (applied !== undefined)
+              yield* recordSessionModel(typeof applied === "string" ? applied : applied.model);
           } else if (requestedModel.length > 0 && !(yield* applyCatalogModel())) {
             // The catalog can follow another picked option (a provider switch), so retry the
             // model after those apply. Without one, reject before changing the agent's settings.
@@ -10786,7 +10811,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   ...(settledTurn.turnTokenUsage === undefined
                     ? {}
                     : {
-                        turnTokenUsage: { ...settledTurn.turnTokenUsage, models: [executedModel] },
+                        turnTokenUsage: {
+                          ...settledTurn.turnTokenUsage,
+                          models:
+                            context.plannerModel && context.plannerModel !== executedModel
+                              ? [context.plannerModel, executedModel]
+                              : [executedModel],
+                        },
                       }),
                 };
           yield* emitProviderEvent({
@@ -11186,7 +11217,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         scheduleUnsettledReplyVerification = Effect.fn(
           "AcpAdapter.scheduleUnsettledReplyVerification",
         )(function* (context: ActiveAcpTurn) {
-          if (unsettledReplyVerifyGraceMillis === undefined) return;
+          if (unsettledReplyVerifyGraceMillis === undefined || context.pendingHandoff) return;
           yield* cancelUnsettledReplyVerification(context);
           if (
             followsAgentWorkState ||
@@ -11365,7 +11396,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               // Retirement stops background work the last check still saw, so a finished reply
               // does not make the turn completed.
               const stopsBackgroundWork = context.lastBackgroundProgressTokens !== undefined;
-              if (recorded === "completed" && !stopsBackgroundWork) {
+              if (recorded === "completed" && !stopsBackgroundWork && !context.pendingHandoff) {
                 yield* finalizeTurn(context, "completed");
                 return "retired" as const;
               }
@@ -11660,6 +11691,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
           return {
             prompt,
+            isNativeSlashCommand,
             sentInstructions,
             appContextEntries,
             compactionMarker,
@@ -11800,7 +11832,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             Effect.tap((result) =>
               Effect.suspend(() => {
                 if (!context.finalized && !followsAgentWorkState && result.usage != null) {
-                  context.promptUsage = addAcpUsage(context.promptUsage, result.usage);
+                  context.promptUsage = addAcpUsage(
+                    context.promptUsage,
+                    result.usage,
+                    flavor.geminiPromptUsage,
+                  );
                   context.promptUsageCount += 1;
                 }
                 return superseded()
@@ -11885,38 +11921,87 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       )))
                       ? undefined
                       : outcome;
-                  const resumeWith = hiddenFailure?.resumeWith;
-                  if (
-                    hiddenFailure !== undefined &&
-                    resumeWith !== undefined &&
+                  const retry =
+                    hiddenFailure?.resumeWith !== undefined &&
                     steersWithPrompt &&
                     !context.outcomeResumed
-                  ) {
-                    context.outcomeResumed = true;
-                    yield* reportProviderRetry({
-                      sessionId: context.nativeThreadId,
-                      failure: hiddenFailure.failure,
-                    });
-                    yield* steerWithPrompt(
-                      {
-                        threadId: context.input.threadId,
-                        runId: context.input.runId,
-                        providerThread: context.input.providerThread,
-                        providerTurnId: context.providerTurnId,
-                        message: { ...context.input.message, text: resumeWith, attachments: [] },
-                      },
-                      false,
-                    ).pipe(
-                      Effect.catchCause(() =>
+                      ? hiddenFailure
+                      : undefined;
+                  // Keep a retry on the planner. A successful plan starts another prompt
+                  // with its own native log baseline, dispatch signals and watchdog.
+                  const next =
+                    !context.interrupted &&
+                    result.stopReason === "end_turn" &&
+                    outcome === undefined
+                      ? context.pendingHandoff
+                      : undefined;
+                  const text = retry?.resumeWith ?? next?.executionInstruction;
+                  if (text !== undefined) {
+                    if (retry) {
+                      context.outcomeResumed = true;
+                      yield* reportProviderRetry({
+                        sessionId: context.nativeThreadId,
+                        failure: retry.failure,
+                      });
+                    }
+                    if (next) {
+                      yield* closeTextStreams(context);
+                      yield* Ref.set(activeSelection, null);
+                      context.pendingHandoff = undefined;
+                    }
+                    yield* Effect.gen(function* () {
+                      if (context.finalized || context.interrupted) return;
+                      if (next) {
+                        yield* runtimeTransitionPermit.withPermit(
+                          Effect.gen(function* () {
+                            if (
+                              context.finalized ||
+                              context.interrupted ||
+                              (yield* Ref.get(activeTurn)) !== context ||
+                              (yield* Ref.get(runtimeCallbackGeneration)) !== settle.generation
+                            )
+                              return;
+                            // The native transcript reports only the latest prompt's model.
+                            context.plannerModel = flavor.executedModel
+                              ? ((yield* flavor.executedModel(context.nativeThreadId)) ??
+                                next.model)
+                              : next.model;
+                            yield* next.selectExecutor;
+                            context.turnOutcomeCheck = undefined;
+                            context.outcomeResumed = false;
+                          }),
+                        );
+                        if (context.finalized || context.interrupted) return;
+                      }
+                      yield* steerWithPrompt(
+                        {
+                          threadId: context.input.threadId,
+                          runId: context.input.runId,
+                          providerThread: context.input.providerThread,
+                          providerTurnId: context.providerTurnId,
+                          message: { ...context.input.message, text, attachments: [] },
+                        },
+                        false,
+                        next ? context.executorDispatched : undefined,
+                      );
+                    }).pipe(
+                      Effect.catchCause((cause) =>
                         runRuntimeCallbackAtGeneration(
                           settle.generation,
                           Effect.gen(function* () {
                             if (context.finalized || context.interrupted) return;
                             yield* requireRuntimeRestart;
                             yield* terminalizeOpenForegroundTools(context, "failed");
-                            yield* finalizeTurn(context, "failed", hiddenFailure.failure, {
+                            const failure =
+                              retry?.failure ??
+                              flavor.promptFailure?.(Cause.squash(cause)) ??
+                              makeProviderFailure({
+                                class: "provider_error",
+                                cause: Cause.squash(cause),
+                              });
+                            yield* finalizeTurn(context, "failed", failure, {
                               childTurnsContinue: hasSurvivingBackgroundWork(context),
-                              threadDisposition: hiddenFailure.threadDisposition,
+                              ...(retry ? { threadDisposition: retry.threadDisposition } : {}),
                             });
                           }),
                         ),
@@ -12239,6 +12324,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const promptWireSettled = yield* Deferred.make<void, never>();
             const promptDispatched = yield* Deferred.make<void, never>();
             const promptStarted = yield* Deferred.make<void, never>();
+            const originalPrompt = promptParts?.prompt;
+            const handoff = prepareModelHandoff(
+              promptParts,
+              configuredHandoff,
+              turnInput.runtimePolicy.interactionMode === "plan",
+            );
             const rememberedContextUsage = (yield* Ref.get(contextUsageBySessionId)).get(
               requestedSessionId,
             );
@@ -12267,7 +12358,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               itemOrdinals: new Map(),
               outgoingPrompt:
                 (yield* Ref.get(activeSessionSetup))?.initializeResult.protocolVersion === 2
-                  ? promptParts?.prompt
+                  ? originalPrompt
                   : undefined,
               appContextOffered:
                 promptParts !== null &&
@@ -12317,6 +12408,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               promptStarted,
               promptUsage: undefined,
               promptUsageCount: 0,
+              pendingHandoff: handoff,
+              executorDispatched: handoff ? yield* Deferred.make<void>() : undefined,
               backgroundFinalizeGeneration: 0,
               unsettledReplyVerifyGeneration: 0,
               unsettledReplyVerifyFiber: undefined,
@@ -12614,6 +12707,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const steerWithPrompt = Effect.fn("AcpAdapter.steerWithPrompt")(function* (
           turnInput: ProviderAdapter.ProviderAdapterSteerInput,
           trackSteer = true,
+          executorDispatched?: Deferred.Deferred<void>,
         ) {
           const isNativeSlashCommand = SLASH_COMMAND_PATTERN.test(
             turnInput.message.text.trimStart(),
@@ -12650,7 +12744,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       context.nativeThreadId,
                       context.turnOutcomeCheck,
                     );
-              const dispatched = yield* Deferred.make<void, never>();
+              const dispatched = executorDispatched ?? (yield* Deferred.make<void, never>());
               let pendingSteer: PendingPromptSteer | undefined;
               const steered = yield* runRuntimeCallbackAtGeneration(
                 generation,
@@ -12741,7 +12835,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   }
                   if (previousPromptSettled) {
                     context.promptWireSettled = yield* Deferred.make<void, never>();
-                    context.promptDispatched = yield* Deferred.make<void, never>();
+                    context.promptDispatched =
+                      executorDispatched ?? (yield* Deferred.make<void, never>());
                   }
                   context.inactivityOutcomeCheck = checkPromptOutcome;
                   if (promptInactivityTimeoutMillis !== undefined) {
@@ -13225,7 +13320,22 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             : {}),
           steerTurn: Effect.fn("AcpAdapter.steerTurn")(
             function* (turnInput) {
-              if (steersWithPrompt) return yield* steerWithPrompt(turnInput);
+              if (steersWithPrompt) {
+                // Reject immediately even while the executor switch owns the transition permit.
+                const active = yield* Ref.get(activeTurn);
+                if (
+                  active?.providerTurnId === turnInput.providerTurnId &&
+                  active.executorDispatched &&
+                  !(yield* Deferred.isDone(active.executorDispatched))
+                ) {
+                  return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                    driver,
+                    providerThreadId: turnInput.providerThread.id,
+                    providerTurnId: turnInput.providerTurnId,
+                  });
+                }
+                return yield* steerWithPrompt(turnInput);
+              }
               const steering = flavor.steering;
               // A text-only steer leaves attachments to the orchestrator's restart.
               if (

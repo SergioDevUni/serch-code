@@ -13,6 +13,8 @@ import {
 } from "./ComposerFooterControls";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ANTIGRAVITY_ORCHESTRATOR } from "@t3tools/contracts/model";
+import { AntigravityOrchestrator } from "./AntigravityOrchestrator";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -266,6 +268,16 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
+      {selectedProvider === "antigravity" &&
+      selectedModel === ANTIGRAVITY_ORCHESTRATOR &&
+      traitsInput &&
+      !multipleModelSelections?.length ? (
+        <AntigravityOrchestrator
+          traits={traitsInput}
+          size={controlSize}
+          disabled={providerCatalogPending || isSendBusy}
+        />
+      ) : null}
 
       <>
         {restingBlockDefs.map((def, index) => {

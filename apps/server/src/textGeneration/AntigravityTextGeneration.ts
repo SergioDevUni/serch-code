@@ -1,4 +1,6 @@
 import { TextGenerationError } from "@t3tools/contracts/git";
+import { ANTIGRAVITY_ORCHESTRATOR } from "@t3tools/contracts/model";
+import { configureAntigravityRoles } from "../provider/acp/AntigravityOrchestrator.ts";
 import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -217,17 +219,34 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
               });
             }
             yield* runtime.setMode("default");
-            yield* applyAntigravityAcpModelSelection({
-              runtime,
-              model: input.modelSelection.model,
-              defaultModel: yield* options.defaultModel ?? Effect.undefined,
-              mapError: (cause) =>
-                new TextGenerationError({
-                  operation,
-                  detail: "Could not select the Antigravity model for text generation.",
-                  cause,
-                }),
-            });
+            if (input.modelSelection.model === ANTIGRAVITY_ORCHESTRATOR) {
+              // Titles and other one-shot helpers only need the planner.
+              yield* configureAntigravityRoles(
+                runtime,
+                input.modelSelection,
+                started.sessionSetupResult.models?.availableModels,
+              ).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new TextGenerationError({
+                      operation,
+                      detail: "Could not select the Antigravity planner.",
+                      cause,
+                    }),
+                ),
+              );
+            } else
+              yield* applyAntigravityAcpModelSelection({
+                runtime,
+                model: input.modelSelection.model,
+                defaultModel: yield* options.defaultModel ?? Effect.undefined,
+                mapError: (cause) =>
+                  new TextGenerationError({
+                    operation,
+                    detail: "Could not select the Antigravity model for text generation.",
+                    cause,
+                  }),
+              });
             const savedOptions = input.modelSelection.options;
             if (savedOptions?.length) {
               const thinking = antigravityThinkingConfig(yield* runtime.getConfigOptions);

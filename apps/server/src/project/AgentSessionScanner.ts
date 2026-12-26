@@ -5,11 +5,16 @@ import * as NodeZlib from "node:zlib";
 
 import {
   AgentSessionImportSource,
+  AgentSessionSource,
   AgentSessionScanError,
   type AgentSessionProjectCandidate,
   type AgentSessionProjectGit,
   type AgentSessionScanResult,
 } from "@t3tools/contracts/agentSessions";
+import type {
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
 import { trimAsciiWhitespace } from "@t3tools/contracts/baseSchemas";
 import {
   ProviderDriverKind,
@@ -38,7 +43,11 @@ import * as Stream from "effect/Stream";
 
 import { isBareGitConfig, parseOriginUrlFromGitConfig } from "@t3tools/shared/git";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { isAbsolutePath, normalizeProjectPathForComparison } from "@t3tools/shared/path";
+import {
+  isAbsolutePath,
+  isSameOrInsideProjectPath,
+  normalizeProjectPathForComparison,
+} from "@t3tools/shared/path";
 import { repositoryPathFromRemoteUrl } from "@t3tools/source-control-core/server/SourceControlProvider";
 
 import * as ServerConfig from "../config.ts";
@@ -49,7 +58,12 @@ import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.t
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import { piHome, resolvePiSessionsDir } from "@t3tools/provider-pi/server/usage";
+import { PiSettings } from "@t3tools/provider-pi/settings";
+import {
+  piHome,
+  piLaunchSessionDir,
+  resolvePiSessionsDir,
+} from "@t3tools/provider-pi/server/usage";
 import * as ServerSettings from "../serverSettings.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { parseGitfileTarget } from "./worktreeContainer.ts";
@@ -177,6 +191,7 @@ const CodexSessionIndexEntry = Schema.Struct({
   thread_name: Schema.String,
 });
 
+const decodePiSettings = Schema.decodeUnknownOption(PiSettings);
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
 const decodeCodexSettings = Schema.decodeUnknownOption(CodexSettings);
 const decodeTranscriptRecord = Schema.decodeUnknownOption(Schema.fromJsonString(TranscriptRecord));
@@ -306,6 +321,13 @@ export type AgentSessionSkipReason =
 export class AgentSessionScanner extends Context.Service<
   AgentSessionScanner,
   {
+    readonly transcriptPath: (
+      thread: Pick<
+        OrchestrationV2ProviderThread,
+        "driver" | "providerInstanceId" | "nativeThreadRef"
+      >,
+      workspace: Pick<OrchestrationV2ThreadProjection["thread"], "projectId" | "worktreePath">,
+    ) => Effect.Effect<string | null, AgentSessionScanError>;
     readonly scan: Effect.Effect<AgentSessionScanResult, AgentSessionScanError>;
     readonly recentThreads: (
       workspaceRoot: string,
@@ -313,8 +335,6 @@ export class AgentSessionScanner extends Context.Service<
     ) => Stream.Stream<AgentSessionRecentThread, AgentSessionScanError>;
   }
 >()("t3/project/AgentSessionScanner") {}
-
-type AgentSessionSource = AgentSessionProjectCandidate["sources"][number];
 
 interface RawCandidate {
   readonly cwd: string;
@@ -1809,7 +1829,12 @@ export const make = Effect.gen(function* () {
   };
 
   const discoverClaudeTranscripts = Effect.fn("AgentSessionScanner.discoverClaudeTranscripts")(
-    function* (homePath: string, providerInstanceId: ProviderInstanceId, operationBudget: number) {
+    function* (
+      homePath: string,
+      providerInstanceId: ProviderInstanceId,
+      operationBudget: number,
+      targetId?: string,
+    ) {
       const projectsDir = path.join(homePath, "projects");
       let operationsRemaining = operationBudget;
       let truncated = false;
@@ -1823,7 +1848,7 @@ export const make = Effect.gen(function* () {
       };
       // Folder names carry no date, so read the newest folders first: a budget that runs out
       // then drops the oldest sessions. Dating has its own allowance, apart from the reads.
-      let datesRemaining = operationBudget;
+      let datesRemaining = targetId ? 0 : operationBudget;
       const dated: Array<{ readonly name: string; readonly mtimeMs: number }> = [];
       const undated: Array<string> = [];
       for (const name of yield* readDirectory(projectsDir, "folders")) {
@@ -1858,9 +1883,11 @@ export const make = Effect.gen(function* () {
           break;
         }
         const directory = path.join(projectsDir, projectDirectory);
-        const directoryTranscripts = (yield* readDirectory(directory))
-          .filter((entry) => entry.endsWith(".jsonl"))
-          .map((entry) => path.join(directory, entry));
+        const directoryTranscripts = targetId
+          ? [path.join(directory, targetId + ".jsonl")]
+          : (yield* readDirectory(directory))
+              .filter((entry) => entry.endsWith(".jsonl"))
+              .map((entry) => path.join(directory, entry));
 
         for (const filePath of directoryTranscripts) {
           if (operationsRemaining <= 0) {
@@ -1892,14 +1919,14 @@ export const make = Effect.gen(function* () {
   const readCodexRows = Effect.fn("AgentSessionScanner.readCodexRows")(function* (
     databasePath: string,
     query: string,
-    limit: number,
+    parameter: number | string,
   ) {
     return yield* Effect.try({
       try: () => {
         const database = new NodeSqlite.DatabaseSync(databasePath, { readOnly: true });
         try {
           database.exec("PRAGMA busy_timeout = 100");
-          return database.prepare(query).all(limit);
+          return database.prepare(query).all(parameter);
         } finally {
           database.close();
         }
@@ -1999,7 +2026,12 @@ export const make = Effect.gen(function* () {
   });
 
   const discoverCodexTranscripts = Effect.fn("AgentSessionScanner.discoverCodexTranscripts")(
-    function* (homePath: string, providerInstanceId: ProviderInstanceId, operationBudget: number) {
+    function* (
+      homePath: string,
+      providerInstanceId: ProviderInstanceId,
+      operationBudget: number,
+      targetId?: string,
+    ) {
       const sessionsDir = path.join(homePath, "sessions");
 
       const transcripts: Array<TranscriptCandidate> = [];
@@ -2035,6 +2067,7 @@ export const make = Effect.gen(function* () {
             const directory = path.join(sessionsDir, year, month, day);
             for (const entry of (yield* readDirectory(directory)).toSorted().toReversed()) {
               if (
+                (targetId !== undefined && codexThreadId(entry) !== targetId) ||
                 !entry.startsWith("rollout-") ||
                 !(entry.endsWith(".jsonl") || isCompressedTranscript(entry))
               ) {
@@ -2064,11 +2097,11 @@ export const make = Effect.gen(function* () {
           }
         }
       }
-      const projectRoots = yield* readCodexProjectRoots(homePath);
+      const projectRoots = targetId ? undefined : yield* readCodexProjectRoots(homePath);
       return {
         transcripts: transcripts.map((transcript) => {
           const threadId = codexThreadId(transcript.filePath);
-          const roots = threadId === undefined ? undefined : projectRoots.get(threadId);
+          const roots = threadId === undefined ? undefined : projectRoots?.get(threadId);
           return roots === undefined ? transcript : { ...transcript, projectRoots: roots };
         }),
         truncated,
@@ -2220,7 +2253,10 @@ export const make = Effect.gen(function* () {
     }));
   });
 
-  const resolveHomes = Effect.fn("AgentSessionScanner.resolveHomes")(function* () {
+  const resolveHomes = Effect.fn("AgentSessionScanner.resolveHomes")(function* (
+    target?: Pick<OrchestrationV2ProviderThread, "driver" | "providerInstanceId"> &
+      Pick<OrchestrationV2ThreadProjection["thread"], "projectId" | "worktreePath">,
+  ) {
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.mapError((cause) => new AgentSessionScanError({ operation: "read-settings", cause })),
     );
@@ -2229,7 +2265,8 @@ export const make = Effect.gen(function* () {
       AgentSessionSource,
       Array<{ homePath: string; providerInstanceId: ProviderInstanceId }>
     >();
-    for (const source of ["claudeAgent", "codex", "pi"] as const) {
+    for (const source of AgentSessionSource.literals) {
+      if (target && target.driver !== source) continue;
       const instances: Array<{
         readonly instanceId: ProviderInstanceId;
         readonly config: ProviderInstanceConfig;
@@ -2259,6 +2296,7 @@ export const make = Effect.gen(function* () {
       const homes: Array<{ homePath: string; providerInstanceId: ProviderInstanceId }> = [];
       const seenHomes = new Set<string>();
       for (const { instanceId, config: instance } of instances) {
+        if (target && target.providerInstanceId !== instanceId) continue;
         const environmentHome = (name: "CLAUDE_CONFIG_DIR" | "CODEX_HOME") => {
           const configured = instance.environment?.findLast(
             (variable) => variable.name === name,
@@ -2272,10 +2310,29 @@ export const make = Effect.gen(function* () {
             instance.environment,
             hostEnvironment,
           ).pipe(Effect.provideService(HostProcess.HomeDirectory, homeDir));
-          homePath = yield* resolvePiSessionsDir(
-            environment,
-            piHome(environment, homeDir, platform),
-          ).pipe(
+          const launchHome = piHome(environment, homeDir, platform);
+          if (target) {
+            const config = decodePiSettings(instance.config ?? {});
+            const arg = Option.isSome(config)
+              ? piLaunchSessionDir(config.value.launchArgs)
+              : undefined;
+            if (arg) {
+              const dir = expandHomePath(arg, launchHome);
+              const cwd = path.isAbsolute(dir)
+                ? ""
+                : (target.worktreePath ??
+                  (yield* projectStore.getShell(target.projectId).pipe(
+                    Effect.map(Option.map((project) => project.workspaceRoot)),
+                    Effect.map(Option.getOrUndefined),
+                    Effect.mapError(
+                      (cause) => new AgentSessionScanError({ operation: "read-projects", cause }),
+                    ),
+                  )));
+              if (cwd !== undefined)
+                homes.push({ homePath: path.resolve(cwd, dir), providerInstanceId: instanceId });
+            }
+          }
+          homePath = yield* resolvePiSessionsDir(environment, launchHome).pipe(
             Effect.provideService(Path.Path, path),
             Effect.provideService(FileSystem.FileSystem, fileSystem),
           );
@@ -2883,7 +2940,80 @@ export const make = Effect.gen(function* () {
     completedSources = [],
   ) => Stream.unwrap(prepareRecentThreads(workspaceRoot, completedSources));
 
-  return AgentSessionScanner.of({ scan, recentThreads });
+  const existingTranscript = Effect.fnUntraced(function* (
+    filePath: string,
+    roots: readonly string[],
+  ) {
+    if (!path.isAbsolute(filePath)) return null;
+    const resolved = yield* fileSystem.realPath(filePath).pipe(Effect.option);
+    if (Option.isNone(resolved)) return null;
+    const file = resolved.value;
+    if (!file.endsWith(".jsonl") && !isCompressedTranscript(file)) return null;
+    for (const dir of roots) {
+      const root = yield* fileSystem.realPath(dir).pipe(Effect.option);
+      if (Option.isNone(root) || !isSameOrInsideProjectPath(root.value, file)) continue;
+      const stat = yield* statOption(file);
+      if (Option.isSome(stat) && stat.value.type === "File") return file;
+    }
+    return null;
+  });
+
+  const transcriptPath: AgentSessionScanner["Service"]["transcriptPath"] = Effect.fn(
+    "AgentSessionScanner.transcriptPath",
+  )(function* (thread, workspace) {
+    const { driver, nativeThreadRef: ref } = thread;
+    if (!ref?.nativeId || ref.driver !== driver || ref.strength !== "strong") return null;
+    const source = AgentSessionSource.literals.find((name) => driver === name);
+    if (!source) return null;
+    const homes = (yield* resolveHomes({
+      driver,
+      providerInstanceId: thread.providerInstanceId,
+      projectId: workspace.projectId,
+      worktreePath: workspace.worktreePath,
+    })).get(source);
+    const home = homes?.[0]?.homePath;
+    if (!homes || !home) return null;
+    const id = ref.nativeId;
+    if (source === "pi")
+      return yield* existingTranscript(
+        id,
+        homes.map((entry) => entry.homePath),
+      );
+    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return null;
+    const archive = path.join(home, "archived_sessions");
+    const roots =
+      source === "codex" ? [path.join(home, "sessions"), archive] : [path.join(home, "projects")];
+    if (source === "codex") {
+      // After a rewind the active rollout can be dated much later than the thread id.
+      const [row] = yield* readCodexRows(
+        path.join(home, CODEX_STATE_DATABASE),
+        "SELECT rollout_path FROM threads WHERE id = ? LIMIT 1",
+        id,
+      );
+      const indexed = row?.rollout_path;
+      if (typeof indexed === "string" && codexThreadId(indexed) === id) {
+        const file = yield* existingTranscript(indexed, roots);
+        if (file) return file;
+      }
+    }
+    const discover = source === "codex" ? discoverCodexTranscripts : discoverClaudeTranscripts;
+    const active = yield* discover(
+      home,
+      thread.providerInstanceId,
+      MAX_DISCOVERY_OPERATIONS_PER_SOURCE,
+      id,
+    );
+    const latest = active.transcripts.sort(compareTranscriptsNewestFirst)[0];
+    if (latest) return yield* existingTranscript(latest.filePath, roots);
+    if (source !== "codex" || active.truncated) return null;
+    const archived = (yield* listDirectory(archive))
+      .filter((entry) => entry.startsWith("rollout-") && codexThreadId(entry) === id)
+      .sort()
+      .at(-1);
+    return archived ? yield* existingTranscript(path.join(archive, archived), [archive]) : null;
+  });
+
+  return AgentSessionScanner.of({ scan, recentThreads, transcriptPath });
 });
 
 export const layer = Layer.effect(AgentSessionScanner, make).pipe(

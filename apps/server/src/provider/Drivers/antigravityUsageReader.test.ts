@@ -18,6 +18,7 @@ import {
   decodeAntigravityUsageCache,
   encodeAntigravityUsageCache,
   makeAntigravityUsageCache,
+  readAntigravitySession,
   readAntigravityUsage,
   readAntigravityUsageFromCache,
 } from "./antigravityUsageReader.ts";
@@ -124,7 +125,8 @@ describe("readAntigravityUsage", () => {
           ...protoBytes(8, stamp),
           ...protoBytes(28, protoBytes(2, retry)),
         ];
-        yield* seedDatabase(path.join(dir, "session-1.db"), (db) =>
+        const sessionId = "20000000-0000-4000-8000-000000000001";
+        yield* seedDatabase(path.join(dir, sessionId + ".db"), (db) =>
           Effect.gen(function* () {
             yield* createTables(db);
             yield* db.run("INSERT INTO gen_metadata VALUES (?, ?)", [
@@ -141,7 +143,11 @@ describe("readAntigravityUsage", () => {
         const main = read.find((record) => record.model === "gemini-3-pro");
         assert.isDefined(main);
         assert.strictEqual(main?.timestampMs, 1780000000000);
-        assert.strictEqual(main?.sessionId, "session-1");
+        assert.strictEqual(main?.sessionId, sessionId);
+        const session = yield* readAntigravitySession(dir, sessionId);
+        assert.deepStrictEqual(session?.records, read);
+        assert.strictEqual(yield* readAntigravitySession(dir, sessionId, session), session);
+        assert.isUndefined(yield* readAntigravitySession(dir, "../outside"));
         assert.deepStrictEqual(main?.totals, {
           uncachedInputTokens: 100,
           cachedInputTokens: 20,

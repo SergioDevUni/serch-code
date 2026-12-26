@@ -465,6 +465,7 @@ const endsReadTransaction = (sql: string) => /^\s*ROLLBACK\b|^\s*COMMIT\b/i.test
 
 // WAL readers run concurrently; one worker serialized every read behind the slowest transaction.
 const READER_POOL_SIZE = 4;
+const READER_IDLE_NS = Duration.toNanosUnsafe(Duration.minutes(1));
 const READER_STARTUP_TIMEOUT = Duration.seconds(10);
 const READER_RETRY_DELAY = Duration.seconds(1);
 const READER_RETRY_MAX_DELAY = Duration.minutes(1);
@@ -566,6 +567,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         readonly worker: NodeWorkerThreads.Worker;
         readonly connection: SqlConnection.Connection;
         readonly started: Promise<WorkerStartup>;
+        readonly retireIdle: () => boolean;
       }
     | undefined;
   let nextRequestId = 0;
@@ -589,6 +591,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     const started = new Promise<WorkerStartup>((resolve) => {
       announce = resolve;
     });
+    let ready = false;
     let stoppedMessage: string | undefined;
     const pending = new Map<
       number,
@@ -615,6 +618,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     };
     worker.on("message", (reply: WorkerReply | WorkerStartup) => {
       if ("type" in reply) {
+        ready = reply.type === "ready";
         announce(reply);
         if (pending.size === 0) worker.unref();
         return;
@@ -785,7 +789,19 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         return Stream.die(new UnsupportedNodeSqliteOperationError());
       },
     });
-    current = { worker, connection, started };
+    const retireIdle = () => {
+      // An interrupted read can still be draining its last reply after releasing the slot.
+      if (pending.size > 0) return false;
+      if (!ready) {
+        retire(worker);
+        return true;
+      }
+      current = undefined;
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
+      worker.postMessage({ type: "close" });
+      return true;
+    };
+    current = { worker, connection, started, retireIdle };
     return current;
   };
 
@@ -810,7 +826,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     void worker.terminate();
   };
 
-  return Effect.suspend((): Effect.Effect<SqlConnection.Connection, SqlError.SqlError> => {
+  const acquire = Effect.suspend((): Effect.Effect<SqlConnection.Connection, SqlError.SqlError> => {
     if (current === undefined && writerStopped !== undefined) {
       return Effect.fail(failedWith({ message: writerStopped }, "execute"));
     }
@@ -851,6 +867,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
       },
     );
   });
+  return { acquire, retireIdle: () => current?.retireIdle() ?? true };
 });
 
 const startFailure = (error: SqlError.SqlError) => {
@@ -867,8 +884,9 @@ const makeReader = Effect.fnUntraced(function* (
   filename: string,
   pool: { unavailable: boolean },
   whileWaiting: WhileWaiting,
+  keepWarm: boolean,
 ) {
-  const acquire = yield* makeWorkerConnection({
+  const { acquire, retireIdle } = yield* makeWorkerConnection({
     filename,
     role: "reader",
     readOnly: true,
@@ -877,13 +895,25 @@ const makeReader = Effect.fnUntraced(function* (
   const scope = yield* Effect.scope;
   const context = yield* Effect.context<never>();
 
+  const clock = yield* Clock.Clock;
+  const idle = yield* Latch.make(false);
+  let recovering = false;
+  let retireAt = 0n;
+  const scheduleRetirement = () => {
+    if (keepWarm) return;
+    retireAt = clock.monotonicTimeNanosUnsafe() + READER_IDLE_NS;
+    idle.openUnsafe();
+  };
+
   const recover = (delay: Duration.Duration): Effect.Effect<void> =>
     Effect.sleep(delay).pipe(
       Effect.andThen(acquire),
       Effect.matchEffect({
         onSuccess: () =>
           Effect.suspend(() => {
+            recovering = false;
             pool.unavailable = false;
+            scheduleRetirement();
             return Effect.logInfo(
               "SQLite reader worker available again; reads use the reader workers",
             );
@@ -900,7 +930,7 @@ const makeReader = Effect.fnUntraced(function* (
       }),
     );
 
-  return Effect.suspend((): Effect.Effect<SqlConnection.Connection | undefined> =>
+  const connection = Effect.suspend((): Effect.Effect<SqlConnection.Connection | undefined> =>
     pool.unavailable
       ? Effect.undefined
       : acquire.pipe(
@@ -909,6 +939,7 @@ const makeReader = Effect.fnUntraced(function* (
             if (pool.unavailable) return Effect.undefined;
             pool.unavailable = true;
             const { reason, permanent } = startFailure(error);
+            recovering = !permanent;
             // Pool state belongs to the client: never log or retry with the failed read's services.
             return Effect.logWarning("SQLite reader worker unavailable; reads use the writer", {
               reason,
@@ -922,6 +953,31 @@ const makeReader = Effect.fnUntraced(function* (
           }),
         ),
   );
+  const slot = {
+    acquire: connection,
+    lock: yield* Semaphore.make(1),
+    claimed: false,
+    release() {
+      slot.claimed = false;
+      scheduleRetirement();
+    },
+  };
+  if (!keepWarm) {
+    // Reuse a single sleeper across bursts. A new claim pins the worker through the entire transaction.
+    yield* Effect.gen(function* () {
+      while (true) {
+        yield* idle.await;
+        const remaining = retireAt - clock.monotonicTimeNanosUnsafe();
+        if (remaining > 0n) {
+          yield* Effect.sleep(Duration.nanos(remaining));
+          continue;
+        }
+        idle.closeUnsafe();
+        if (!slot.claimed && !recovering && !retireIdle()) scheduleRetirement();
+      }
+    }).pipe(Effect.forkScoped);
+  }
+  return slot;
 });
 
 // A checkpoint copies WAL pages into the database and syncs it. On the writer's thread every
@@ -1212,13 +1268,13 @@ const make = Effect.fn("makeWithDatabase")(function* (
       : (effect) => effect;
   let checkpointAfterWrite: (() => void) | undefined;
   const writerConnection: Effect.Effect<SqlConnection.Connection, SqlError.SqlError> = writerWorker
-    ? yield* makeWorkerConnection({
+    ? (yield* makeWorkerConnection({
         filename: options.filename,
         role: "writer",
         readOnly: options.readonly ?? false,
         whileWaiting,
         onReply: () => checkpointAfterWrite?.(),
-      })
+      })).acquire
     : Effect.succeed(yield* makeConnection);
   // Opening now fails the layer for a file that is not a database, not its first query.
   const opened = yield* writerConnection;
@@ -1236,15 +1292,8 @@ const make = Effect.fn("makeWithDatabase")(function* (
   const readerPool = { unavailable: false };
   const readers =
     options.readerWorker && isFileDatabase
-      ? yield* Effect.forEach(Array.from({ length: READER_POOL_SIZE }), () =>
-          Effect.map(
-            Effect.all([makeReader(options.filename, readerPool, whileWaiting), Semaphore.make(1)]),
-            ([acquire, lock]) => ({
-              acquire,
-              lock,
-              claimed: false,
-            }),
-          ),
+      ? yield* Effect.forEach(Array.from({ length: READER_POOL_SIZE }), (_, index) =>
+          makeReader(options.filename, readerPool, whileWaiting, index === 0),
         )
       : [];
   // One permit per slot, so a queued read waits for any reader, not one it picked while all were busy.
@@ -1277,12 +1326,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
           // Holding a permit leaves a slot idle; the lowest wins, so idle slots never start a worker.
           const reader = readers.find((slot) => !slot.claimed)!;
           reader.claimed = true;
-          const release = Effect.andThen(
-            Effect.sync(() => {
-              reader.claimed = false;
-            }),
-            readerAdmission.release(1),
-          );
+          const release = Effect.andThen(Effect.sync(reader.release), readerAdmission.release(1));
           return Effect.as(claimed(release), reader);
         }),
       );

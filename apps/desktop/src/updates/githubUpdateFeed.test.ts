@@ -8,18 +8,59 @@ type ProviderArgs = ConstructorParameters<typeof GitHubProvider>;
 // electron-updater's own dependency, which apps/desktop does not declare.
 const semver = NodeModule.createRequire(
   NodeModule.createRequire(import.meta.url).resolve("electron-updater"),
-)("semver") as { parse: (version: string) => ProviderArgs[1]["currentVersion"] };
+)("semver") as {
+  parse: (version: string) => ProviderArgs[1]["currentVersion"];
+  gt: (a: string, b: string) => boolean;
+};
 
 const REPO = "/pingdotgg/t3code";
 const nightly = (build: number) => `v0.1.10-nightly.20261112.${build}`;
 
-const atomFeed = (tags: ReadonlyArray<string>) =>
+const atomFeed = (tags: ReadonlyArray<string>, repo = REPO) =>
   `<feed xmlns="http://www.w3.org/2005/Atom">${tags
     .map(
       (tag) =>
-        `<entry><link rel="alternate" type="text/html" href="https://github.com${REPO}/releases/tag/${tag}"/><title>${tag}</title><content type="html">${tag} feed notes</content></entry>`,
+        `<entry><link rel="alternate" type="text/html" href="https://github.com${repo}/releases/tag/${tag}"/><title>${tag}</title><content type="html">${tag} feed notes</content></entry>`,
     )
     .join("")}</feed>`;
+
+it.each([
+  ["0.1.17", "0.1.19-serch.0.1"],
+  ["0.1.18", "0.1.19-serch.0.1"],
+  ["0.1.19-serch.0.1", "0.1.19-serch.0.2"],
+  ["0.1.19-serch.0.2", "0.1.19-serch.1"],
+])("reads the Windows stable feed for %s → %s", async (installed, version) => {
+  const repo = "/SergioDevUni/serch-code";
+  const tag = `v${version}`;
+  const installer = `Serch-Code-${version}-x64.exe`;
+  const request = async ({ path }: { path: string }) => {
+    if (path === `${repo}/releases.atom`) return atomFeed([tag], repo);
+    if (path === `${repo}/releases/latest`) return JSON.stringify({ tag_name: tag });
+    if (path === `${repo}/releases/download/${tag}/latest.yml`) {
+      return `version: ${version}\npath: ${installer}\nsha512: abc\n`;
+    }
+    throw new Error(`Unexpected update request: ${path}`);
+  };
+  const provider = new GitHubProvider(
+    { provider: "github", owner: "SergioDevUni", repo: "serch-code" },
+    {
+      allowPrerelease: false,
+      channel: "latest",
+      currentVersion: semver.parse(installed),
+      fullChangelog: false,
+    } as ProviderArgs[1],
+    {
+      isUseMultipleRangeRequest: false,
+      platform: "win32",
+      executor: { request },
+    } as ProviderArgs[2],
+  );
+  const info = await provider.getLatestVersion();
+  expect(semver.gt(info.version, installed)).toBe(true);
+  expect(provider.resolveFiles(info)[0]?.url.href).toBe(
+    `https://github.com${repo}/releases/download/${tag}/${installer}`,
+  );
+});
 
 /**
  * The release a nightly install on 4580 is offered when GitHub serves this feed, this `update-feed`
