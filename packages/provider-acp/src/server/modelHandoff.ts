@@ -10,15 +10,15 @@ export interface AcpModelHandoff {
   readonly executionInstruction: string;
 }
 
-export function prepareModelHandoff<
-  Parts extends { prompt: EffectAcpSchema.ContentBlock[]; isNativeSlashCommand: boolean },
->(parts: Parts | null, configured: AcpModelHandoff | undefined, planMode: boolean) {
+export function prepareModelHandoff(
+  parts: { prompt: EffectAcpSchema.ContentBlock[]; isNativeSlashCommand: boolean } | null,
+  configured: AcpModelHandoff | undefined,
+  planMode: boolean,
+) {
   if (!parts || !configured || planMode || parts.isNativeSlashCommand) {
-    return { promptParts: parts, handoff: undefined };
+    return undefined;
   }
-  const prompt: EffectAcpSchema.ContentBlock[] = [
-    ...parts.prompt,
-    { type: "text", text: configured.planningInstruction },
-  ];
-  return { promptParts: { ...parts, prompt }, handoff: configured };
+  // Keep the original array intact for matching the user's echoed prompt.
+  parts.prompt = [...parts.prompt, { type: "text", text: configured.planningInstruction }];
+  return configured;
 }

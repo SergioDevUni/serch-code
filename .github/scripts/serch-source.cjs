@@ -111,7 +111,13 @@ function recoveryBase() {
     needle,
     needle + "            session: () => Effect.undefined,\n",
   );
-  const tree = replaceFiles(integrated18, [[file, adjusted + "\n"]]);
+  // Keep custom's release-note timeouts. Reverting them would require workflow
+  // write permission just to tag the otherwise unrelated Windows snapshot.
+  const workflow = ".github/workflows/release.yml";
+  const tree = replaceFiles(integrated18, [
+    [file, adjusted + "\n"],
+    [workflow, git(["show", stable18 + ":" + workflow]) + "\n"],
+  ]);
   return commit(tree, [integrated18], "0.1.18 projection base", stable18);
 }
 

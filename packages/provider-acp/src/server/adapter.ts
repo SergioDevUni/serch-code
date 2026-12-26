@@ -12394,7 +12394,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 return wasRequested;
               }),
             );
-            const originalParts = isContinuationTurn
+            const promptParts = isContinuationTurn
               ? null
               : yield* resolvePromptParts(turnInput, requestedSessionId);
             if (!isContinuationTurn) {
@@ -12435,8 +12435,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const promptWireSettled = yield* Deferred.make<void, never>();
             const promptDispatched = yield* Deferred.make<void, never>();
             const promptStarted = yield* Deferred.make<void, never>();
-            const { promptParts, handoff } = prepareModelHandoff(
-              originalParts,
+            const originalPrompt = promptParts?.prompt;
+            const handoff = prepareModelHandoff(
+              promptParts,
               configuredHandoff,
               turnInput.runtimePolicy.interactionMode === "plan",
             );
@@ -12483,7 +12484,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               itemOrdinals: new Map(),
               outgoingPrompt:
                 (yield* Ref.get(activeSessionSetup))?.initializeResult.protocolVersion === 2
-                  ? originalParts?.prompt
+                  ? originalPrompt
                   : undefined,
               appContextOffered:
                 promptParts !== null &&
