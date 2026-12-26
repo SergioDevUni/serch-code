@@ -1,9 +1,14 @@
 const { execFileSync } = require("node:child_process");
-const { appendFileSync } = require("node:fs");
+const { appendFileSync, writeFileSync } = require("node:fs");
+const { releaseNotes, hasBuildChanges } = require("./serch-notes.cjs");
 
 // Local installs already report 0.1.18. Reserve revision zero of 0.1.19 so
 // the recovery build upgrades those installs and precedes 0.1.19-serch.1.
 const recoveryPrefix = "v0.1.19-serch.0.";
+
+function normalizeTag(tag) {
+  return tag.startsWith(recoveryPrefix) ? "v0.1.18-serch." + tag.slice(recoveryPrefix.length) : tag;
+}
 
 function releasePlan(stable, candidate, releases, tags) {
   if (!/^v\d+\.\d+\.\d+$/.test(stable)) throw new Error("Invalid stable version");
@@ -20,9 +25,7 @@ function releasePlan(stable, candidate, releases, tags) {
   for (const release of releases) {
     if (release.prerelease) continue;
     const tag = release.tag_name;
-    const normalized = tag.startsWith(recoveryPrefix)
-      ? "v0.1.18-serch." + tag.slice(recoveryPrefix.length)
-      : tag;
+    const normalized = normalizeTag(tag);
     const match = /^v(\d+)\.(\d+)\.(\d+)(?:-serch\.([1-9]\d*))?$/.exec(normalized);
     if (!match) throw new Error("Unrecognized release: " + tag);
     const difference = versions.map((v, i) => v - Number(match[i + 1])).find((n) => n !== 0);
@@ -64,8 +67,33 @@ if (require.main === module) {
     if (match) tags.set(match[2], match[1]);
   }
   const plan = releasePlan(STABLE, EXPECTED, releases, tags);
-  if (plan) appendFileSync(GITHUB_OUTPUT, "tag=" + plan.tag + "\ndraft=" + plan.draft + "\n");
-  else console.log("Already published " + EXPECTED);
+  if (!plan) {
+    console.log("Already published " + EXPECTED);
+  } else {
+    const last = releases
+      .filter((release) => !release.prerelease && !release.draft)
+      .sort((a, b) => b.published_at.localeCompare(a.published_at))[0];
+    const previous = last && tags.get(last.tag_name);
+    if (last && !previous) throw new Error("Missing release tag " + last.tag_name);
+    const newStable = !last || normalizeTag(last.tag_name).split("-serch.")[0] !== STABLE;
+    if (!newStable && !hasBuildChanges(previous, EXPECTED)) {
+      console.log("Only release automation changed since " + last.tag_name);
+    } else {
+      const notes = releaseNotes({
+        previous,
+        candidate: EXPECTED,
+        stable: STABLE,
+        revision: process.env.REVISION,
+        main: process.env.UPSTREAM_MAIN,
+        upstream: newStable
+          ? run("gh", ["api", "repos/pingdotgg/t3code/releases/tags/" + STABLE, "--jq", ".body"])
+          : null,
+      });
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, notes);
+      if (process.argv[2]) writeFileSync(process.argv[2], notes);
+      appendFileSync(GITHUB_OUTPUT, "tag=" + plan.tag + "\ndraft=" + plan.draft + "\n");
+    }
+  }
 }
 
 module.exports = { releasePlan };

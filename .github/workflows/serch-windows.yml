@@ -60,6 +60,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STABLE: ${{ steps.pin.outputs.stable }}
+          REVISION: ${{ steps.pin.outputs.revision }}
+          UPSTREAM_MAIN: ${{ steps.pin.outputs.main }}
           EXPECTED: ${{ steps.source.outputs.commit }}
         run: |
           set -euo pipefail
@@ -260,11 +262,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STABLE: ${{ needs.discover.outputs.stable }}
+          REVISION: ${{ needs.discover.outputs.revision }}
+          UPSTREAM_MAIN: ${{ needs.discover.outputs.main }}
           EXPECTED: ${{ needs.discover.outputs.commit }}
         run: |
           set -euo pipefail
           git checkout --detach "$GITHUB_SHA"
-          node .github/scripts/serch-release.cjs
+          node .github/scripts/serch-release.cjs "$RUNNER_TEMP/serch-notes.md"
       - name: Promote only the verified revision
         env:
           GH_TOKEN: ${{ github.token }}
@@ -293,7 +297,7 @@ jobs:
             test "$(gh release view "$TAG" --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')" = "$EXPECTED"
             gh release upload "$TAG" --clobber release/*
           else
-            gh release create "$TAG" --verify-tag --target "$EXPECTED" --draft --title "Serch Code $TAG" --notes "Unofficial Windows x64 fork. Unsigned installer. Source $EXPECTED, upstream $STABLE ($REVISION)." release/*
+            gh release create "$TAG" --verify-tag --target "$EXPECTED" --draft --title "Serch Code $TAG" --notes-file "$RUNNER_TEMP/serch-notes.md" release/*
           fi
           test "$(git ls-remote origin refs/heads/custom | cut -f1)" = "$(if [[ "$RECOVERY" == true ]]; then echo "$GITHUB_SHA"; else echo "$EXPECTED"; fi)"
-          gh release edit "$TAG" --draft=false --prerelease=false --latest
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/serch-notes.md" --draft=false --prerelease=false --latest

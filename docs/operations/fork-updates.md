@@ -16,6 +16,18 @@ Import replaces both Serch Code folders and saves any previous folders beside th
 
 Keep feature commits on `custom`. Let the release workflow integrate stable tags. The separate compatibility workflow checks unreleased upstream changes and fast-forwards the `main` mirror independently. Never merge the mirror into `custom` just to clear a compatibility warning.
 
+### Update message
+
+The desktop Update button reads the bullets above **Full changelog** in the GitHub release. Edit that release description to correct a published message. Keep the disclosure intact so build details stay on GitHub.
+
+The workflow combines highlights from each new stable T3 Code release with Serch Code changes since the last published build. For precise wording, add a trailer after a blank line in the commit message. Each trailer replaces the automatic summary for that commit.
+
+```text
+Release-note: Session costs — See estimated spending for each session.
+```
+
+Without a trailer, the workflow uses `feat`, `fix`, `perf` and `revert` subjects and filters out common maintenance changes. Write those subjects for users. The discovery job previews up to seven highlights. Changes limited to the Serch release scripts, Windows workflow and this runbook skip packaging on the same upstream version.
+
 A fork revision such as `v0.1.19-serch.2` is a regular GitHub release on the native stable feed. Its number increases for each new verified source on the same upstream version. Keep the suffix on every build. Never overwrite a published installer or reuse a published tag.
 
 The recovery releases based on upstream `v0.1.18` use `v0.1.19-serch.0.N`. This lets existing local `0.1.18` installations update through the native control and keeps the first build based on upstream `v0.1.19` (`v0.1.19-serch.1`) ahead of every recovery revision.

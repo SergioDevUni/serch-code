@@ -5,6 +5,7 @@ const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require("node:fs");
 const { join } = require("node:path");
 const { tmpdir } = require("node:os");
 const { releasePlan } = require("./serch-release.cjs");
+const { releaseNotes, hasBuildChanges } = require("./serch-notes.cjs");
 const { mergeCatalog, prepare } = require("./serch-source.cjs");
 
 const stable = "v0.1.18";
@@ -60,7 +61,7 @@ test("keeps independent catalog edits, deletions and multiline values, while rej
   assert.throws(() => mergeCatalog(base, "invalid", upstream));
 });
 
-test("real Git merges are deterministic and never auto-resolve source conflicts or advance a branch", (t) => {
+function initRepository(t) {
   const cwd = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "serch-sync-"));
   t.after(() => {
@@ -75,6 +76,11 @@ test("real Git merges are deterministic and never auto-resolve source conflicts 
   git("config", "commit.gpgsign", "false");
   git("config", "core.autocrlf", "false");
   git("config", "core.hooksPath", join(root, "no-hooks"));
+  return git;
+}
+
+test("real Git merges are deterministic and never auto-resolve source conflicts or advance a branch", (t) => {
+  const git = initRepository(t);
   const path = "apps/web/src/i18n/translations/en.json";
   mkdirSync("apps/web/src/i18n/translations", { recursive: true });
   const save = (source, messages) => {
@@ -103,4 +109,71 @@ test("real Git merges are deterministic and never auto-resolve source conflicts 
   assert.throws(() => prepare(fork, base, next));
   assert.equal(git("rev-parse", "custom"), fork);
   assert.equal(git("status", "--porcelain"), "");
+});
+
+test("the updater shows only new fork and stable highlights across recovery tags and merges", (t) => {
+  const git = initRepository(t);
+  git("commit", "-q", "--allow-empty", "-m", "base");
+  const base = git("rev-parse", "HEAD");
+  git("commit", "-q", "--allow-empty", "-m", "feat: upstream subject");
+  const next = git("rev-parse", "HEAD");
+  git("checkout", "-qb", "custom", base);
+  git("commit", "-q", "--allow-empty", "-m", "feat: previous feature");
+  const fork = git("rev-parse", "HEAD");
+  const snapshot = (head) =>
+    git(
+      "commit-tree",
+      head + "^{tree}",
+      "-p",
+      base,
+      "-m",
+      "build: project Serch Code " + head + " onto v0.1.18",
+    );
+  const previous = snapshot(fork);
+  mkdirSync(".github/scripts", { recursive: true });
+  writeFileSync(".github/scripts/serch-notes.cjs", "// maintenance");
+  git("add", ".");
+  git("commit", "-qm", "ci: update release notes");
+  assert.equal(hasBuildChanges(previous, snapshot(git("rev-parse", "HEAD"))), false);
+  writeFileSync("source.ts", "new feature");
+  git("add", ".");
+  git(
+    "commit",
+    "-qam",
+    "feat(web): internal title",
+    "-m",
+    "Release-note: Usage — See your session cost.",
+  );
+  git("commit", "-q", "--allow-empty", "-m", "fix(release): update workflow permissions");
+  git("commit", "-q", "--allow-empty", "-m", "fix: keep the last tab open (#42)");
+  const candidate = snapshot(git("rev-parse", "HEAD"));
+  assert.equal(hasBuildChanges(previous, candidate), true);
+  const range = { previous, candidate, stable, revision: base, main: next };
+  const forkOnly = releaseNotes({ ...range, upstream: null });
+  assert.match(
+    forkOnly,
+    /^- \*\*Serch Code\*\* — Keep the last tab open\.\n- \*\*Usage\*\* — See your session cost\./,
+  );
+  assert.doesNotMatch(forkOnly, /internal title|maintenance|#42|previous feature|permissions/);
+  git(
+    "merge",
+    "-q",
+    "main",
+    "-m",
+    "merge: integrate stable",
+    "-m",
+    "Release-note: Sync — Resume your session.",
+  );
+  const both = releaseNotes({
+    ...range,
+    candidate: git("rev-parse", "HEAD"),
+    revision: next,
+    upstream: "- **Tray.** Keep agents running.\n\n<details>\n- raw commit",
+  });
+  assert.match(
+    both,
+    /\*\*Tray\*\* — Keep agents running\.\n\n<details>\n<summary>Full changelog<\/summary>/,
+  );
+  assert.match(both, /\*\*Sync\*\* — Resume your session\./);
+  assert.doesNotMatch(both, /raw commit|upstream subject|previous feature/);
 });
