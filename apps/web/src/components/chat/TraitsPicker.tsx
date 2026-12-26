@@ -355,6 +355,7 @@ export function useTraitsSelection({
   });
   return {
     ...selected,
+    updateModelOptions,
     /** The option a select shows, where an Ultrathink prompt owns the primary select. */
     selectValue: (descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>) =>
       selected.ultrathinkPromptControlled && descriptor.id === selected.primarySelectDescriptor?.id

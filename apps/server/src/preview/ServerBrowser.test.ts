@@ -3249,7 +3249,35 @@ it.live("a select that page handlers leave empty or unopenable offers no menu", 
   ).pipe(Effect.provide(layer)),
 );
 
-it.live("a snapshot's console entries include what the page threw and never caught", () =>
+it.effect("keeps console diagnostics when the in-process console hook is unavailable", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { broker, tabId } = yield* ready;
+      contexts[0]!.page.emit("console", {
+        type: () => "log",
+        text: () => "data:text/plain,from-page",
+        args: () => [{}],
+      });
+      contexts[0]!.page.emit("console", {
+        type: () => "warning",
+        text: () => "Blocked data:text/plain,private",
+        args: () => [],
+      });
+      const { consoleEntries } = yield* broker.invoke<PreviewAutomationSnapshot>({
+        scope,
+        tabId,
+        operation: "snapshot",
+        input: {},
+      });
+      expect(consoleEntries).toMatchObject([
+        { level: "log", text: "data:text/plain,from-page" },
+        { level: "warning", text: "Blocked data:text/plain,…" },
+      ]);
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.live("a snapshot keeps page errors and network diagnostics scoped to the observed tab", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const chromiumBrowser = yield* Effect.acquireRelease(
@@ -3260,6 +3288,21 @@ it.live("a snapshot's console entries include what the page threw and never caug
       realContextOverride = context;
       const { broker, tabId } = yield* ready;
       const page = context.pages()[0]!;
+      // Public subscriptions retain argument handles and network objects on the client connection.
+      const emitter = page as typeof page & { listenerCount(event: string): number };
+      for (const event of ["console", "request", "requestfailed", "response"]) {
+        expect(emitter.listenerCount(event)).toBe(0);
+      }
+      yield* Effect.promise(() =>
+        context.route("http://preview.test/**", (route) =>
+          route.request().url().endsWith("/failed")
+            ? route.abort("connectionrefused")
+            : route.fulfill({ status: 200, contentType: "text/html", body: "<body></body>" }),
+        ),
+      );
+      const sibling = yield* Effect.promise(() => context.newPage());
+      yield* Effect.promise(() => sibling.goto("http://preview.test/other"));
+      yield* Effect.promise(() => sibling.setContent(`<script>console.log("other tab")</script>`));
       yield* Effect.promise(() =>
         page.setContent(`<button onclick="cart.total()">Total</button>
           <script>console.error("Cart failed to load")</script>`),
@@ -3273,9 +3316,31 @@ it.live("a snapshot's console entries include what the page threw and never caug
         operation: "snapshot",
         input: { pixelsRequired: false },
       });
-      expect(consoleEntries.map(({ level, text }) => ({ level, text }))).toEqual([
+      expect(consoleEntries.map(({ level, text }) => ({ level, text })).slice(-2)).toEqual([
         { level: "error", text: "Cart failed to load" },
         { level: "error", text: "Uncaught ReferenceError: cart is not defined" },
+      ]);
+      yield* Effect.promise(() => page.goto("http://preview.test/cart"));
+      yield* Effect.promise(() =>
+        page.evaluate(`(async () => {
+          await fetch("/save", { method: "POST", body: "private" });
+          await fetch("/failed").catch(() => undefined);
+        })()`),
+      );
+      const { networkEntries } = yield* broker.invoke<PreviewAutomationSnapshotMetadata>({
+        scope,
+        tabId,
+        operation: "snapshot",
+        input: { pixelsRequired: false },
+      });
+      expect(networkEntries).toMatchObject([
+        { url: "http://preview.test/cart", method: "GET", status: 200, failed: false },
+        { url: "http://preview.test/save", method: "POST", status: 200, failed: false },
+        {
+          url: "http://preview.test/failed",
+          failed: true,
+          errorText: "net::ERR_CONNECTION_REFUSED",
+        },
       ]);
     }),
   ).pipe(Effect.provide(layer)),

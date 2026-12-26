@@ -504,25 +504,69 @@ it.effect("serves another read while a read-only transaction is open", () =>
   ),
 );
 
+const holdReader = (sql: SqlClient.SqlClient) =>
+  Effect.gen(function* () {
+    const held = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const fiber = yield* sql
+      .withTransaction(
+        countEntries(sql).pipe(
+          Effect.andThen(Deferred.succeed(held, undefined)),
+          Effect.andThen(Deferred.await(release)),
+        ),
+      )
+      .pipe(SqliteClient.readOnly, Effect.forkChild);
+    yield* Deferred.await(held);
+    return { fiber, release };
+  });
+
+it.effect("retires only idle surplus readers and restores four concurrent slots on demand", () =>
+  withReaderClient((sql) =>
+    Effect.gen(function* () {
+      const burst = Effect.forEach([0, 1, 2, 3], () => holdReader(sql));
+      const holders = yield* burst;
+      const [warm, pinned, reused, unused] = startedWorkers.slice(-4);
+      for (const { fiber, release } of holders) {
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(fiber);
+      }
+
+      yield* TestClock.adjust("45 seconds");
+      const first = yield* holdReader(sql);
+      const second = yield* holdReader(sql);
+      // The third slot is idle again at the original deadline, but its last use moved the deadline.
+      const beforeReuse = startedWorkers.length;
+      assert.equal(yield* SqliteClient.readOnly(countEntries(sql)), 1);
+      yield* TestClock.adjust("16 seconds");
+      yield* Effect.promise(() => workerExits.get(unused!)!);
+      assert.isAbove(warm!.threadId, 0);
+      assert.isAbove(pinned!.threadId, 0);
+      assert.equal(yield* SqliteClient.readOnly(countEntries(sql)), 1);
+      assert.equal(startedWorkers.length, beforeReuse);
+
+      for (const { fiber, release } of [first, second]) {
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(fiber);
+      }
+      yield* TestClock.adjust("61 seconds");
+      yield* Effect.promise(() => workerExits.get(pinned!)!);
+      yield* Effect.promise(() => workerExits.get(reused!)!);
+      const before = startedWorkers.length;
+      const next = yield* burst;
+      assert.equal(startedWorkers.length - before, 3);
+      assert.isAbove(warm!.threadId, 0);
+      for (const { fiber, release } of next) {
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(fiber);
+      }
+    }),
+  ),
+);
+
 it.effect("gives a queued read the first reader that frees up", () =>
   withReaderClient((sql) =>
     Effect.gen(function* () {
-      const holders = yield* Effect.forEach([0, 1, 2, 3], () =>
-        Effect.gen(function* () {
-          const held = yield* Deferred.make<void>();
-          const release = yield* Deferred.make<void>();
-          const fiber = yield* sql
-            .withTransaction(
-              countEntries(sql).pipe(
-                Effect.andThen(Deferred.succeed(held, undefined)),
-                Effect.andThen(Deferred.await(release)),
-              ),
-            )
-            .pipe(SqliteClient.readOnly, Effect.forkChild);
-          yield* Deferred.await(held);
-          return { fiber, release };
-        }),
-      );
+      const holders = yield* Effect.forEach([0, 1, 2, 3], () => holdReader(sql));
       const cancelled = yield* Effect.uninterruptibleMask((restore) =>
         SqliteClient.readOnly(restore(sql.withTransaction(countEntries(sql)))),
       ).pipe((effect) => Effect.forkChild(effect, { startImmediately: true }));
@@ -603,6 +647,46 @@ it.effect("keeps read-only work inside a write transaction on the writer", () =>
       }),
     ),
   ),
+);
+
+it.effect("writes again after the writer stops, with the caller's pragmas intact", () =>
+  Effect.gen(function* () {
+    const { filename } = yield* makeTempDatabase;
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const worker = startedWorkers.filter((entry) => !checkpointWorkers.includes(entry)).at(-1)!;
+      // Node turns foreign keys on by default, so only OFF shows that the setting was restored.
+      yield* sql`PRAGMA foreign_keys(OFF)`;
+      yield* sql.withTransaction(sql`PRAGMA foreign_keys = ON`);
+      yield* sql
+        .batch([sql`PRAGMA cache_size = -1234`, sql`SELECT * FROM missing`])
+        .pipe(Effect.flip);
+      yield* sql`CREATE TABLE after_stop(name TEXT NOT NULL)`;
+      yield* Effect.promise(() => worker.terminate());
+
+      yield* sql`INSERT INTO after_stop VALUES ('saved')`;
+      assert.deepEqual(yield* sql`SELECT name FROM after_stop`, [{ name: "saved" }]);
+      assert.deepEqual(yield* sql`PRAGMA foreign_keys`, [{ foreign_keys: 0 }]);
+      assert.deepEqual(yield* sql`PRAGMA cache_size`, [{ cache_size: -1234 }]);
+
+      // A transaction must not carry on outside itself on the replacement.
+      const error = yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* sql`INSERT INTO after_stop VALUES ('before the stop')`;
+            yield* Effect.promise(() => startedWorkers.at(-1)!.terminate());
+            yield* sql`INSERT INTO after_stop VALUES ('after the stop')`;
+          }),
+        )
+        .pipe(Effect.flip);
+      assert.include(String(error.reason.cause), "Database writer exited");
+      yield* sql.withTransaction(sql`INSERT INTO after_stop VALUES ('next')`);
+      assert.deepEqual(yield* sql`SELECT name FROM after_stop`, [
+        { name: "saved" },
+        { name: "next" },
+      ]);
+    }).pipe(Effect.provide(SqliteClient.layer({ filename, writerWorker: true })));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.effect("fails a read-only transaction whose reader stops, then starts a new reader", () =>

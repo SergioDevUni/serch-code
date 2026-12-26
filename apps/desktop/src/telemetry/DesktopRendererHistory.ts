@@ -2,7 +2,7 @@ import {
   DESKTOP_RENDERER_GONE_REASONS,
   type DesktopRendererGoneReport,
 } from "@t3tools/contracts/resourceTelemetry";
-import type * as Electron from "electron";
+import * as Electron from "electron";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -63,6 +63,12 @@ interface RendererRecord {
   readonly rendererPidSource: "current" | "last-known" | "unavailable";
   readonly rendererCreationTimeMs: number | null;
   readonly memory: RendererMemory | null;
+  readonly subframes?: ReadonlyArray<{
+    readonly rendererPid: number;
+    readonly rendererCreationTimeMs: number | null;
+    readonly memory: RendererMemory | null;
+    readonly shared: boolean;
+  }>;
   readonly reason?: Electron.RenderProcessGoneDetails["reason"];
   readonly exitCode?: number;
 }
@@ -85,6 +91,33 @@ const boundTabId = (tabId: string): string =>
 
 const nonnegative = (value: number): number | null =>
   Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+
+function subframePids(renderer: TrackedRenderer) {
+  const pids = new Set<number>();
+  try {
+    const contents = renderer.webContents;
+    // The containing window's subtree also includes embedded webviews and their descendants.
+    for (const frame of contents.mainFrame.framesInSubtree) {
+      if (frame.detached) continue;
+      const pid = frame.osProcessId;
+      if (pid > 0 && pid !== renderer.pid && Electron.webContents.fromFrame(frame) === contents) {
+        pids.add(pid);
+      }
+    }
+  } catch {
+    // Navigation can detach a frame while Electron is enumerating the subtree.
+  }
+  return pids;
+}
+
+function rendererMemory(metric: Electron.ProcessMetric, sampledAtUnixMs: number): RendererMemory {
+  return {
+    sampledAtUnixMs,
+    kind: "electron-process-working-set",
+    workingSetBytes: nonnegative(metric.memory.workingSetSize * 1024) ?? 0,
+    peakWorkingSetBytes: nonnegative(metric.memory.peakWorkingSetSize * 1024) ?? 0,
+  };
+}
 
 const make = Effect.fn("DesktopRendererHistory.make")(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
@@ -154,6 +187,7 @@ const make = Effect.fn("DesktopRendererHistory.make")(function* () {
     renderer: TrackedRenderer,
     event: RendererRecord["event"],
     details?: Electron.RenderProcessGoneDetails,
+    subframes?: RendererRecord["subframes"],
   ): void => {
     const rendererPidSource = readPid(renderer);
     Queue.offerUnsafe(records, {
@@ -168,6 +202,7 @@ const make = Effect.fn("DesktopRendererHistory.make")(function* () {
       rendererPidSource,
       rendererCreationTimeMs: renderer.creationTimeMs,
       memory: renderer.memory,
+      ...(subframes?.length ? { subframes } : {}),
       ...(details === undefined
         ? {}
         : {
@@ -267,22 +302,32 @@ const make = Effect.fn("DesktopRendererHistory.make")(function* () {
       if (elapsed >= 0 && elapsed < 30_000) return;
       lastSampledAtUnixMs = sampledAtUnixMs;
       const byPid = new Map(metrics.map((metric) => [metric.pid, metric]));
+      const children = new Map<TrackedRenderer, Set<number>>();
+      const owners = new Map<number, number>();
       for (const renderer of active.values()) {
-        const pidSource = readPid(renderer);
         // A last-known PID may already have been reused by another process.
-        const metric =
-          pidSource !== "current" || renderer.pid === null ? undefined : byPid.get(renderer.pid);
+        if (readPid(renderer) !== "current" || renderer.pid === null) continue;
+        const pids = subframePids(renderer);
+        children.set(renderer, pids);
+        for (const pid of [renderer.pid, ...pids]) owners.set(pid, (owners.get(pid) ?? 0) + 1);
+        const metric = byPid.get(renderer.pid);
         if (metric !== undefined) {
           renderer.creationTimeMs = nonnegative(metric.creationTime);
-          renderer.memory = {
-            sampledAtUnixMs,
-            kind: "electron-process-working-set",
-            workingSetBytes: nonnegative(metric.memory.workingSetSize * 1024) ?? 0,
-            peakWorkingSetBytes: nonnegative(metric.memory.peakWorkingSetSize * 1024) ?? 0,
-          };
+          renderer.memory = rendererMemory(metric, sampledAtUnixMs);
         }
+      }
+      for (const renderer of active.values()) {
+        const subframes = Array.from(children.get(renderer) ?? [], (rendererPid) => {
+          const metric = byPid.get(rendererPid);
+          return {
+            rendererPid,
+            rendererCreationTimeMs: metric ? nonnegative(metric.creationTime) : null,
+            memory: metric ? rendererMemory(metric, sampledAtUnixMs) : null,
+            shared: (owners.get(rendererPid) ?? 0) > 1,
+          };
+        });
         // A process can host multiple contents; these rows must not be summed.
-        record(renderer, "sample");
+        record(renderer, "sample", undefined, subframes);
       }
     }).pipe(
       Effect.catchCauseIf(

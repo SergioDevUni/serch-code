@@ -12,7 +12,9 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { mergeUsage } from "@t3tools/shared/usageMerge";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProviderThreadId, ProviderTurnId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
+import type { SessionPricingScope } from "./sessionUsageSources.ts";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
@@ -63,6 +65,11 @@ import * as UsageService from "./UsageService.ts";
 import { MuseUsageHome } from "@t3tools/provider-muse/server";
 import { SCAN_CACHE_FILE_NAME } from "./usageScanCache.ts";
 
+const decodeSummaryKeys = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({ entries: Schema.Array(Schema.Struct({ key: Schema.String })) }),
+  ),
+);
 const encodeUnknownJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const encodeUnknownJsonString = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeUnknownJsonString = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -1724,6 +1731,102 @@ describe("UsageService", () => {
           summary.sources.find((source) => source.fingerprint.provider === "opencode")
             ?.distinctSessions,
           1,
+        );
+      }),
+  );
+
+  it.effect(
+    "prices only the matching session and stops using cached requests after access is revoked",
+    () =>
+      Effect.gen(function* () {
+        const { settings, home, transcript } = yield* setup;
+        const native = "20000000-0000-4000-8000-000000000001";
+        const id = ProviderInstanceId.make("claudeAgent");
+        const turnId = ProviderTurnId.make("turn");
+        const threadId = ProviderThreadId.make("thread");
+        const scope: SessionPricingScope = {
+          threads: [
+            {
+              id: threadId,
+              providerInstanceId: id,
+              driver: "claudeAgent",
+              ownerNodeId: null,
+            } as OrchestrationV2ProviderThread,
+          ],
+          rows: [
+            {
+              provider_turn_id: turnId,
+              provider_thread_id: threadId,
+              ordinal: 1,
+              status: "completed",
+              native_session: native,
+              selection: null,
+              started_at: null,
+              completed_at: null,
+              usage_key: "1",
+            },
+          ],
+        };
+        const file = NodePath.join(NodePath.dirname(transcript), native + ".jsonl");
+        const timestamp = Date.parse("2026-08-01T10:00:00Z");
+        const first = claudeLine(1, 5, "planner", native);
+        yield* Effect.promise(() =>
+          NodeFSP.writeFile(file, first + claudeLine(3, 1, "other", "foreign")),
+        );
+        yield* Effect.gen(function* () {
+          const service = yield* UsageService.make;
+          const pricing = yield* UsageService.makeSessionPricing.pipe(
+            Effect.provideService(UsageService.UsageService, service),
+          );
+          const read = pricing.priceSessionUsage(
+            [
+              {
+                turnId,
+                model: null,
+                models: ["planner", "executor"],
+                unknownReads: false,
+                unknownWrites: false,
+                totals: {
+                  uncachedInputTokens: 20,
+                  cachedInputTokens: 0,
+                  cacheCreationTokens: 0,
+                  outputTokens: 7,
+                  reasoningTokens: 0,
+                },
+                start: timestamp - 1,
+                end: timestamp + 1,
+              },
+            ],
+            scope,
+          );
+          assert.isNull((yield* read).turns[0]?.cost);
+          yield* Effect.promise(() =>
+            NodeFSP.appendFile(file, claudeLine(2, 2, "executor", native)),
+          );
+          const result = yield* read;
+          assert.strictEqual(result.turns[0]?.cost?.amount, 39);
+          assert.deepEqual(result.turns[0]?.cost?.models, ["planner", "executor"]);
+          const serviceSettings = yield* ServerSettings.ServerSettingsService;
+          const current = yield* serviceSettings.getSettings;
+          yield* serviceSettings.updateSettings({
+            providerInstances: {
+              ...current.providerInstances,
+              [id]: { ...current.providerInstances[id]!, usageAccess: "denied" },
+            },
+          });
+          assert.isNull((yield* read).turns[0]?.cost);
+        }).pipe(
+          Effect.provide(
+            layerService({
+              prefix: "session-cost",
+              home,
+              settings,
+              ratesDocument: {
+                planner: { input_cost_per_token: 1, output_cost_per_token: 1 },
+                executor: { input_cost_per_token: 2, output_cost_per_token: 2 },
+              },
+            }),
+          ),
         );
       }),
   );
@@ -3709,7 +3812,12 @@ describe("UsageService", () => {
           assert.notInclude(persistedText, cursorSecret);
           assert.notInclude(persistedText, mcpSecret);
           assert.notInclude(persistedText, "--no-mcp");
-          assert.include(persistedText, piSessionDir);
+          const persisted = yield* decodeSummaryKeys(persistedText);
+          assert.isTrue(
+            persisted.entries.some(({ key }) =>
+              key.includes(encodeUnknownJsonString(piSessionDir)),
+            ),
+          );
           assert.include(persistedText, "sha256:");
 
           // Restart serves provisional directly from usage-summary-cache-v1.json with refreshing: true.

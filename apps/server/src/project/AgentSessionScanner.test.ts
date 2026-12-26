@@ -342,6 +342,100 @@ const awaitGateReader = (gatePath: string) =>
   );
 
 it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
+  it.effect("locates only the native transcript in the selected provider home", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const fs = yield* FileSystem.FileSystem;
+      const codexHomePath = yield* makeTempDir("codex-home-");
+      const claudeHomePath = yield* makeTempDir("claude-home-");
+      const piAgentDir = yield* makeTempDir("pi-home-");
+      const id = "019b76da-a800-7000-8000-000000000001";
+      const codex = path.join(
+        codexHomePath,
+        "sessions",
+        "2026",
+        "01",
+        "01",
+        "rollout-" + id + ".jsonl",
+      );
+      const claude = path.join(claudeHomePath, "projects", "example", id + ".jsonl");
+      const pi = path.join(piAgentDir, "sessions", "example", "session.jsonl");
+      for (const filePath of [codex, claude, pi]) {
+        yield* writeTranscript({
+          filePath,
+          contents: "",
+          mtimeMs: Date.parse("2026-01-01T00:00:00Z"),
+        });
+      }
+      const scanner = yield* AgentSessionScanner.AgentSessionScanner.pipe(
+        Effect.provide(
+          layerScannerTest({
+            codexHomePath,
+            claudeHomePath,
+            piAgentDir,
+            providerInstances: {
+              [ProviderInstanceId.make("pi-custom")]: {
+                driver: ProviderDriverKind.make("pi"),
+                enabled: true,
+                config: { launchArgs: "--session-dir relative" },
+              },
+            },
+          }),
+        ),
+      );
+      const locate = (name: string, nativeId: string, instance = name) => {
+        const driver = ProviderDriverKind.make(name);
+        return scanner.transcriptPath(
+          {
+            driver,
+            providerInstanceId: ProviderInstanceId.make(instance),
+            nativeThreadRef: { driver, nativeId, strength: "strong" },
+          },
+          { projectId: ProjectId.make("project"), worktreePath: piAgentDir },
+        );
+      };
+      expect(yield* locate("codex", id)).toBe(yield* fs.realPath(codex));
+      expect(yield* locate("claudeAgent", id)).toBe(yield* fs.realPath(claude));
+      expect(yield* locate("pi", pi)).toBe(yield* fs.realPath(pi));
+      expect(yield* locate("pi", claude)).toBeNull();
+      const custom = path.join(piAgentDir, "relative", "custom.jsonl");
+      yield* writeTranscript({ filePath: custom, contents: "", mtimeMs: 0 });
+      expect(yield* locate("pi", custom, "pi-custom")).toBe(yield* fs.realPath(custom));
+      expect(yield* locate("codex", id, "missing")).toBeNull();
+      yield* fs.remove(codex);
+      expect(yield* locate("codex", id)).toBeNull();
+      const base = path.join(codexHomePath, "archived_sessions", "rollout-" + id + ".jsonl");
+      const rewind = path.join(
+        codexHomePath,
+        "sessions",
+        "2026",
+        "04",
+        "07",
+        "rollout-" + id + "_019b76da-a800-7000-8000-000000000002.jsonl",
+      );
+      for (const filePath of [base, rewind]) {
+        yield* writeTranscript({ filePath, contents: "", mtimeMs: 0 });
+      }
+      expect(yield* locate("codex", id)).toBe(yield* fs.realPath(rewind));
+      // The index wins even if some other rollout was touched more recently.
+      yield* writeTranscript({ filePath: codex, contents: "", mtimeMs: 5000 });
+      yield* Effect.sync(() => {
+        const db = new NodeSqlite.DatabaseSync(path.join(codexHomePath, "state_5.sqlite"));
+        try {
+          db.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT)");
+          db.prepare("INSERT INTO threads VALUES (?, ?)").run(id, rewind);
+        } finally {
+          db.close();
+        }
+      });
+      expect(yield* locate("codex", id)).toBe(yield* fs.realPath(rewind));
+      yield* fs.remove(codex);
+      yield* fs.remove(rewind);
+      expect(yield* locate("codex", id)).toBe(yield* fs.realPath(base));
+      expect(yield* locate("claudeAgent", "../example/" + id)).toBeNull();
+    }),
+  );
+
   describe("scan", () => {
     it.effect("reads Claude project cwds from transcripts, newest first", () =>
       Effect.gen(function* () {

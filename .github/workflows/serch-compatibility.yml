@@ -1,0 +1,96 @@
+name: Serch Code upstream compatibility
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+    branches: [custom]
+  # A release pushed by GITHUB_TOKEN does not trigger a push workflow.
+  workflow_run:
+    workflows: ["Serch Code Windows releases"]
+    branches: [custom]
+    types: [completed]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    if: github.repository == 'SergioDevUni/serch-code' && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Fast-forward the upstream mirror independently of stable releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git init --bare mirror.git
+          cd mirror.git
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags origin refs/heads/main
+          previous=$(git rev-parse FETCH_HEAD)
+          git fetch --no-tags https://github.com/pingdotgg/t3code.git refs/heads/main
+          revision=$(git rev-parse FETCH_HEAD)
+          git merge-base --is-ancestor "$previous" "$revision"
+          git push origin "$revision:refs/heads/main"
+
+  compatibility:
+    name: Compatibility with upstream main
+    if: >-
+      github.repository == 'SergioDevUni/serch-code' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.head_sha != github.sha)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - name: Pin upstream main
+        id: upstream
+        run: |
+          set -euo pipefail
+          sha=$(git ls-remote --exit-code https://github.com/pingdotgg/t3code.git refs/heads/main | cut -f1)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Checking $GITHUB_SHA against [upstream main $sha](https://github.com/pingdotgg/t3code/commit/$sha)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Merge upstream in the runner checkout
+        id: source
+        uses: ./.github/actions/serch-source
+        with:
+          revision: ${{ steps.upstream.outputs.sha }}
+      - name: Require a clean candidate
+        env:
+          EXPECTED: ${{ steps.source.outputs.commit }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED"
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Check fork changes on the merged tree
+        env:
+          UPSTREAM_SHA: ${{ steps.upstream.outputs.sha }}
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD
+          apps/web/node_modules/.bin/playwright install --with-deps chromium
+          node --test .github/scripts/serch-*.test.cjs
+          vp run i18n:check
+          vp run check:changed "$UPSTREAM_SHA"
+      - name: Test the native updater and sidebar
+        run: |
+          tests=(
+            apps/desktop/src/updates/DesktopUpdates.test.ts
+            apps/desktop/src/updates/githubUpdateFeed.test.ts
+            apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx
+          )
+          for file in "${tests[@]}"; do test -f "$file"; done
+          vp test run "${tests[@]}"

@@ -30,6 +30,7 @@ import {
   decodeAntigravityUsageCache,
   encodeAntigravityUsageCache,
   makeAntigravityUsageCache,
+  readAntigravitySession,
   readAntigravityUsage,
   readAntigravityUsageFromCache,
 } from "./antigravityUsageReader.ts";
@@ -51,6 +52,10 @@ export class AntigravityUsage extends Context.Service<
       readonly fromMemory?: boolean;
       readonly maxStaleMs?: number;
     }) => Effect.Effect<ReadonlyArray<ProviderUsageScan>, UsageReadError>;
+    readonly session: (
+      instanceId: ProviderInstanceId,
+      sessionId: string,
+    ) => Effect.Effect<Effect.Success<ReturnType<typeof readAntigravitySession>>>;
     readonly awaitPersisted: Effect.Effect<void>;
   }
 >()("t3/provider/Drivers/AntigravityUsage") {}
@@ -311,7 +316,32 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return AntigravityUsage.of({ scan, awaitPersisted });
+  const sessions = new Map<
+    string,
+    NonNullable<Effect.Success<ReturnType<typeof readAntigravitySession>>>
+  >();
+  const session = Effect.fn("AntigravityUsage.session")(
+    function* (instanceId: ProviderInstanceId, sessionId: string) {
+      const profile = yield* profileDirectory(instanceId);
+      const root = path.join(profile, "antigravity-acp", "conversations");
+      const key = path.join(root, sessionId);
+      const result = yield* readAntigravitySession(root, sessionId, sessions.get(key)).pipe(
+        Effect.provideService(Path.Path, path),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+      );
+      sessions.delete(key);
+      if (result) {
+        if (sessions.size >= 16) sessions.delete(sessions.keys().next().value!);
+        sessions.set(key, result);
+      }
+      return result;
+    },
+    Effect.catch((error) =>
+      Effect.logDebug("Antigravity session usage unavailable", error).pipe(Effect.as(undefined)),
+    ),
+  );
+
+  return AntigravityUsage.of({ scan, awaitPersisted, session });
 });
 
 export const layer = Layer.effect(AntigravityUsage, make);

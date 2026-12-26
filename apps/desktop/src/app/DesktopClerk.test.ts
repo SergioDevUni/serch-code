@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import * as NodePathLayer from "@effect/platform-node/NodePath";
 import { codexAuthHandoffUrl, readCodexAuthDelivery } from "@t3tools/shared/codexAuthHandoff";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -82,6 +83,7 @@ const layerDesktopClerk = (
   });
   const environment = DesktopEnvironment.DesktopEnvironment.of({
     stateDir,
+    isPackaged: !isDevelopment,
     isDevelopment,
     appVersion: "0.1.15",
     branding,
@@ -147,7 +149,7 @@ describe("DesktopClerk", () => {
       name: "packaged Windows",
       isDevelopment: false,
       platform: "win32" as const,
-      userData: "/tmp/app-data/t3code-v2",
+      userData: "/tmp/app-data/serch-code",
     },
     {
       name: "development",
@@ -310,7 +312,13 @@ describe("DesktopClerk", () => {
       listeners.get("second-instance")!({}, ["t3", later]);
       yield* Effect.promise(() => delivered.promise);
 
-      assert.deepEqual(received, [launchPair, "file:///tmp/page.html", first, second, later]);
+      assert.deepEqual(received, [
+        launchPair,
+        NodeURL.pathToFileURL("/tmp/page.html").href,
+        first,
+        second,
+        later,
+      ]);
     }).pipe(
       Effect.scoped,
       Effect.provide(layerDesktopClerk(true, [], "darwin", undefined, undefined, listeners)),

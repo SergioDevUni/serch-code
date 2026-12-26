@@ -34,8 +34,20 @@ export function parseClaudeLine(line: string): readonly UsageRecord[] {
 function cacheCreation1h(usage: Record<string, unknown>): { cacheCreation1hTokens?: number } {
   const split = usage["cache_creation"];
   if (typeof split !== "object" || split === null) return {};
-  const tokens = tokenCount((split as Record<string, unknown>)["ephemeral_1h_input_tokens"]);
-  return tokens > 0 ? { cacheCreation1hTokens: tokens } : {};
+  const fields = split as Record<string, unknown>;
+  const oneHour = fields["ephemeral_1h_input_tokens"];
+  const fiveMinutes = fields["ephemeral_5m_input_tokens"];
+  const writes = tokenCount(usage["cache_creation_input_tokens"]);
+  if (
+    typeof oneHour !== "number" ||
+    !Number.isSafeInteger(oneHour) ||
+    oneHour < 0 ||
+    oneHour > writes ||
+    (fiveMinutes !== undefined &&
+      (typeof fiveMinutes !== "number" || fiveMinutes + oneHour !== writes))
+  )
+    return {};
+  return { cacheCreation1hTokens: oneHour };
 }
 
 const isOutputTokenDetails = Schema.is(Schema.Struct({ thinking_tokens: Schema.Number }));
