@@ -48,6 +48,10 @@ export function splitOutputTokens({ outputTokens, reasoningTokens }: UsageTokenT
   return { thinking, otherOutput: outputTokens - thinking };
 }
 
+export function inputCacheHitRate(cached: number, input: number): number | null {
+  return input === 0 ? null : cached / input;
+}
+
 export interface DailyTotals {
   readonly day: string;
   readonly costUsd: number;

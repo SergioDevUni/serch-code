@@ -231,6 +231,28 @@ export async function writeTextToClipboard(
   }
 }
 
+/** Keep the click's clipboard permission while the host resolves a path. */
+export async function writeDeferredTextToClipboard(
+  value: Promise<string | null>,
+): Promise<boolean> {
+  if (typeof ClipboardItem !== "undefined" && focusedClipboard()?.write) {
+    const text = value.then((resolved) => {
+      if (!resolved) throw new Error("No text to copy");
+      return new Blob([resolved], { type: "text/plain" });
+    });
+    // A browser may reject the write before it asks for the blob.
+    void text.catch(() => undefined);
+    try {
+      await focusedClipboard().write([new ClipboardItem({ "text/plain": text })]);
+      return true;
+    } catch {
+      // Native bridges can support writeText without accepting promised blobs.
+    }
+  }
+  const resolved = await value;
+  return resolved ? writeTextToClipboard(resolved) : false;
+}
+
 /** Takes a factory so the write starts inside the click while the PNG is still being made. */
 export async function writePngToClipboard(
   png: () => Promise<Blob>,

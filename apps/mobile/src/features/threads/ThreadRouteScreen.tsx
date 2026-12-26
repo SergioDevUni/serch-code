@@ -1619,6 +1619,21 @@ function ThreadRouteContent(
       onPress: () => toggleActivity("background"),
     });
   }
+  if (
+    selectedThreadDetailRef !== null &&
+    routeEnvironmentRuntime?.serverConfig?.environment.capabilities.sessionUsage === true
+  ) {
+    activityItems.push({
+      id: "thread-session-usage",
+      title: gt`Session usage`,
+      icon: "chart.bar",
+      onPress: () =>
+        navigation.navigate("ThreadSessionUsage", {
+          environmentId: selectedThreadDetailRef.environmentId,
+          threadId: selectedThreadDetailRef.threadId,
+        }),
+    });
+  }
   const activityMenu: AppBarMenu | null = activityItems.length
     ? { title: gt`More actions`, icon: "ellipsis", items: activityItems }
     : null;

@@ -131,6 +131,21 @@ export interface AggregateOptions {
   readonly t3Sessions?: ReadonlySet<string>;
 }
 
+export function resolveUsageModel<T extends Pick<UsageRecord, "model" | "rateModel">>(
+  record: T,
+  options: Pick<AggregateOptions, "rates" | "modelAliases" | "rateModel">,
+  provider: UsageRecord["provider"] | undefined,
+): T {
+  const model = options.modelAliases?.get(record.model);
+  if (model === undefined) return record;
+  const { rateModel: _rateModel, ...rest } = record;
+  const rateModel =
+    provider !== undefined && lookupRate(options.rates, model) === null
+      ? options.rateModel?.(provider, model)
+      : undefined;
+  return { ...rest, model, ...(rateModel === undefined ? {} : { rateModel }) } as T;
+}
+
 export function usageTimestampFilter(
   options: Pick<
     AggregateOptions,
@@ -262,19 +277,7 @@ export function preAggregateFileRecords(
     if (day === null) continue;
     rawDays.add(day);
     if (!keepsUsageRecord(options.modelFilter, input)) continue;
-    const aliasedModel = options.modelAliases?.get(input.model);
-    let record = input;
-    if (aliasedModel !== undefined) {
-      const { rateModel: _rateModel, ...rest } = input;
-      const rateModel =
-        lookupRate(options.rates, aliasedModel) === null
-          ? options.rateModel?.(input.provider, aliasedModel)
-          : undefined;
-      record =
-        rateModel === undefined
-          ? { ...rest, model: aliasedModel }
-          : { ...rest, model: aliasedModel, rateModel };
-    }
+    const record = resolveUsageModel(input, options, input.provider);
     let entry = previous;
     if (
       entry === undefined ||
@@ -509,7 +512,7 @@ export class UsageAggregator {
 
   add(input: UsageRecord, sourcePath?: string, sessionId = input.sessionId): boolean {
     if (!keepsUsageRecord(this.#options.modelFilter, input)) return false;
-    const record = this.#mapModel(input);
+    const record = resolveUsageModel(input, this.#options, input.provider);
     if (record.dedupeKey !== null) {
       const held = this.#seen.get(record.dedupeKey);
       if (held !== undefined) {
@@ -620,18 +623,6 @@ export class UsageAggregator {
     const before = bucket.costUsd;
     accumulateRecord(bucket, record, this.#options.rates, this.#options.priceOverrides);
     if (ranByT3) bucket.t3CostUsd += bucket.costUsd - before;
-  }
-
-  // Aliases use the target's rate. Only an unpriced target goes through the provider's own rate naming.
-  #mapModel(record: UsageRecord): UsageRecord {
-    const model = this.#options.modelAliases?.get(record.model);
-    if (model === undefined) return record;
-    const { rateModel: _rateModel, ...rest } = record;
-    const rateModel =
-      lookupRate(this.#options.rates, model) === null
-        ? this.#options.rateModel?.(record.provider, model)
-        : undefined;
-    return rateModel === undefined ? { ...rest, model } : { ...rest, model, rateModel };
   }
 
   // Time-ordered records usually reuse the previous bucket; avoid rebuilding its key.

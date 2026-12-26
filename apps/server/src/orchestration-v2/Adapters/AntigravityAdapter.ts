@@ -1,4 +1,9 @@
-import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import {
+  ANTIGRAVITY_DEFAULT_MODEL,
+  ANTIGRAVITY_ORCHESTRATOR,
+  ANTIGRAVITY_ROLES,
+} from "@t3tools/contracts/model";
+import { configureAntigravityRoles } from "../../provider/acp/AntigravityOrchestrator.ts";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ProviderSetupError } from "@t3tools/contracts/providerSetup";
@@ -448,10 +453,19 @@ export function makeAntigravityAcpAdapterFlavor(
     steersWithPrompt: antigravitySteersWithPrompt,
     promptSteerBoundary: createAntigravityPromptSteerBoundary,
     ...(options.onSessionEvent === undefined ? {} : { onSessionEvent: options.onSessionEvent }),
+    ownedModelOptionIds: ANTIGRAVITY_ROLES,
     applyModelSelection: Effect.fn("AntigravityAdapter.applyModelSelection")(function* ({
       runtime,
       modelSelection,
+      startResult,
     }) {
+      if (modelSelection.model === ANTIGRAVITY_ORCHESTRATOR) {
+        return yield* configureAntigravityRoles(
+          runtime,
+          modelSelection,
+          startResult.sessionSetupResult.models?.availableModels,
+        );
+      }
       const defaultModel = yield* options.defaultModel;
       return yield* applyAntigravityAcpModelSelection({
         runtime,

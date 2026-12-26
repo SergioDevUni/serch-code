@@ -1,0 +1,33 @@
+name: Prepare Serch Code
+description: Reproduce the same merge for verification, packaging and publication.
+inputs:
+  revision:
+    description: Pinned upstream commit
+    required: true
+  main:
+    description: Pinned upstream main for stable ancestry checks only
+    required: false
+outputs:
+  commit:
+    description: Exact candidate commit
+    value: ${{ steps.merge.outputs.commit }}
+  recovery:
+    description: Stable snapshot that must not move custom
+    value: ${{ steps.merge.outputs.recovery }}
+  conflicts:
+    description: JSON list of unresolved paths
+    value: ${{ steps.merge.outputs.conflicts }}
+runs:
+  using: composite
+  steps:
+    - id: merge
+      shell: bash
+      env:
+        RELEASE_SHA: ${{ inputs.revision }}
+        UPSTREAM_MAIN: ${{ inputs.main }}
+      run: |
+        set -euo pipefail
+        [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+        [[ -z "$UPSTREAM_MAIN" || "$UPSTREAM_MAIN" =~ ^[0-9a-f]{40}$ ]]
+        git fetch --no-tags https://github.com/pingdotgg/t3code.git "${UPSTREAM_MAIN:-$RELEASE_SHA}"
+        node .github/scripts/serch-source.cjs

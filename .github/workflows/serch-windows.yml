@@ -1,0 +1,299 @@
+name: Serch Code Windows releases
+
+on:
+  schedule:
+    - cron: "27 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish after verification
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: serch-windows-stable
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.repository == 'SergioDevUni/serch-code' && github.ref == 'refs/heads/custom'
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      stable: ${{ steps.pin.outputs.stable }}
+      revision: ${{ steps.pin.outputs.revision }}
+      main: ${{ steps.pin.outputs.main }}
+      commit: ${{ steps.source.outputs.commit }}
+      conflicts: ${{ steps.source.outputs.conflicts }}
+      recovery: ${{ steps.source.outputs.recovery }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          stable=$(gh api repos/pingdotgg/t3code/releases/latest --jq .tag_name)
+          [[ "$stable" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+          revision=$(gh api "repos/pingdotgg/t3code/commits/$stable" --jq .sha)
+          main=$(gh api repos/pingdotgg/t3code/commits/main --jq .sha)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ && "$main" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "main=$main" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/serch-source
+        id: source
+        with:
+          revision: ${{ steps.pin.outputs.revision }}
+          main: ${{ steps.pin.outputs.main }}
+      - id: plan
+        if: steps.source.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE: ${{ steps.pin.outputs.stable }}
+          EXPECTED: ${{ steps.source.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git checkout --detach "$GITHUB_SHA"
+          node .github/scripts/serch-release.cjs
+
+  conflict:
+    needs: discover
+    if: needs.discover.outputs.conflicts != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      STABLE: ${{ needs.discover.outputs.stable }}
+      REVISION: ${{ needs.discover.outputs.revision }}
+      CONFLICTS: ${{ needs.discover.outputs.conflicts }}
+    steps:
+      - name: Report the blocked stable candidate
+        run: |
+          echo "Stable $STABLE ($REVISION) conflicts with custom ($GITHUB_SHA)." >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.[] | "    " + @json' <<< "$CONFLICTS" >> "$GITHUB_STEP_SUMMARY"
+      - name: Open one stable resolution PR
+        if: (github.event_name == 'schedule' || inputs.publish) && needs.discover.outputs.recovery != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          branch="sync/$STABLE"
+          echo "[Open the resolution PR manually](https://github.com/$GH_REPO/compare/custom...$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"
+          test "$(gh api "repos/$GH_REPO/commits/custom" --jq .sha)" = "$GITHUB_SHA"
+          existing=$(gh pr list --base custom --head "$branch" --json url --jq '.[0].url // empty')
+          if [[ -n "$existing" ]]; then
+            echo "Resolution pending at $existing" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/heads/$branch")
+          head=$(jq -r --arg ref "refs/heads/$branch" '.[] | select(.ref == $ref) | .object.sha' <<< "$refs")
+          if [[ -z "$head" ]]; then
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/heads/$branch" -f sha="$REVISION"
+          else
+            test "$(gh api "repos/$GH_REPO/compare/$REVISION...$head" --jq .merge_base_commit.sha)" = "$REVISION"
+          fi
+          {
+            echo "Resolve upstream $STABLE ($REVISION) against custom ($GITHUB_SHA) on this branch."
+            echo "Keep both parents, verify the fork and upstream tests, and use a merge commit."
+            jq -r '.[] | "    " + @json' <<< "$CONFLICTS"
+          } > "$RUNNER_TEMP/conflicts.md"
+          gh pr create --base custom --head "$branch" --title "fix(sync): resolve $STABLE conflicts" --body-file "$RUNNER_TEMP/conflicts.md"
+      - run: |
+          echo "::error::Resolve the stable conflicts before publishing. See the job summary."
+          exit 1
+
+  verify:
+    needs: discover
+    if: needs.discover.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TAG: ${{ needs.discover.outputs.tag }}
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/serch-source
+        id: source
+        with:
+          revision: ${{ needs.discover.outputs.revision }}
+          main: ${{ needs.discover.outputs.main }}
+      - shell: bash
+        run: test "$(git rev-parse HEAD)" = "${{ needs.discover.outputs.commit }}"
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Verify fork and upstream behavior
+        env:
+          REVISION: ${{ needs.discover.outputs.revision }}
+        run: |
+          set -euo pipefail
+          apps/web/node_modules/.bin/playwright install --with-deps chromium
+          node --test .github/scripts/serch-*.test.cjs
+          vp run i18n:check
+          vp run check:changed "$REVISION"
+          vp test run apps/server/src/orchestration-v2/Adapters/{AntigravityAdapter,AcpAdapter}.test.ts apps/server/src/provider/acp/AntigravityTurnOutcome.test.ts apps/server/src/provider/providerStatusCache.test.ts apps/server/src/usage/{UsageService,usagePricing,sessionUsageCache,dshSessionUsage}.test.ts packages/client-runtime/src/operations/commands.test.ts packages/client-runtime/src/state/sessionUsage.test.ts apps/web/src/components/{threadActionMenu.logic,chat/threadDetailsItems}.test.ts apps/desktop/src/app/{DesktopAppIdentity,DesktopClerk,DesktopUserData}.test.ts apps/desktop/src/updates/{DesktopUpdates,githubUpdateFeed}.test.ts scripts/build-desktop-artifact.test.ts
+          vp test run apps/web/src/components/chat/{AntigravityOrchestrator,ThreadDetailsPanel}.browser.test.tsx apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx
+      - name: Build matching WSL runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf libsecret-1-dev
+          export APP_VERSION="${TAG#v}"
+          vp run --filter t3 build
+          node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+          node apps/server/scripts/cli.ts build-exe --verbose
+          cargo build --release --locked --manifest-path native/resource-monitor/Cargo.toml
+          mkdir -p monitor/linux-x64
+          cp native/resource-monitor/target/release/t3-resource-monitor monitor/linux-x64/
+          node scripts/build-cli-archive.ts --platform linux --arch x64 --version "$APP_VERSION" --resource-monitor-dir monitor
+          node scripts/smoke-cli-archive.ts --archive release-cli/*.tar.gz --expect-version "$APP_VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wsl
+          path: release-cli/*.tar.gz
+          if-no-files-found: error
+          retention-days: 2
+
+  package:
+    needs: [discover, verify]
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env:
+      TAG: ${{ needs.discover.outputs.tag }}
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: SergioDevUni/serch-code
+      T3CODE_DESKTOP_WINDOWS_FILE_LIMIT: "450"
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/serch-source
+        id: source
+        with:
+          revision: ${{ needs.discover.outputs.revision }}
+          main: ${{ needs.discover.outputs.main }}
+      - shell: bash
+        run: test "$(git rev-parse HEAD)" = "${{ needs.discover.outputs.commit }}"
+      - uses: ./.github/actions/setup-ci-deps
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: wsl
+          path: wsl
+      - name: Package and verify the fork feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 --build-version "$version" --wsl-runtime "$GITHUB_WORKSPACE/wsl/t3-$version-linux-x64.tar.gz" --keep-stage
+          temp=$(cygpath -u "$(node -p "require('node:os').tmpdir()")")
+          feed=("$temp"/t3code-desktop-win-stage-*/app/dist/win-unpacked/resources/app-update.yml)
+          test "${#feed[@]}" = 1
+          test -s "$(dirname "${feed[0]}")/Import-T3Code.ps1"
+          grep -Eq '^owner: SergioDevUni[[:space:]]*$' "${feed[0]}"
+          grep -Eq '^repo: serch-code[[:space:]]*$' "${feed[0]}"
+          test -s "release/Serch-Code-$version-x64.exe"
+          test -s "release/Serch-Code-$version-x64.exe.blockmap"
+          grep -F "version: $version" release/latest.yml
+          grep -F "path: Serch-Code-$version-x64.exe" release/latest.yml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows
+          path: |
+            release/Serch-Code-*.exe
+            release/Serch-Code-*.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [discover, verify, package]
+    if: github.event_name == 'schedule' || inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.discover.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+      - uses: ./.github/actions/serch-source
+        id: source
+        with:
+          revision: ${{ needs.discover.outputs.revision }}
+          main: ${{ needs.discover.outputs.main }}
+      - shell: bash
+        run: test "$(git rev-parse HEAD)" = "${{ needs.discover.outputs.commit }}"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows
+          path: release
+      - name: Recheck the revision and release sequence
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE: ${{ needs.discover.outputs.stable }}
+          EXPECTED: ${{ needs.discover.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git checkout --detach "$GITHUB_SHA"
+          node .github/scripts/serch-release.cjs
+      - name: Promote only the verified revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STABLE: ${{ needs.discover.outputs.stable }}
+          REVISION: ${{ needs.discover.outputs.revision }}
+          EXPECTED: ${{ needs.discover.outputs.commit }}
+          RECOVERY: ${{ needs.discover.outputs.recovery }}
+          PLANNED: ${{ steps.plan.outputs.tag }}
+          DRAFT: ${{ steps.plan.outputs.draft }}
+        run: |
+          set -euo pipefail
+          test "$TAG" = "$PLANNED"
+          test "$(gh api repos/pingdotgg/t3code/releases/latest --jq .tag_name)" = "$STABLE"
+          test "$(gh api "repos/pingdotgg/t3code/commits/$STABLE" --jq .sha)" = "$REVISION"
+          test "$(git ls-remote origin refs/heads/custom | cut -f1)" = "$GITHUB_SHA"
+          gh auth setup-git
+          refs=("$EXPECTED:refs/tags/$TAG")
+          if [[ "$RECOVERY" != true ]]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" "$EXPECTED"
+            refs+=("$EXPECTED:refs/heads/custom")
+          fi
+          git push --atomic origin "${refs[@]}"
+          test "$(git ls-remote origin "refs/tags/$TAG" | cut -f1)" = "$EXPECTED"
+          if [[ "$DRAFT" == true ]]; then
+            test "$(gh release view "$TAG" --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')" = "$EXPECTED"
+            gh release upload "$TAG" --clobber release/*
+          else
+            gh release create "$TAG" --verify-tag --target "$EXPECTED" --draft --title "Serch Code $TAG" --notes "Unofficial Windows x64 fork. Unsigned installer. Source $EXPECTED, upstream $STABLE ($REVISION)." release/*
+          fi
+          test "$(git ls-remote origin refs/heads/custom | cut -f1)" = "$(if [[ "$RECOVERY" == true ]]; then echo "$GITHUB_SHA"; else echo "$EXPECTED"; fi)"
+          gh release edit "$TAG" --draft=false --prerelease=false --latest

@@ -166,6 +166,13 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadVisitedTracking: Schema.optionalKey(Schema.Boolean),
   threadPullRequestLinking: Schema.optionalKey(Schema.Boolean),
   serverResolvedCommandContext: Schema.optionalKey(Schema.Boolean),
+  sessionUsage: Schema.optionalKey(Schema.Boolean),
+  /** Server prices session-usage turns from its rate snapshot and overrides. */
+  sessionUsagePricing: Schema.optionalKey(Schema.Boolean),
+  /** Server returns an incrementally cached summary + paginated rows when `sessionUsageLimit` is sent. */
+  sessionUsageSummary: Schema.optionalKey(Schema.Boolean),
+  /** Drivers whose active session file can be located on explicit request. */
+  threadTranscriptDrivers: Schema.optionalKey(Schema.Array(Schema.String)),
   threadStop: Schema.optionalKey(Schema.Boolean),
   /** Absent on older servers and on Windows hosts, which cannot stop a discovered server. */
   localServerStop: Schema.optionalKey(Schema.Boolean),

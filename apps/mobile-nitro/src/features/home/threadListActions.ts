@@ -39,7 +39,15 @@ import {
   steadyShellsHoldingEnvironmentIdsAtom,
   threadEnvironment,
 } from "../../state/threads.ts";
-import { alert, chooseOption, confirm, impactHaptic, pickDate, prompt } from "../../ui/uikit.ts";
+import {
+  alert,
+  chooseOption,
+  copyText,
+  confirm,
+  impactHaptic,
+  pickDate,
+  prompt,
+} from "../../ui/uikit.ts";
 import { showThreadUndoNotice } from "./threadUndoNotice.ts";
 
 // apps/mobile's useThreadListActions, as plain functions: Nitro's list rows call them from
@@ -603,6 +611,21 @@ export async function unpinThread(input: Thread) {
   }
   offerUndo(thread, "Unpinned", claim, plan, sequence);
   return true;
+}
+
+export async function copyTranscriptPath(thread: Thread) {
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    threadEnvironment.transcriptPath,
+    { environmentId: thread.environmentId, input: { threadId: thread.id } },
+    { reportFailure: false },
+  );
+  if (result._tag === "Success" && result.value) {
+    copyText(result.value);
+    return true;
+  }
+  alert(m(msg("Could not copy")), m(msg("Transcript unavailable")));
+  return false;
 }
 
 export async function setThreadAutoSettle(input: Thread, enabled: boolean) {

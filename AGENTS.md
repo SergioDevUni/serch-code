@@ -4,6 +4,15 @@ T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provid
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
+## Serch Code fork compatibility
+
+- Develop on `custom`. Keep `main` a fast-forward mirror of `pingdotgg/t3code`. Push fork changes only to `origin` (`SergioDevUni/serch-code`).
+- Before each change, run `git fetch --no-tags upstream main`. Compare the affected files, owners and callers with `upstream/main`. Follow [fork updates](docs/operations/fork-updates.md) for setup or conflicts.
+- Prefer upstream extension points and small, isolated changes. Preserve upstream behavior for other providers and clients, gate wire extensions on advertised capabilities, and keep the native Update button and Serch Code feed working.
+- Before handoff, test both upstream and fork behavior. Check the actual candidate against freshly fetched upstream with `git merge-tree --write-tree HEAD upstream/main` for committed work. For uncommitted work, follow the [local check](docs/operations/fork-updates.md#local-check). Run `vp run check:changed upstream/main` before pushing.
+- The [pre-push hook](.vite-hooks/pre-push) checks outgoing development commits against fresh upstream main. If blocked, fix the fetch or resolve conflicts in scope while preserving both sides' behavior. Recheck and retry without bypassing the hook.
+- Report the upstream SHA, checks and any unverified paths. After a push, inspect the **Compatibility with upstream main** result. Treat a failed or missing check as unverified.
+
 ## What makes T3 Code special?
 
 We have over 500,000 users who love T3 Code. It's important we maintain the things they love as we continue to iterate on the product. Here's a brief list of the things we can never compromise on.

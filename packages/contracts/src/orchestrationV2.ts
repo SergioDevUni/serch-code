@@ -53,6 +53,7 @@ import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
+import { UsageCostSource } from "./usage.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
@@ -1598,6 +1599,71 @@ export const OrchestrationV2ProviderTurn = Schema.Struct({
 });
 export type OrchestrationV2ProviderTurn = typeof OrchestrationV2ProviderTurn.Type;
 
+const SessionPricingIssue = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("missingModel") }),
+  Schema.Struct({ kind: Schema.Literal("missingRate"), model: TrimmedNonEmptyString }),
+]);
+
+export const SessionUsageTurnCost = Schema.Struct({
+  pricingIssue: Schema.optionalKey(SessionPricingIssue),
+  turnId: ProviderTurnId,
+  cost: Schema.NullOr(
+    Schema.Struct({
+      amount: Schema.Number.check(Schema.isFinite()),
+      currency: TrimmedNonEmptyString,
+      source: UsageCostSource,
+      /** Native model IDs considered when pricing this turn. */
+      models: Schema.Array(TrimmedNonEmptyString),
+    }),
+  ),
+});
+export type SessionUsageTurnCost = typeof SessionUsageTurnCost.Type;
+
+export const SessionUsagePricing = Schema.Struct({
+  turns: Schema.Array(SessionUsageTurnCost),
+  pricing: Schema.Struct({
+    fetchedAt: Schema.NullOr(Schema.DateTimeUtc),
+    status: Schema.Literals(["fresh", "cached", "unavailable"]),
+  }),
+});
+export type SessionUsagePricing = typeof SessionUsagePricing.Type;
+
+export const SessionUsageSummaryRow = Schema.Struct({
+  id: ProviderTurnId,
+  number: NonNegativeInt,
+  input: Schema.NullOr(Schema.Number),
+  output: Schema.NullOr(Schema.Number),
+  rate: Schema.NullOr(Schema.Number),
+});
+export type SessionUsageSummaryRow = typeof SessionUsageSummaryRow.Type;
+
+export const SessionUsageSummaryCost = Schema.Struct({
+  amount: Schema.Number.check(Schema.isFinite()),
+  currency: TrimmedNonEmptyString,
+  estimated: Schema.Boolean,
+  pricedTurns: NonNegativeInt,
+  totalTurns: NonNegativeInt,
+});
+export type SessionUsageSummaryCost = typeof SessionUsageSummaryCost.Type;
+
+export const SessionUsageSummary = Schema.Struct({
+  pricingIssue: Schema.optionalKey(SessionPricingIssue),
+  rows: Schema.Array(SessionUsageSummaryRow),
+  hasMore: Schema.Boolean,
+  totalTurns: NonNegativeInt,
+  measured: NonNegativeInt,
+  input: Schema.Number,
+  output: Schema.Number,
+  cached: Schema.NullOr(Schema.Number),
+  rate: Schema.NullOr(Schema.Number),
+  speed: Schema.NullOr(Schema.Number),
+  cost: Schema.NullOr(SessionUsageSummaryCost),
+  lastTurnId: Schema.NullOr(ProviderTurnId),
+  lastMissing: Schema.NullOr(ProviderTurnId),
+  pricing: Schema.NullOr(SessionUsagePricing.fields.pricing),
+});
+export type SessionUsageSummary = typeof SessionUsageSummary.Type;
+
 export function isDeliveredProviderTurn(
   turn: Pick<OrchestrationV2ProviderTurn, "promptDropped">,
 ): boolean {
@@ -2771,6 +2837,11 @@ export const OrchestrationV2ThreadProjection = Schema.Struct({
       item: ForwardCompatibleUnion(OrchestrationV2TurnItem.members, "type"),
     })),
   ),
+  /** Versioned pricing for session-usage turns; present only when requested and supported. */
+  sessionUsagePricing: Schema.optionalKey(SessionUsagePricing),
+  /** Incrementally cached session-usage summary + newest rows; present when `sessionUsageLimit` is requested. */
+  sessionUsageSummary: Schema.optionalKey(SessionUsageSummary),
+  transcriptPath: Schema.optionalKey(Schema.NullOr(Schema.String)),
   updatedAt: Schema.DateTimeUtc,
 });
 export type OrchestrationV2ThreadProjection = typeof OrchestrationV2ThreadProjection.Type;
@@ -4699,6 +4770,12 @@ const OrchestrationV2ProjectionRecordField = Schema.Literals([
 export const OrchestrationV2GetThreadProjectionInput = Schema.Struct({
   threadId: ThreadId,
   acceptPrunedOffWindowMessages: Schema.optionalKey(Schema.Boolean),
+  /** Resolve missing per-turn counters from local history on explicit provider record reads. */
+  includeSessionUsage: Schema.optionalKey(Schema.Boolean),
+  /** Return an incrementally cached summary plus the newest N rows instead of all provider turns. */
+  sessionUsageLimit: Schema.optionalKey(NonNegativeInt),
+  /** Only for an empty field selection. Resolves the active native session on the host. */
+  includeTranscriptPath: Schema.optionalKey(Schema.Boolean),
   /** Optional record slices to load alongside `thread`; omitted loads the bounded snapshot. */
   fields: Schema.optionalKey(Schema.Array(OrchestrationV2ProjectionRecordField)),
   /** Narrow `"subagents"` to one subagent when `fields` includes it. */

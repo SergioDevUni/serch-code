@@ -15,6 +15,7 @@ import {
   isThemeColor,
   mixThemeRgbColors,
   parseThemeColor,
+  readableThemeColorOn,
   solveOklchLightness,
   themeContrastRatio,
   themeOklchToRgb,
@@ -534,8 +535,33 @@ function contextChipVariables(colors: ThemeColors): Readonly<Record<string, stri
   return variables;
 }
 
-function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void {
-  const variables = contextChipVariables(colors);
+export function contextMeterVariables(colors: ThemeColors) {
+  const surface = parseThemeColor(colors.surfaceOverlay);
+  const muted = parseThemeColor(colors.mutedForeground);
+  const background = surface ? themeOklchToRgb(surface.color) : THEME_WHITE_FOREGROUND;
+  const dark = themeRelativeLuminance(background) < 0.179;
+  const track = themeRgbToHexColor(
+    mixThemeRgbColors(
+      background,
+      muted ? themeOklchToRgb(muted.color) : background,
+      dark ? 0.2 : 0.3,
+    ),
+  );
+  const fill = (value: string) => {
+    const parsed = parseThemeColor(value);
+    const opaque = parsed ? themeRgbToHexColor(themeOklchToRgb(parsed.color)) : colors.text;
+    return readableThemeColorOn(opaque, track, 4.5);
+  };
+  return {
+    "--context-track": track,
+    "--context-fill": fill(colors.messageAction),
+    "--context-warning": fill(colors.warningForeground),
+    "--context-error": fill(colors.errorForeground),
+  };
+}
+
+function applyContextVariables(root: HTMLElement, colors: ThemeColors): void {
+  const variables = { ...contextChipVariables(colors), ...contextMeterVariables(colors) };
   root.style.removeProperty(CONTEXT_CHIP_MESSAGE_VARIABLE);
   root.style.removeProperty(CONTEXT_CHIP_INVALID_VARIABLE);
   for (const [variable, value] of Object.entries(variables)) {
@@ -836,7 +862,7 @@ export function applyThemeColorPreview(
   for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
     if (isThemeColor(value)) root.style.setProperty(APP_THEME_VARIABLES[role], value);
   }
-  applyContextChipVariables(root, colors);
+  applyContextVariables(root, colors);
   applyThemeCss(css);
   // A draft has no published wallpaper, so the stored theme's must not show under it.
   applyThemeBackground(undefined);
@@ -863,7 +889,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
     for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
       root.style.setProperty(APP_THEME_VARIABLES[role], value);
     }
-    applyContextChipVariables(root, colors);
+    applyContextVariables(root, colors);
     return;
   }
 
@@ -871,7 +897,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
   for (const variable of Object.values(APP_THEME_VARIABLES)) {
     root.style.removeProperty(variable);
   }
-  applyContextChipVariables(root, getStandardPaintedThemeColors(appearance ?? "light"));
+  applyContextVariables(root, getStandardPaintedThemeColors(appearance ?? "light"));
 }
 
 export function resolveThemeAppearance(
