@@ -1,4 +1,6 @@
 import type { ComposerContextClipboardFragment } from "@t3tools/contracts/composerContextClipboard";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import type { EnvironmentThreadShell } from "./state/models.ts";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
@@ -7,6 +9,17 @@ import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import { resolveThreadCurrentPullRequestLink } from "./threadPullRequests.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+
+export function canCopyTranscriptPath(
+  thread: Pick<EnvironmentThreadShell, "activeProviderThreadId" | "runtime" | "providerInstanceId">,
+  config: ServerConfig | null | undefined,
+): boolean {
+  const drivers = config?.environment.capabilities.threadTranscriptDrivers;
+  if (!config || !thread.activeProviderThreadId || !drivers?.length) return false;
+  const id = thread.runtime?.providerInstanceId ?? thread.providerInstanceId;
+  const provider = config.providers.find((item) => item.instanceId === id);
+  return provider !== undefined && drivers.includes(provider.driver);
+}
 
 export interface ThreadReferenceCopyTarget {
   readonly kind: "pull-request" | "thread";

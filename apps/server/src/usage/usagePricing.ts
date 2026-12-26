@@ -422,7 +422,7 @@ function promptTokens(totals: UsageTokenTotals): number {
 }
 
 // A tier without the requested speed keeps the base tier's rate for that speed.
-function ratesAt(
+export function ratesAt(
   rate: ModelRate,
   speed: UsageSpeed,
   totals: UsageTokenTotals,
@@ -508,7 +508,7 @@ export type PricedRecord = Pick<
   | "reportedCostUsd"
 >;
 
-function recordRate(table: RateTable, record: PricedRecord): ModelRate | null {
+export function recordRate(table: RateTable, record: PricedRecord): ModelRate | null {
   const rate = record.rateModel === undefined ? null : lookupRate(table, record.rateModel);
   return rate ?? lookupRate(table, record.model);
 }

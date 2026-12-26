@@ -11,6 +11,7 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import { AgentSessionSource } from "@t3tools/contracts/agentSessions";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -289,6 +290,10 @@ export const make = Effect.gen(function* () {
       pullRequestStackActions: true,
       threadPullRequestLinking: true,
       serverResolvedCommandContext: true,
+      sessionUsage: true,
+      sessionUsagePricing: true,
+      sessionUsageSummary: true,
+      threadTranscriptDrivers: AgentSessionSource.literals,
       threadStop: true,
       threadWorkspaceMoves: true,
       ...(hostPlatform === "win32" ? {} : { localServerStop: true }),

@@ -12,6 +12,34 @@ import type { M } from "gt-i18n";
 
 export { selectableProviderOptionChoices } from "@t3tools/shared/model";
 
+/** The wire selection is atomic, so a model switch cannot leave an invalid effort behind. */
+export function orchestratorRoleChoices(
+  descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>,
+  value: string,
+) {
+  const models = new Map<string, Array<{ id: string; effort: string }>>();
+  let selected: string | undefined;
+  for (const choice of descriptor.options) {
+    const [model, effort] = choice.label.split(" · ");
+    if (!model || !effort) continue;
+    const group = models.get(model) ?? [];
+    group.push({ id: choice.id, effort });
+    models.set(model, group);
+    if (choice.id === value) selected = model;
+  }
+  if (!selected) return;
+  const levels = models.get(selected)!;
+  return {
+    models,
+    selected,
+    levels,
+    value,
+    effort: levels.find((option) => option.id === value)!.effort,
+    defaultValue: descriptor.options.find((option) => option.isDefault)?.id,
+    shortName: selected.replace(/^(Gemini|Claude) /, ""),
+  };
+}
+
 /** The model's reasoning control: a known effort id, or a select its agent marked as reasoning. */
 export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolean {
   return (

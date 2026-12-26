@@ -49,7 +49,10 @@ import {
 import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
-import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import {
+  canCopyTranscriptPath,
+  threadChipCopyTarget,
+} from "@t3tools/client-runtime/thread-reference";
 import {
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
@@ -1349,6 +1352,8 @@ function ThreadListRowView(props: ThreadRowData) {
           ).value,
         );
         return;
+      case "copy-transcript-path":
+        return Actions.copyTranscriptPath(thread);
       case "copy-thread-id":
         copyText(thread.id);
         return;
@@ -1504,6 +1509,7 @@ function ThreadListRowView(props: ThreadRowData) {
       snoozeEntries,
       canMoveUp: item.canMoveUp,
       canMoveDown: item.canMoveDown,
+      canCopyTranscriptPath: canCopyTranscriptPath(thread, config),
       canShareWithGuest: canShareWithGuest(sharePermitted, config),
       canMoveWorkspace,
       canContinueElsewhere,
@@ -1997,6 +2003,7 @@ function threadRowMenu(input: {
   readonly snoozeEntries: ReadonlyArray<MenuEntry>;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
+  readonly canCopyTranscriptPath: boolean;
   readonly canShareWithGuest: boolean;
   readonly canMoveWorkspace: boolean;
   readonly canContinueElsewhere: boolean;
@@ -2184,6 +2191,9 @@ function threadRowMenu(input: {
   const copy: RowMenuAction[] = [
     { id: "copy-thread", title: m(msg("Copy thread")), image: "text.bubble" },
     { id: "copy-thread-id", title: m(msg("Copy thread ID")), image: "doc.on.doc" },
+    ...(input.canCopyTranscriptPath
+      ? [{ id: "copy-transcript-path", title: m(msg("Copy transcript path")), image: "doc.text" }]
+      : []),
   ];
   const shared = {
     secondary: groupsUnderMore ? [...secondaryMeta, ...groupMenuItems] : secondaryMeta,

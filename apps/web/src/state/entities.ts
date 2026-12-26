@@ -35,6 +35,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import * as Atom from "effect/reactivity/Atom";
+import { canCopyTranscriptPath } from "@t3tools/client-runtime/thread-reference";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentProjects } from "./projects";
 import { useEnvironmentQuery } from "./query";
@@ -599,6 +600,13 @@ export function readEnvironmentSupportsServerBrowser(environmentId: EnvironmentI
 
 export function readEnvironmentServerConfigLoaded(environmentId: EnvironmentId): boolean {
   return appAtomRegistry.get(environmentServerConfigsAtom).has(environmentId);
+}
+
+export function readCanCopyTranscriptPath(thread: EnvironmentThreadShell): boolean {
+  return canCopyTranscriptPath(
+    thread,
+    appAtomRegistry.get(environmentServerConfigsAtom).get(thread.environmentId),
+  );
 }
 
 export function readEnvironmentSupportsAutoSettleOptOut(environmentId: EnvironmentId): boolean {

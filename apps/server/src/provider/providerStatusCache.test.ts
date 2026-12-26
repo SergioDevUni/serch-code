@@ -1,4 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ANTIGRAVITY_ORCHESTRATOR } from "@t3tools/contracts/model";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
@@ -31,6 +32,83 @@ const makeProvider = (
 });
 
 it.layer(NodeServices.layer)("providerStatusCache", (it) => {
+  it("restores Orchestrator on the first cold start with a pre-upgrade Antigravity catalog", () => {
+    const driver = ProviderDriverKind.make("antigravity");
+    const family = (slug: string, name: string) => ({
+      slug,
+      name,
+      isCustom: false,
+      capabilities: createModelCapabilities({
+        optionDescriptors: [
+          {
+            id: "thought_level",
+            type: "select",
+            label: "Thinking Level",
+            options: [
+              { id: "low", label: "Low" },
+              { id: "high", label: "High" },
+            ],
+          },
+        ],
+      }),
+    });
+    const preset = {
+      slug: "gemini-pro-orchestrator-neon",
+      name: "Orchestrator (Neon)",
+      isCustom: false,
+      capabilities: emptyCapabilities,
+    };
+    const opus = family("claude-opus-5-5", "Claude Opus 5.5");
+    const sonnet = family("claude-sonnet-5-5", "Claude Sonnet 5.5");
+    const hydrate = (models: ServerProvider["models"]) =>
+      hydrateCachedProvider({
+        cachedProvider: makeProvider(driver, { models }),
+        fallbackProvider: makeProvider(driver, { auth: { status: "unknown" } }),
+      }).models;
+    const models = hydrate([
+      family("gemini-4-neon", "Gemini Neon"),
+      family("gemini-helium", "Gemini Helium"),
+      preset,
+      opus,
+      sonnet,
+    ]);
+    const roles = models.find((model) => model.slug === ANTIGRAVITY_ORCHESTRATOR)?.capabilities
+      ?.optionDescriptors;
+    assert.deepEqual(
+      roles?.map((option) => [
+        option.id,
+        option.type === "select" && option.options.map((choice) => choice.id),
+      ]),
+      [
+        [
+          "planner",
+          [
+            "gemini-4-neon-low",
+            "gemini-4-neon-high",
+            "claude-opus-5-5-low",
+            "claude-opus-5-5-high",
+          ],
+        ],
+        [
+          "executor",
+          [
+            "gemini-helium-low",
+            "gemini-helium-high",
+            "gemini-4-neon-low",
+            "gemini-4-neon-high",
+            "claude-sonnet-5-5-low",
+            "claude-sonnet-5-5-high",
+          ],
+        ],
+      ],
+    );
+    assert.strictEqual(models.find((model) => model.slug === preset.slug)?.isLegacy, true);
+    assert.deepEqual(hydrate(models), models);
+    assert.deepEqual(hydrate([preset, opus]), [preset, opus]);
+    assert.deepEqual(hydrate([opus, sonnet]), [opus, sonnet]);
+    assert.deepEqual(hydrate([preset, opus, { ...sonnet, isCustom: true }]), [preset, opus]);
+  });
+
   it("hydrates cached provider status while preserving current settings-derived models", () => {
     const cachedCodex = makeProvider(CODEX_DRIVER, {
       checkedAt: "2026-04-10T12:00:00.000Z",

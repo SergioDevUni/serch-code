@@ -15,6 +15,8 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { ChatFileAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ANTIGRAVITY_ORCHESTRATOR } from "@t3tools/contracts/model";
+import { buildAntigravityModelsFromSession } from "../../provider/AntigravityProvider.ts";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
@@ -306,7 +308,11 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-"
     });
   const writePlannerStep = (
     index: number,
-    options?: { readonly status?: number; readonly withToolCall?: boolean },
+    options?: {
+      readonly status?: number;
+      readonly withToolCall?: boolean;
+      readonly blank?: boolean;
+    },
   ) =>
     Effect.sync(() => {
       const varint = (v: number) => {
@@ -327,7 +333,7 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-"
             field(1, Buffer.from("Running tool.")),
             field(7, field(1, Buffer.from("call_1"))),
           ])
-        : field(1, Buffer.from("Recovered reply."));
+        : field(1, Buffer.from(options?.blank ? "  " : "Recovered reply."));
       const db = new NodeSqlite.DatabaseSync(dbPath);
       try {
         db.exec(
@@ -628,6 +634,329 @@ const openRunningCommand = Effect.fn("openRunningCommand")(function* (
     awaitPromptSettled,
     releaseSteer: Deferred.succeed(releaseSteer, undefined),
   };
+});
+
+describe("Antigravity Orchestrator", () => {
+  const planner = "gemini-4-neon-xhigh";
+  const executor = "gemini-helium-low";
+  const selection = (run = executor): ModelSelection => ({
+    instanceId: ProviderInstanceId.make("antigravity-test"),
+    model: ANTIGRAVITY_ORCHESTRATOR,
+    options: [
+      { id: "planner", value: planner },
+      { id: "executor", value: run },
+    ],
+  });
+  const models = {
+    currentModelId: planner,
+    availableModels: [
+      { modelId: planner, name: "Gemini Neon (XHigh)" },
+      { modelId: executor, name: "Gemini Helium (Low)" },
+      { modelId: "gemini-4-neon-high", name: "Gemini Neon (High)" },
+      { modelId: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)" },
+      { modelId: "gemini-pro-orchestrator", name: "Orchestrator (Carbon)" },
+    ],
+  };
+  const optionsFor = (id: string): ReadonlyArray<EffectAcpSchema.SessionConfigOption> => [
+    {
+      id: "model",
+      category: "model",
+      type: "select",
+      name: "Model",
+      currentValue: id.slice(0, id.lastIndexOf("-")),
+      options: [
+        { value: "gemini-4-neon", name: "Gemini Neon" },
+        { value: "gemini-helium", name: "Gemini Helium" },
+        { value: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)" },
+        { value: "gemini-pro-orchestrator", name: "Orchestrator (Carbon)" },
+      ],
+    },
+    {
+      id: "thought_level",
+      name: "Thinking Level",
+      category: "thought_level",
+      type: "select",
+      currentValue: id.slice(id.lastIndexOf("-") + 1),
+      options: [
+        { value: "xhigh", name: "Extra" },
+        { value: "low", name: "Low" },
+        { value: "high", name: "High" },
+      ],
+    },
+  ];
+  const runtime: FakeAcpRuntimeOptions = {
+    models,
+    configOptions: optionsFor(planner),
+    onSetConfigOption: (_, value) => Effect.succeed({ configOptions: optionsFor(String(value)) }),
+    onPrompt: (_, __, controller) =>
+      controller
+        .emitSessionUpdate(u.msg("Finished."))
+        .pipe(Effect.andThen(controller.emitSessionUpdate(AGY_USAGE)), Effect.as(END_TURN)),
+  };
+  it("combines the advertised presets and only offers available model and effort pairs", () => {
+    const catalog = buildAntigravityModelsFromSession({
+      models,
+      configOptions: optionsFor(planner),
+    });
+    assert.deepEqual(
+      catalog.filter((m) => !m.isLegacy).map((m) => m.slug),
+      ["gemini-4-neon", "gemini-helium", ANTIGRAVITY_ORCHESTRATOR],
+    );
+    assert.deepEqual(
+      catalog.filter((m) => m.isLegacy).map((m) => m.slug),
+      ["gemini-pro-orchestrator-neon", "gemini-pro-orchestrator"],
+    );
+    const roles = catalog.find((m) => m.slug === ANTIGRAVITY_ORCHESTRATOR)?.capabilities
+      ?.optionDescriptors;
+    assert.deepEqual(
+      roles?.map((r) => [r.id, r.currentValue, r.type === "select" && r.options.map((o) => o.id)]),
+      [
+        ["planner", "gemini-4-neon-high", ["gemini-4-neon-high", planner]],
+        ["executor", executor, [executor, "gemini-4-neon-high", planner]],
+      ],
+    );
+  });
+  it.effect(
+    "binds both roles on every turn and skips execution in plan mode or for identical roles",
+    () =>
+      Effect.gen(function* () {
+        const agy = yield* openAgyHarness({ modelSelection: selection(), runtime });
+        for (const message of ["First", "Next"]) {
+          const turn = yield* agy.thread.startTurn(message);
+          assert.equal((yield* turn.awaitTerminal()).status, "completed");
+        }
+        assert.deepEqual(
+          agy
+            .controller()
+            .configWrites()
+            .filter((w) => w.configId === "model")
+            .map((w) => w.value),
+          [planner, executor, planner, executor],
+        );
+        assert.equal(agy.controller().prompts().length, 4);
+        const plan = yield* agy.thread.startTurn("Only plan", {
+          runtimePolicy: { interactionMode: "plan" },
+        });
+        assert.equal((yield* plan.awaitTerminal()).status, "completed");
+        const single = yield* agy.thread.startTurn("Direct", {
+          modelSelection: selection(planner),
+        });
+        assert.equal((yield* single.awaitTerminal()).status, "completed");
+        assert.equal(agy.controller().prompts().length, 6);
+      }).pipe(Effect.provide(layerSession)),
+  );
+  it.effect(
+    "rejects a provider that echoes a different executor effort before sending any execution work",
+    () =>
+      Effect.gen(function* () {
+        const agy = yield* openAgyHarness({
+          modelSelection: selection(),
+          runtime: {
+            ...runtime,
+            onSetConfigOption: (_, value) =>
+              Effect.succeed({
+                configOptions: optionsFor(
+                  value === executor ? "gemini-helium-high" : String(value),
+                ),
+              }),
+          },
+        });
+        const turn = yield* agy.thread.startTurn("Check this");
+        assert.equal((yield* turn.awaitTerminal()).status, "failed");
+        assert.equal(agy.controller().prompts().length, 1);
+      }).pipe(Effect.provide(layerSession)),
+  );
+  it.effect(
+    "declines steers during a model handoff and counts a missing executor report as partial",
+    () =>
+      Effect.gen(function* () {
+        const switching = yield* Deferred.make<void>();
+        const resume = yield* Deferred.make<void>();
+        const agy = yield* openAgyHarness({
+          modelSelection: selection(),
+          runtime: {
+            ...runtime,
+            onSetConfigOption: Effect.fnUntraced(function* (_, value) {
+              if (value === executor) {
+                yield* Deferred.succeed(switching, undefined);
+                yield* Deferred.await(resume);
+              }
+              return { configOptions: optionsFor(String(value)) };
+            }),
+            onPrompt: Effect.fnUntraced(function* (_, __, controller) {
+              yield* controller.emitSessionUpdate(u.msg("Done."));
+              yield* controller.emitSessionUpdate(AGY_USAGE);
+              return controller.prompts().length === 1
+                ? { ...END_TURN, usage: { inputTokens: 12, outputTokens: 3, totalTokens: 15 } }
+                : END_TURN;
+            }),
+          },
+        });
+        const turn = yield* agy.thread.startTurn("Start");
+        yield* Deferred.await(switching);
+        const declined = yield* turn.steer("Another task").pipe(Effect.flip);
+        assert.equal(declined._tag, "ProviderAdapterSteerDeclinedError");
+        yield* Deferred.succeed(resume, undefined);
+        assert.equal((yield* turn.awaitTerminal()).status, "completed");
+        assert.equal(agy.controller().prompts().length, 2);
+        assert.equal(agy.harness.providerTurns().at(-1)?.turnTokenUsage?.usageStatus, "partial");
+      }).pipe(Effect.provide(layerSession)),
+  );
+  it.effect(
+    "retains both reported models and does not invent cache hits for an unmeasured prompt",
+    () =>
+      Effect.gen(function* () {
+        const profile = yield* makeAgyProfile("agy-usage-");
+        const agy = yield* openAgyHarness({
+          profileDirectory: profile.dir,
+          modelSelection: selection(),
+          runtime: {
+            ...runtime,
+            onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
+              const first = ctrl.prompts().length === 1;
+              yield* profile.writeTranscript(SESSION_ID, [
+                tStep(0, "USER_INPUT", undefined, { source: "USER_EXPLICIT" }),
+                tStep(1, "PLANNER_RESPONSE", "Finished.", {
+                  source: "MODEL",
+                  model: first ? planner : executor,
+                }),
+              ]);
+              yield* ctrl.emitSessionUpdate(u.msg("Finished."));
+              yield* ctrl.emitSessionUpdate(AGY_USAGE);
+              return {
+                ...END_TURN,
+                usage: {
+                  inputTokens: 12,
+                  outputTokens: 3,
+                  totalTokens: first ? 25 : 15,
+                  ...(first ? { cachedReadTokens: 10 } : {}),
+                },
+              };
+            }),
+          },
+        });
+        assert.equal((yield* agy.thread.turn("Start")).terminal.status, "completed");
+        const usage = agy.harness.providerTurns().at(-1)?.turnTokenUsage;
+        assert.deepEqual(usage?.models, [planner, executor]);
+        assert.equal(usage?.inputTokens, 34);
+        assert.equal(usage?.cachedInputTokens, undefined);
+        assert.equal(usage?.outputTokens, 6);
+      }).pipe(Effect.provide(layerSession)),
+  );
+  it.effect("recovers one blank reply independently for the planner and executor", () =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("agy-retry-");
+      const agy = yield* openAgyHarness({
+        profileDirectory: profile.dir,
+        modelSelection: selection(),
+        runtime: {
+          ...runtime,
+          onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
+            const index = ctrl.prompts().length;
+            const blank = index === 1 || index === 3;
+            yield* profile.writePlannerStep(index, { blank });
+            yield* ctrl.emitSessionUpdate(u.msg(blank ? "  " : "Recovered reply."));
+            yield* ctrl.emitSessionUpdate(AGY_USAGE);
+            return END_TURN;
+          }),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("Do the work");
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.deepEqual(
+        agy
+          .controller()
+          .configWrites()
+          .filter((w) => w.configId === "model")
+          .map((w) => w.value),
+        [planner, executor],
+      );
+      assert.equal(agy.controller().prompts().length, 4);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("fails a silent executor even when the planner log shows a completed reply", () =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("agy-stall-");
+      const sent = yield* Deferred.make<void>();
+      const agy = yield* openAgyHarness({
+        profileDirectory: profile.dir,
+        modelSelection: selection(),
+        runtime: {
+          ...runtime,
+          onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
+            if (ctrl.prompts().length === 1) {
+              yield* profile.writePlannerStep(0, { status: 3 });
+              yield* ctrl.emitSessionUpdate(u.msg("Planner done."));
+              yield* ctrl.emitSessionUpdate(AGY_USAGE);
+              return END_TURN;
+            }
+            yield* ctrl.emitSessionUpdate(AGY_USAGE);
+            yield* Deferred.succeed(sent, undefined);
+            return yield* Effect.never;
+          }),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("Do the work");
+      yield* Deferred.await(sent);
+      yield* TestClock.adjust("15 minutes");
+      assert.equal((yield* turn.awaitTerminal()).status, "failed");
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("keeps a soft stop behind an in-flight executor model write", () =>
+    Effect.gen(function* () {
+      const switching = yield* Deferred.make<void>();
+      const resume = yield* Deferred.make<void>();
+      const agy = yield* openAgyHarness({
+        modelSelection: selection(),
+        runtime: {
+          ...runtime,
+          onSetConfigOption: Effect.fnUntraced(function* (_, value) {
+            if (value === executor) {
+              yield* Deferred.succeed(switching, undefined);
+              yield* Deferred.await(resume);
+            }
+            return { configOptions: optionsFor(String(value)) };
+          }),
+          onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
+            yield* ctrl.emitSessionUpdate(u.msg("Ready."));
+            yield* ctrl.emitSessionUpdate(AGY_USAGE);
+            return END_TURN;
+          }),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("Start");
+      yield* Deferred.await(switching);
+      const stop = yield* Effect.forkChild(turn.interrupt({}), { startImmediately: true });
+      yield* Deferred.succeed(resume, undefined);
+      yield* Fiber.join(stop);
+      assert.equal((yield* turn.awaitTerminal()).status, "interrupted");
+      assert.equal(agy.controller().prompts().length, 1);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("never starts the executor after a cancelled planner", () =>
+    Effect.gen(function* () {
+      const agy = yield* openAgyHarness({
+        modelSelection: selection(),
+        runtime: {
+          ...runtime,
+          onPrompt: () => Effect.succeed({ stopReason: "cancelled" as const }),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("Stop here");
+      yield* TestClock.adjust("3 seconds");
+      assert.equal((yield* turn.awaitTerminal()).status, "cancelled");
+      assert.equal(agy.controller().prompts().length, 1);
+      assert.isFalse(
+        agy
+          .controller()
+          .configWrites()
+          .some((w) => w.value === executor),
+      );
+    }).pipe(Effect.provide(layerSession)),
+  );
 });
 
 describe("AntigravityAdapter compaction", () => {

@@ -63,6 +63,8 @@ import {
   revertThreadCheckpoint,
   resumeThreadQueue,
   startThreadTurn,
+  getSessionUsage,
+  getThreadTranscriptPath,
   stopThreadSession,
 } from "./commands.ts";
 
@@ -94,6 +96,8 @@ const makeSupervisor = Effect.fn("TestEnvironmentCommands.makeSupervisor")(funct
   readonly projectionRequests?: ThreadId[];
   readonly projectionInputs?: OrchestrationV2GetThreadProjectionInput[];
   readonly advertiseThreadStop?: boolean;
+  readonly advertiseSessionUsage?: boolean;
+  readonly advertiseTranscriptPath?: boolean;
 }) {
   const client = {
     [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command: OrchestrationV2Command) =>
@@ -142,6 +146,8 @@ const makeSupervisor = Effect.fn("TestEnvironmentCommands.makeSupervisor")(funct
       environment: {
         capabilities: {
           repositoryIdentity: true,
+          ...(input.advertiseTranscriptPath ? { threadTranscriptDrivers: ["codex"] } : {}),
+          ...(input.advertiseSessionUsage ? { sessionUsage: true } : {}),
           ...(input.advertiseThreadStop === true ? { threadStop: true } : {}),
         },
       },
@@ -1149,6 +1155,60 @@ describe("V2 environment commands", () => {
           { type: "thread.stop", commandId: "lineage-stop", threadId: childThreadId },
         ]);
       }).pipe(Effect.provide(layerTestRandom)),
+  );
+
+  it.effect("requests only a transcript path and skips hosts without the capability", () =>
+    Effect.gen(function* () {
+      for (const advertiseTranscriptPath of [false, true]) {
+        const projectionInputs: OrchestrationV2GetThreadProjectionInput[] = [];
+        const transcriptPath = "/sessions/session.jsonl";
+        const supervisor = yield* makeSupervisor({
+          commands: [],
+          projects: [],
+          projectionInputs,
+          advertiseTranscriptPath,
+          projection: { ...v2Projection, transcriptPath },
+        });
+        const result = yield* getThreadTranscriptPath({ threadId: v2ThreadId }).pipe(
+          Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+        );
+        expect(result).toBe(advertiseTranscriptPath ? transcriptPath : null);
+        expect(projectionInputs).toEqual(
+          advertiseTranscriptPath
+            ? [
+                expect.objectContaining({
+                  threadId: v2ThreadId,
+                  fields: [],
+                  includeTranscriptPath: true,
+                }),
+              ]
+            : [],
+        );
+      }
+    }),
+  );
+
+  it.effect("only reads rollback-filtered usage from hosts that advertise it", () =>
+    Effect.gen(function* () {
+      for (const advertiseSessionUsage of [false, true]) {
+        const projectionInputs: OrchestrationV2GetThreadProjectionInput[] = [];
+        const supervisor = yield* makeSupervisor({
+          commands: [],
+          projects: [],
+          projectionInputs,
+          advertiseSessionUsage,
+        });
+        const result = yield* getSessionUsage({
+          threadId: v2ThreadId,
+          lastTurnId: null,
+          retryMissing: false,
+        }).pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor));
+        expect(result).toEqual(advertiseSessionUsage ? v2Projection : null);
+        expect(projectionInputs.map((request) => request.includeSessionUsage)).toEqual(
+          advertiseSessionUsage ? [true] : [],
+        );
+      }
+    }),
   );
 
   it.effect("stops a thread without relying on background work in the history window", () =>

@@ -462,6 +462,54 @@ const getProjection = (
     ...options,
   });
 
+export const getThreadTranscriptPath = Effect.fn("EnvironmentCommands.getThreadTranscriptPath")(
+  function* (input: { readonly threadId: ThreadId }) {
+    const { environment } = yield* getInitialServerConfig();
+    if (!environment.capabilities.threadTranscriptDrivers?.length) return null;
+    const projection = yield* getProjection(input.threadId, {
+      fields: [],
+      includeTranscriptPath: true,
+    });
+    return projection.transcriptPath ?? null;
+  },
+);
+
+export const getSessionUsage = Effect.fn("EnvironmentCommands.getSessionUsage")(function* (input: {
+  readonly threadId: ThreadId;
+  readonly lastTurnId: string | null;
+  readonly retryMissing: boolean;
+  readonly limit?: number;
+}) {
+  // Stock servers ignore includeSessionUsage and return rolled-back turns without
+  // the runs and attempts needed to identify them. Never report those as totals.
+  const { environment } = yield* getInitialServerConfig();
+  if (environment.capabilities.sessionUsage !== true) return null;
+  const useSummary = environment.capabilities.sessionUsageSummary === true;
+  const read = () =>
+    getProjection(input.threadId, {
+      fields: ["providerThreads", "providerTurns"],
+      includeSessionUsage: true,
+      ...(useSummary ? { sessionUsageLimit: input.limit ?? 10 } : {}),
+    });
+  const records = yield* read();
+  // ACP can settle just before DSH flushes its final compressed frame.
+  const settled = useSummary
+    ? records.sessionUsageSummary !== undefined &&
+      records.sessionUsageSummary.lastMissing !== input.lastTurnId
+    : records.providerTurns.some(
+        (turn) => turn.id === input.lastTurnId && turn.turnTokenUsage?.usageStatus === "complete",
+      );
+  // The first sidebar read can finish before a cold rate fetch. Retry once, sharing the late-flush retry.
+  const summary = records.sessionUsageSummary;
+  const retryRates = summary
+    ? summary.pricing?.status === "unavailable" &&
+      summary.measured > (summary.cost?.pricedTurns ?? 0)
+    : records.sessionUsagePricing?.pricing.status === "unavailable" &&
+      records.sessionUsagePricing.turns.some((turn) => turn.cost === null);
+  if (!retryRates && (!input.retryMissing || settled)) return records;
+  return yield* read().pipe(Effect.delay(500));
+});
+
 // A dispatch uses the mode at commit time. Replaying after a lost reply could start a
 // new run under permissions another client raised, so recovery only reads the original run.
 export const confirmSideChatTurn = Effect.fn("EnvironmentCommands.confirmSideChatTurn")(

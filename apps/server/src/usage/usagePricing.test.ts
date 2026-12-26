@@ -1,5 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { UsageSpeed } from "@t3tools/provider-core/server/usage";
+import { ProviderTurnId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
+import type { UsageRecord, UsageSpeed } from "@t3tools/provider-core/server/usage";
+import { antigravityRateModel } from "../provider/Drivers/antigravityUsageReader.ts";
+import { priceSessionTurn, sessionTurnPricingInput } from "./sessionUsagePricing.ts";
 import {
   createOverrideRateTable,
   lookupRate,
@@ -456,5 +460,225 @@ describe("usage pricing", () => {
         lookupRate(table, "minimax/MiniMax-M3.1-Flash"),
       );
     }
+  });
+});
+
+describe("session usage pricing", () => {
+  const turn = (overrides: Partial<OrchestrationV2ProviderTurn> = {}) =>
+    ({
+      id: ProviderTurnId.make("turn-1"),
+      model: "deepseek-chat",
+      status: "completed",
+      turnTokenUsage: {
+        usageScope: "main_agent",
+        usageStatus: "complete",
+        hasSubagents: false,
+        inputTokens: 1000,
+        cachedInputTokens: 400,
+        outputTokens: 100,
+      },
+      ...overrides,
+    }) as OrchestrationV2ProviderTurn;
+
+  it("prices any single-model turn from the rate table, aliases, and overrides", () => {
+    const input = sessionTurnPricingInput(turn())!;
+    expect(input.totals).toMatchObject({
+      uncachedInputTokens: 600,
+      cachedInputTokens: 400,
+      outputTokens: 100,
+    });
+    const table = parseRateTable({ "deepseek-chat": rate(1e-6, 1e-7) });
+    expect(priceSessionTurn(table, undefined, new Map(), input)).toMatchObject({
+      turnId: "turn-1",
+      cost: {
+        amount: 600 * 1e-6 + 400 * 1e-7 + 100 * 5e-6,
+        currency: "USD",
+        source: "modelPriced",
+      },
+    });
+    const aliases = new Map([["deepseek-chat", "deepseek-official"]]);
+    expect(priceSessionTurn(table, undefined, aliases, input).cost).toBeNull();
+    const override = createOverrideRateTable({
+      "deepseek-chat": {
+        inputCostPerMillionTokens: 2,
+        outputCostPerMillionTokens: 4,
+      },
+    });
+    expect(priceSessionTurn(new Map(), override, new Map(), input).cost).toMatchObject({
+      amount: 1000 * 2e-6 + 100 * 4e-6,
+      source: "modelPriced",
+    });
+  });
+
+  it("prices both Orchestrator roles only when the individual records reconcile", () => {
+    const rates = parseRateTable({
+      "gemini-4-neon": rate(2, 0.2),
+      "gemini-helium": rate(1, 0.1),
+    });
+    const input = {
+      ...sessionTurnPricingInput(turn({ model: "gemini-helium-high" }))!,
+      start: 1,
+      end: 2,
+    };
+    const request = (model: string, timestampMs: number): UsageRecord => ({
+      sessionId: "session",
+      provider: "antigravity",
+      model,
+      timestampMs,
+      speed: "standard",
+      dedupeKey: null,
+      reportedCostUsd: null,
+      totals: {
+        uncachedInputTokens: 300,
+        cachedInputTokens: 200,
+        cacheCreationTokens: 0,
+        outputTokens: 50,
+        reasoningTokens: 10,
+      },
+    });
+    const planner = request("gemini-4-neon", 1);
+    const executor = request("gemini-helium", 2);
+    const source = {
+      provider: "antigravity" as const,
+      rateModel: (_: string, model: string) => antigravityRateModel(model),
+    };
+    const price = (records: UsageRecord[]) =>
+      priceSessionTurn(rates, undefined, new Map(), input, {
+        ...source,
+        requireRecords: true,
+        records,
+      }).cost;
+    expect(price([request("other", 0), planner, executor, request("other", 3)])).toEqual({
+      amount: 1710,
+      currency: "USD",
+      source: "modelPriced",
+      models: [planner.model, executor.model],
+    });
+    expect(price([])).toBeNull();
+    expect(price([executor])).toBeNull();
+    expect(price([request("unknown", 1), executor])).toBeNull();
+    expect(
+      price([
+        planner,
+        {
+          ...executor,
+          totals: { ...executor.totals, cachedInputTokens: 199, uncachedInputTokens: 301 },
+        },
+      ]),
+    ).toBeNull();
+    expect(priceSessionTurn(rates, undefined, new Map(), input, source).cost?.amount).toBe(1140);
+    expect(
+      priceSessionTurn(rates, undefined, new Map(), { ...input, unknownReads: true }, source).cost,
+    ).toBeNull();
+    expect(antigravityRateModel("gemini-4-neon-xhigh")).toBe("gemini-4-neon");
+    expect(antigravityRateModel("gemini-4-hydrogen-tiered-high")).toBe("gemini-4-hydrogen");
+    expect(antigravityRateModel("claude-opus-5-5-max")).toBe("claude-opus-5-5");
+  });
+
+  it("applies context tiers, speed and one-hour writes to each request before summing", () => {
+    const rates = parseRateTable({
+      "test-model": {
+        ...rate(1, 0.1),
+        cache_creation_input_token_cost: 2,
+        cache_creation_input_token_cost_above_1hr: 3,
+        input_cost_per_token_above_100k_tokens: 10,
+        output_cost_per_token_above_100k_tokens: 50,
+        provider_specific_entry: { fast: 2 },
+      },
+    });
+    const request: UsageRecord = {
+      model: "test-model",
+      provider: "claude",
+      sessionId: "session",
+      timestampMs: 1,
+      reportedCostUsd: null,
+      speed: "standard",
+      dedupeKey: null,
+      cacheCreation1hTokens: 1000,
+      totals: {
+        uncachedInputTokens: 59000,
+        cachedInputTokens: 0,
+        cacheCreationTokens: 1000,
+        outputTokens: 10,
+        reasoningTokens: 0,
+      },
+    };
+    const input = {
+      ...sessionTurnPricingInput(turn({ model: "test-model" }))!,
+      start: 0,
+      end: 2,
+      totals: {
+        uncachedInputTokens: 118000,
+        cachedInputTokens: 0,
+        cacheCreationTokens: 2000,
+        outputTokens: 20,
+        reasoningTokens: 0,
+      },
+    };
+    expect(priceSessionTurn(rates, undefined, new Map(), input).cost).toBeNull();
+    const result = priceSessionTurn(rates, undefined, new Map(), input, {
+      records: [request, { ...request, speed: "fast", cacheCreation1hTokens: 0 }],
+    });
+    expect(result.cost?.amount).toBe(62050 + 2 * 61050);
+    const { cacheCreation1hTokens: _ttl, ...missingTtl } = request;
+    expect(
+      priceSessionTurn(rates, undefined, new Map(), input, { records: [request, missingTtl] }).cost,
+    ).toBeNull();
+    expect(
+      priceSessionTurn(rates, undefined, new Map(), input, {
+        records: [request, { ...request, unresolvedServiceTierTurnId: "unknown" }],
+      }).cost,
+    ).toBeNull();
+  });
+
+  it("checks missing cache counters at each DSH request's actual context tier", () => {
+    const rates = parseRateTable({
+      "deepseek-chat": {
+        ...rate(1e-6, 1e-6),
+        input_cost_per_token_above_100k_tokens: 2e-6,
+        output_cost_per_token_above_100k_tokens: 4e-6,
+        cache_read_input_token_cost_above_100k_tokens: 0.1e-6,
+      },
+    });
+    const input = sessionTurnPricingInput(turn())!;
+    const withRequest = (tokens: number) => {
+      const totals = { ...input.totals, uncachedInputTokens: tokens, cachedInputTokens: 0 };
+      return priceSessionTurn(rates, undefined, new Map(), {
+        ...input,
+        totals,
+        unknownReads: true,
+        requests: [
+          {
+            model: "deepseek-chat",
+            totals,
+            speed: "standard",
+            reportedCostUsd: null,
+            unknownReads: true,
+            unknownWrites: false,
+          },
+        ],
+      }).cost;
+    };
+    expect(withRequest(100_000)).not.toBeNull();
+    expect(withRequest(100_001)).toBeNull();
+  });
+
+  it("leaves turns with multiple models or unknown prices unpriced", () => {
+    const multi = sessionTurnPricingInput(
+      turn({
+        turnTokenUsage: {
+          usageScope: "main_agent",
+          usageStatus: "complete",
+          hasSubagents: false,
+          inputTokens: 10,
+          outputTokens: 5,
+          models: ["deepseek-chat", "deepseek-reasoner"],
+        },
+      }),
+    )!;
+    expect(multi.model).toBeNull();
+    expect(priceSessionTurn(new Map(), undefined, new Map(), multi).cost).toBeNull();
+    const unknown = sessionTurnPricingInput(turn({ model: "unlisted-model" }))!;
+    expect(priceSessionTurn(new Map(), undefined, new Map(), unknown).cost).toBeNull();
   });
 });

@@ -24,6 +24,7 @@ import {
   createAtomCommandScheduler,
   createEnvironmentCommand,
   createEnvironmentRpcCommand,
+  createEnvironmentQueryAtomFamily,
   environmentConnectionAtom,
   provideAtomRuntime,
 } from "./runtime.ts";
@@ -36,6 +37,8 @@ import {
   resolveGuestMessage,
   cancelQueuedRun,
   confirmSideChatTurn,
+  getSessionUsage,
+  getThreadTranscriptPath,
   deleteThread,
   editQueuedRun,
   interruptThreadTurn,
@@ -325,6 +328,10 @@ export function createThreadEnvironmentAtoms<R, E>(
       retryWorkspacePreparation,
     ),
     editQueuedRun: threadCommand("edit-queued-run", editQueuedRun),
+    transcriptPath: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:transcript-path",
+      execute: getThreadTranscriptPath,
+    }),
     // One page at a time per environment, so a burst of finished threads cannot crowd the socket.
     saveLatestPage: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:save-latest-page",
@@ -459,6 +466,12 @@ export function createThreadEnvironmentAtoms<R, E>(
   };
   return {
     ...commands,
+    sessionUsage: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:thread:session-usage",
+      execute: getSessionUsage,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+    }),
     regenerateTitle,
     rowActionsAtom,
     mcpSignedInAtom,

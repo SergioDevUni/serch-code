@@ -346,6 +346,25 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
       );
 
+      const windows = yield* createBuildConfig(
+        "win",
+        "nsis",
+        "0.1.19-serch.0.1",
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      assert.equal(windows.productName, "Serch Code");
+      assert.equal(windows.appId, "io.github.sergiodevuni.serchcode");
+      assert.deepStrictEqual(windows.publish, [
+        {
+          provider: "github",
+          owner: "SergioDevUni",
+          repo: "serch-code",
+          releaseType: "release",
+        },
+      ]);
       assert.isNull(preview.publish);
       assert.isNull(previewChannel.publish);
       assert.deepStrictEqual(release.publish, [

@@ -1,6 +1,8 @@
+import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  contextMeterVariables,
   getThemeColorsForMode,
   getThemeModes,
   getCustomThemes,
@@ -373,4 +375,19 @@ describe("theme files", () => {
     vi.unstubAllGlobals();
     invalidateCustomThemes();
   });
+});
+
+it("keeps context levels distinct from the track in both appearances and with a faint custom accent", () => {
+  for (const theme of BUILT_IN_THEMES) {
+    for (const appearance of ["light", "dark"] as const) {
+      const colors = getThemeColorsForMode(theme, appearance);
+      if (!colors) continue;
+      for (const palette of [colors, { ...colors, messageAction: colors.surfaceOverlay }]) {
+        const { "--context-track": track, ...fills } = contextMeterVariables(palette);
+        for (const fill of Object.values(fills)) {
+          expect(contrastRatio(fill, track), theme.id + " " + appearance).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  }
 });
