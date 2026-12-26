@@ -104,6 +104,7 @@ import {
   offerablePromptSuggestion,
 } from "@t3tools/provider-core/server/promptSuggestion";
 import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpBridge.ts";
+import { prepareModelHandoff, type AcpModelHandoff } from "./modelHandoff.ts";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
@@ -489,14 +490,6 @@ type AcpPromptOutcomeCheck = (
 export interface AcpApprovalPresentation {
   readonly requestKind?: ProviderRequestKind;
   readonly prompt?: string;
-}
-
-/** A second foreground prompt in the same session, only after a successful first reply. */
-interface AcpModelHandoff {
-  readonly model: string;
-  readonly planningInstruction: string;
-  readonly selectExecutor: Effect.Effect<void, EffectAcpErrors.AcpError>;
-  readonly executionInstruction: string;
 }
 
 export interface AcpAdapterFlavor {
@@ -12401,7 +12394,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 return wasRequested;
               }),
             );
-            const promptParts = isContinuationTurn
+            const originalParts = isContinuationTurn
               ? null
               : yield* resolvePromptParts(turnInput, requestedSessionId);
             if (!isContinuationTurn) {
@@ -12442,12 +12435,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const promptWireSettled = yield* Deferred.make<void, never>();
             const promptDispatched = yield* Deferred.make<void, never>();
             const promptStarted = yield* Deferred.make<void, never>();
-            const handoff =
-              turnInput.runtimePolicy.interactionMode === "plan" ||
-              !promptParts ||
-              promptParts.isNativeSlashCommand
-                ? undefined
-                : configuredHandoff;
+            const { promptParts, handoff } = prepareModelHandoff(
+              originalParts,
+              configuredHandoff,
+              turnInput.runtimePolicy.interactionMode === "plan",
+            );
             const rememberedContextUsage = (yield* Ref.get(contextUsageBySessionId)).get(
               requestedSessionId,
             );
@@ -12491,7 +12483,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               itemOrdinals: new Map(),
               outgoingPrompt:
                 (yield* Ref.get(activeSessionSetup))?.initializeResult.protocolVersion === 2
-                  ? promptParts?.prompt
+                  ? originalParts?.prompt
                   : undefined,
               appContextOffered:
                 promptParts !== null &&
@@ -12795,18 +12787,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 compactSession === undefined
                   ? sendPromptWhenIdle(
                       context,
-                      () =>
-                        runtime.prompt(
-                          {
-                            prompt: handoff
-                              ? [
-                                  ...promptParts!.prompt,
-                                  { type: "text", text: handoff.planningInstruction },
-                                ]
-                              : promptParts!.prompt,
-                          },
-                          promptOptions,
-                        ),
+                      () => runtime.prompt({ prompt: promptParts!.prompt }, promptOptions),
                       superseded,
                     )
                   : Deferred.succeed(context.promptDispatched, undefined).pipe(

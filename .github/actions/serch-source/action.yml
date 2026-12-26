@@ -2,12 +2,21 @@ name: Prepare Serch Code
 description: Reproduce the same merge for verification, packaging and publication.
 inputs:
   revision:
-    description: Pinned upstream release commit
+    description: Pinned upstream commit
     required: true
+  main:
+    description: Pinned upstream main for stable ancestry checks only
+    required: false
 outputs:
   commit:
     description: Exact candidate commit
     value: ${{ steps.merge.outputs.commit }}
+  recovery:
+    description: Stable snapshot that must not move custom
+    value: ${{ steps.merge.outputs.recovery }}
+  conflicts:
+    description: JSON list of unresolved paths
+    value: ${{ steps.merge.outputs.conflicts }}
 runs:
   using: composite
   steps:
@@ -15,20 +24,10 @@ runs:
       shell: bash
       env:
         RELEASE_SHA: ${{ inputs.revision }}
-        GIT_AUTHOR_NAME: Serch Code
-        GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        GIT_COMMITTER_NAME: Serch Code
-        GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        UPSTREAM_MAIN: ${{ inputs.main }}
       run: |
         set -euo pipefail
         [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
-        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-        git fetch --no-tags https://github.com/pingdotgg/t3code.git "$RELEASE_SHA"
-        if ! git merge-base --is-ancestor "$RELEASE_SHA" HEAD; then
-          tree=$(git merge-tree --write-tree HEAD "$RELEASE_SHA") || { echo "$tree"; exit 1; }
-          export GIT_AUTHOR_DATE="$(git show -s --format=%cI "$RELEASE_SHA")"
-          export GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
-          sha=$(git commit-tree "$tree" -p HEAD -p "$RELEASE_SHA" -m "merge: integrate upstream release $RELEASE_SHA")
-          git checkout --detach "$sha"
-        fi
-        echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        [[ -z "$UPSTREAM_MAIN" || "$UPSTREAM_MAIN" =~ ^[0-9a-f]{40}$ ]]
+        git fetch --no-tags https://github.com/pingdotgg/t3code.git "${UPSTREAM_MAIN:-$RELEASE_SHA}"
+        node .github/scripts/serch-source.cjs

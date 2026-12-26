@@ -349,7 +349,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       const windows = yield* createBuildConfig(
         "win",
         "nsis",
-        "0.1.17",
+        "0.1.19-serch.0.1",
         false,
         false,
         undefined,

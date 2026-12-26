@@ -12,9 +12,15 @@ Import replaces both Serch Code folders and saves any previous folders beside th
 
 ## Release checks
 
-[Serch Code Windows releases](../../.github/workflows/serch-windows.yml) runs every six hours on the default branch `custom`. Enable Actions for the fork. A manual run verifies and packages by default. Select **Publish after verification** to publish. The schedule publishes automatically.
+[Serch Code Windows releases](../../.github/workflows/serch-windows.yml) checks the latest stable T3 Code release every six hours on `custom`. Manual runs verify and package by default. Only scheduled runs and manual runs with **Publish after verification** selected may publish or open a conflict PR.
 
-The workflow pins the latest stable upstream tag and skips versions already published. The first build uses v0.1.17 as its version because the fork already includes that tag and later main changes. Later tags must include the upstream changes already integrated. The workflow verifies the candidate, builds its matching WSL archive, packages Windows and checks the embedded GitHub feed and update files. Only the final job can push or publish. A failed build leaves the previous release available.
+Keep feature commits on `custom`. Let the release workflow integrate stable tags. The separate compatibility workflow checks unreleased upstream changes and fast-forwards the `main` mirror independently. Never merge the mirror into `custom` just to clear a compatibility warning.
+
+A fork revision such as `v0.1.19-serch.2` is a regular GitHub release on the native stable feed. Its number increases for each new verified source on the same upstream version. Keep the suffix on every build. Never overwrite a published installer or reuse a published tag.
+
+The recovery releases based on upstream `v0.1.18` use `v0.1.19-serch.0.N`. This lets existing local `0.1.18` installations update through the native control and keeps the first build based on upstream `v0.1.19` (`v0.1.19-serch.1`) ahead of every recovery revision.
+
+The existing fork integrated upstream through `89559876e0` before stable release automation. For `v0.1.18` alone, the workflow applies the fork delta from that base to the stable commit and tags the resulting snapshot without moving `custom`. Once a newer stable release contains that base, the ordinary merge path advances `custom` again. A stable tag behind any other integrated base stops the release for review.
 
 ## Local check
 
@@ -52,4 +58,9 @@ If a check fails, inspect the failing step and upstream SHA. Reproduce merge con
 
 ## Release recovery
 
-For a failed release merge, fetch the logged release SHA from upstream with `git fetch --no-tags upstream <sha>` and merge it into `custom` with `git merge --no-ff FETCH_HEAD`. Resolve conflicts at their source and run focused regressions plus `vp run check:changed`. Push only the reviewed result to `origin custom` and rerun the workflow. If GitHub blocks workflow-file changes, review those changes locally and fast-forward the mirror with `git push origin upstream/main:main` using a maintainer account. Never force a sync. If publication stopped at a draft, verify its target SHA before retrying.
+Review the failed job and its pinned commits before retrying. A failing merge, test, package or promotion leaves the previous public release available.
+
+- For a stable merge conflict, open the linked `sync/vX.Y.Z` PR. If Actions cannot create the PR, the summary links to the comparison. GitHub requires **Allow GitHub Actions to create and approve pull requests** for automatic creation. The conflict job never approves or merges. If the branch is missing, fetch the pinned upstream SHA and push that commit to the named sync branch on `origin`.
+- Merge `origin/custom` into that sync branch locally. Resolve the source conflicts and preserve both histories. Independent changes to existing GT catalog keys can merge automatically. For ambiguous keys, reconcile them manually, regenerate catalogs in the affected app and run `vp run i18n:check`. Run `vp run check:changed <pinned-upstream-sha>`, review the diff and use a merge commit. Approve pending CI runs if GitHub requests it. A failed one-time projection needs a corrective change on `custom`, since its stable tag is already an ancestor.
+- For a mirror failure involving workflow files, review those changes locally and fast-forward with `git push origin upstream/main:main` using a maintainer account. Never force a sync. If GitHub refuses a stable ref update, verify the exact commit and use a maintainer with workflow permission to push only that reviewed ref.
+- A rerun can resume a matching draft or an interrupted tag push. A newer candidate skips that reserved number and leaves the old tag and draft untouched. If the draft and tag disagree, inspect their SHAs and the failed run before retrying. For a bad published build, fix forward with a higher revision after checking data migration compatibility. Never enable automatic downgrades.

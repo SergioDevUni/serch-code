@@ -169,6 +169,25 @@ describe("SidebarUpdatePill update everything", () => {
 });
 
 describe("SidebarUpdatePill install", () => {
+  it("downloads a stable Serch Code revision through the native bridge", async () => {
+    const update: DesktopUpdateState = {
+      ...nightlyUpdate([]),
+      channel: "latest",
+      currentVersion: "0.1.18",
+      availableVersion: "0.1.19-serch.0.1",
+      hostArch: "x64",
+      appArch: "x64",
+    };
+    const downloadUpdate = vi.fn(async () => ({ completed: false, state: update }));
+    using _bridge = stubGlobal("desktopBridge", { downloadUpdate });
+    setup(update);
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Update 0.1.19-serch.0.1 ready to download" }),
+    );
+    expect(downloadUpdate).toHaveBeenCalledOnce();
+  });
+
   it("moves the release notes into the install dialog when a screen reader opens it", async () => {
     using _bridge = stubGlobal("desktopBridge", { getLocalEnvironmentBootstraps: () => [] });
     setup({
