@@ -13,32 +13,61 @@ on:
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
+    inputs:
+      sync_main:
+        description: Fast-forward the main mirror as well as checking compatibility
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   mirror:
-    if: github.repository == 'SergioDevUni/serch-code' && github.event_name == 'schedule'
+    if: >-
+      github.repository == 'SergioDevUni/serch-code' && github.ref == 'refs/heads/custom' &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.sync_main))
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    timeout-minutes: 10
+    permissions: {}
+    environment:
+      name: upstream-mirror
+      deployment: false
     steps:
-      - name: Fast-forward the upstream mirror independently of stable releases
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify upstream can fast-forward main
+        id: source
         run: |
           set -euo pipefail
-          gh auth setup-git
           git init --bare mirror.git
           cd mirror.git
-          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git fetch --no-tags origin refs/heads/main
+          git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main
           previous=$(git rev-parse FETCH_HEAD)
           git fetch --no-tags https://github.com/pingdotgg/t3code.git refs/heads/main
           revision=$(git rev-parse FETCH_HEAD)
-          git merge-base --is-ancestor "$previous" "$revision"
-          git push origin "$revision:refs/heads/main"
+          if ! git merge-base --is-ancestor "$previous" "$revision"; then
+            echo "::error::Cannot fast-forward main from $previous to $revision"
+            exit 1
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      # GITHUB_TOKEN cannot push new workflow files. Never check out or execute fetched code here.
+      - name: Fast-forward only main with the fork deploy key
+        working-directory: mirror.git
+        env:
+          REVISION: ${{ steps.source.outputs.revision }}
+          MIRROR_KEY: ${{ secrets.MIRROR_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          : "${MIRROR_KEY:?Missing MIRROR_DEPLOY_KEY in upstream-mirror}"
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key" "$key.hosts"' EXIT
+          printf '%s\n' "$MIRROR_KEY" > "$key"
+          unset MIRROR_KEY
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$key.hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$key.hosts"
+          git push "git@github.com:$GITHUB_REPOSITORY.git" "$REVISION:refs/heads/main"
+          echo "Verified main at $REVISION" >> "$GITHUB_STEP_SUMMARY"
 
   compatibility:
     name: Compatibility with upstream main

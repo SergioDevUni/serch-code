@@ -132,8 +132,10 @@ test("the updater shows only new fork and stable highlights across recovery tags
   const previous = snapshot(fork);
   mkdirSync(".github/scripts", { recursive: true });
   writeFileSync(".github/scripts/serch-notes.cjs", "// maintenance");
+  mkdirSync(".github/workflows", { recursive: true });
+  writeFileSync(".github/workflows/serch-compatibility.yml", "name: Mirror");
   git("add", ".");
-  git("commit", "-qm", "ci: update release notes");
+  git("commit", "-qm", "ci: update release notes and upstream mirror");
   assert.equal(hasBuildChanges(previous, snapshot(git("rev-parse", "HEAD"))), false);
   writeFileSync("source.ts", "new feature");
   git("add", ".");

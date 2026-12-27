@@ -14,6 +14,7 @@ function hasBuildChanges(previous, candidate) {
       "--",
       ".",
       ":(exclude).github/scripts/serch-*.cjs",
+      ":(exclude).github/workflows/serch-compatibility.yml",
       ":(exclude).github/workflows/serch-windows.yml",
       ":(exclude)docs/operations/fork-updates.md",
     ),
