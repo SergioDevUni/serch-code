@@ -504,25 +504,69 @@ it.effect("serves another read while a read-only transaction is open", () =>
   ),
 );
 
+const holdReader = (sql: SqlClient.SqlClient) =>
+  Effect.gen(function* () {
+    const held = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const fiber = yield* sql
+      .withTransaction(
+        countEntries(sql).pipe(
+          Effect.andThen(Deferred.succeed(held, undefined)),
+          Effect.andThen(Deferred.await(release)),
+        ),
+      )
+      .pipe(SqliteClient.readOnly, Effect.forkChild);
+    yield* Deferred.await(held);
+    return { fiber, release };
+  });
+
+it.effect("retires only idle surplus readers and restores four concurrent slots on demand", () =>
+  withReaderClient((sql) =>
+    Effect.gen(function* () {
+      const burst = Effect.forEach([0, 1, 2, 3], () => holdReader(sql));
+      const holders = yield* burst;
+      const [warm, pinned, reused, unused] = startedWorkers.slice(-4);
+      for (const { fiber, release } of holders) {
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(fiber);
+      }
+
+      yield* TestClock.adjust("45 seconds");
+      const first = yield* holdReader(sql);
+      const second = yield* holdReader(sql);
+      // The third slot is idle again at the original deadline, but its last use moved the deadline.
+      const beforeReuse = startedWorkers.length;
+      assert.equal(yield* SqliteClient.readOnly(countEntries(sql)), 1);
+      yield* TestClock.adjust("16 seconds");
+      yield* Effect.promise(() => workerExits.get(unused!)!);
+      assert.isAbove(warm!.threadId, 0);
+      assert.isAbove(pinned!.threadId, 0);
+      assert.equal(yield* SqliteClient.readOnly(countEntries(sql)), 1);
+      assert.equal(startedWorkers.length, beforeReuse);
+
+      for (const { fiber, release } of [first, second]) {
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(fiber);
+      }
+      yield* TestClock.adjust("61 seconds");
+      yield* Effect.promise(() => workerExits.get(pinned!)!);
+      yield* Effect.promise(() => workerExits.get(reused!)!);
+      const before = startedWorkers.length;
+      const next = yield* burst;
+      assert.equal(startedWorkers.length - before, 3);
+      assert.isAbove(warm!.threadId, 0);
+      for (const { fiber, release } of next) {
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(fiber);
+      }
+    }),
+  ),
+);
+
 it.effect("gives a queued read the first reader that frees up", () =>
   withReaderClient((sql) =>
     Effect.gen(function* () {
-      const holders = yield* Effect.forEach([0, 1, 2, 3], () =>
-        Effect.gen(function* () {
-          const held = yield* Deferred.make<void>();
-          const release = yield* Deferred.make<void>();
-          const fiber = yield* sql
-            .withTransaction(
-              countEntries(sql).pipe(
-                Effect.andThen(Deferred.succeed(held, undefined)),
-                Effect.andThen(Deferred.await(release)),
-              ),
-            )
-            .pipe(SqliteClient.readOnly, Effect.forkChild);
-          yield* Deferred.await(held);
-          return { fiber, release };
-        }),
-      );
+      const holders = yield* Effect.forEach([0, 1, 2, 3], () => holdReader(sql));
       const cancelled = yield* Effect.uninterruptibleMask((restore) =>
         SqliteClient.readOnly(restore(sql.withTransaction(countEntries(sql)))),
       ).pipe((effect) => Effect.forkChild(effect, { startImmediately: true }));
