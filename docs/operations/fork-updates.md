@@ -62,11 +62,13 @@ If a fetch fails, restore connectivity or correct the remote and retry. A confli
 
 ## Continuous checks
 
-[Upstream compatibility](../../.github/workflows/serch-compatibility.yml) runs on development branch pushes, mergeable pull requests into `custom`, daily on the default branch and on manual dispatch. It also checks `custom` when the branch advances during the Windows release workflow, since [GitHub suppresses push events from the workflow token](https://docs.github.com/en/actions/concepts/security/github_token).
+[Upstream compatibility](../../.github/workflows/serch-compatibility.yml) runs on development branch pushes, mergeable pull requests into `custom`, every six hours on the default branch and on manual dispatch. It also checks `custom` when the branch advances during the Windows release workflow, since [GitHub suppresses push events from the workflow token](https://docs.github.com/en/actions/concepts/security/github_token).
 
 The compatibility job pins upstream main, checks a temporary merge, runs the repository's changed-file checks and exercises the desktop updater and sidebar. It cannot publish or change branches. Direct pushes land before the result arrives. For [PR conflicts with the base branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request), resolve the conflict before expecting a PR run.
 
-The separate mirror job runs daily from `custom`. To run it on demand, select `custom` and enable **Fast-forward the main mirror** in the workflow dispatch form. It fetches both public branches into a bare repository, checks ancestry and pushes only to `main`. A divergent mirror stops the job.
+The separate mirror job runs every six hours from `custom`. To run it on demand, select `custom` and enable **Fast-forward the main mirror** in the workflow dispatch form. It fetches both public branches into a bare repository, checks ancestry and pushes only to `main`. A divergent mirror stops the job.
+
+The README badges refresh on this schedule, on manual dispatch and after the Windows release workflow finishes. They live on the generated `release-status` branch. The stable sync badge compares the **Upstream source** commit in the published release notes with the latest T3 Code stable tag. Keep that link intact when editing release notes. If a refresh fails, the badges retain their last published values.
 
 Upstream commits can change workflows, which the built-in token cannot always push. Use a dedicated write-enabled deploy key for this fork. Restrict the `upstream-mirror` environment to the `custom` branch before adding the private key as its `MIRROR_DEPLOY_KEY` secret. A deploy key can write other branches, so keep the job free of checkouts and third-party actions. To rotate it, register a new key, replace the environment secret, verify a manual sync and remove the previous key under **Settings → Deploy keys**.
 

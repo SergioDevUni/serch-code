@@ -2,9 +2,18 @@
 
 # Serch Code
 
-An independent, unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code). Serch Code is maintained by SergioDevUni and has no affiliation with or endorsement from T3 Tools.
+[![Latest stable T3 Code release](https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/stable.svg)](https://github.com/pingdotgg/t3code/releases/latest)
+[![Latest Serch Code release](https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/windows.svg)](https://github.com/SergioDevUni/serch-code/releases/latest)
+[![Stable release sync status](https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/sync.svg)](https://github.com/SergioDevUni/serch-code/releases/latest)
+[![Automatic Windows updates](https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/updates.svg)](https://github.com/SergioDevUni/serch-code/actions/workflows/serch-windows.yml)
 
-[Windows x64 releases](https://github.com/SergioDevUni/serch-code/releases) · [Build status](https://github.com/SergioDevUni/serch-code/actions/workflows/serch-windows.yml) · [Fork maintenance](docs/operations/fork-updates.md)
+**[Download Serch Code for Windows x64](https://github.com/SergioDevUni/serch-code/releases/latest)**
+
+Serch Code checks for **stable T3 Code releases** every six hours. GitHub’s “commits behind” count includes unreleased development work. The **Stable sync** badge shows whether the published Windows build includes the latest stable T3 Code release.
+
+SergioDevUni maintains Serch Code as an independent, unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code). Serch Code has no affiliation with or endorsement from T3 Tools.
+
+[Release history](https://github.com/SergioDevUni/serch-code/releases) · [Build status](https://github.com/SergioDevUni/serch-code/actions/workflows/serch-windows.yml) · [Fork maintenance](docs/operations/fork-updates.md)
 
 Serch Code adds a configurable Antigravity planner and executor, session token and cache statistics, and a DeepSeek icon for local DSH providers.
 

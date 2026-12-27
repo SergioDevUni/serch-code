@@ -7,6 +7,7 @@ const { tmpdir } = require("node:os");
 const { releasePlan } = require("./serch-release.cjs");
 const { releaseNotes, hasBuildChanges } = require("./serch-notes.cjs");
 const { mergeCatalog, prepare } = require("./serch-source.cjs");
+const { syncStatus } = require("./serch-status.cjs");
 
 const stable = "v0.1.18";
 const first = "v0.1.19-serch.0.1";
@@ -134,6 +135,10 @@ test("the updater shows only new fork and stable highlights across recovery tags
   writeFileSync(".github/scripts/serch-notes.cjs", "// maintenance");
   mkdirSync(".github/workflows", { recursive: true });
   writeFileSync(".github/workflows/serch-compatibility.yml", "name: Mirror");
+  writeFileSync("README.md", "Release status");
+  mkdirSync("apps/desktop/src/updates", { recursive: true });
+  writeFileSync("apps/desktop/src/updates/DesktopUpdates.test.ts", "// Windows feed");
+  writeFileSync("apps/desktop/src/updates/updatesTestHarness.ts", "// updater fixtures");
   git("add", ".");
   git("commit", "-qm", "ci: update release notes and upstream mirror");
   assert.equal(hasBuildChanges(previous, snapshot(git("rev-parse", "HEAD"))), false);
@@ -152,6 +157,10 @@ test("the updater shows only new fork and stable highlights across recovery tags
   assert.equal(hasBuildChanges(previous, candidate), true);
   const range = { previous, candidate, stable, revision: base, main: next };
   const forkOnly = releaseNotes({ ...range, upstream: null });
+  const recovery = { tag_name: first, body: forkOnly };
+  assert.equal(syncStatus(recovery, base), "up to date");
+  assert.equal(syncStatus(recovery, next), "pending");
+  assert.equal(syncStatus({ body: "" }, base), "unverified");
   assert.match(
     forkOnly,
     /^- \*\*Serch Code\*\* — Keep the last tab open\.\n- \*\*Usage\*\* — See your session cost\./,
