@@ -1,5 +1,7 @@
 // oxlint-disable effecttsgo/global-timers -- Hands a real file on disk to a real desktop browser; a fake timer holds a profile removal open.
 import * as NodeEvents from "node:events";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Playwright profile paths use the host filesystem outside Effect.
+import * as NodePath from "node:path";
 
 import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts/browserProfile";
 import { chromium, type Browser, type BrowserContext, type BrowserType } from "playwright-core";
@@ -176,11 +178,13 @@ describe("ServerBrowserContexts", () => {
     expect(await pool.contextFor("work/team")).toBe(persistent);
     expect(await pool.contextFor("work/team", "agent")).not.toBe(persistent);
     expect(launches.persistent).toHaveBeenCalledExactlyOnceWith(
-      "/test/profiles/work%2Fteam",
+      NodePath.normalize("/test/profiles/work%2Fteam"),
       expect.objectContaining({ chromiumSandbox: true, executablePath: "/test/chromium-launcher" }),
     );
     expect(release).toHaveBeenCalledTimes(2);
-    expect(launches.mkdir).toHaveBeenCalledWith("/test/profiles/work%2Fteam", { recursive: true });
+    expect(launches.mkdir).toHaveBeenCalledWith(NodePath.normalize("/test/profiles/work%2Fteam"), {
+      recursive: true,
+    });
     await pool.close();
     expect(human.close).toHaveBeenCalledTimes(1);
   });
@@ -199,19 +203,25 @@ describe("ServerBrowserContexts", () => {
     });
     await pool.clearProfile("work/team");
     expect(onContextClose).toHaveBeenCalledExactlyOnceWith(persistent);
-    expect(launches.rm).toHaveBeenCalledExactlyOnceWith("/test/profiles/work%2Fteam", {
-      recursive: true,
-      force: true,
-    });
+    expect(launches.rm).toHaveBeenCalledExactlyOnceWith(
+      NodePath.normalize("/test/profiles/work%2Fteam"),
+      {
+        recursive: true,
+        force: true,
+      },
+    );
     expect(await pool.contextFor("work/team", "agent")).toBe(agent);
     expect(browser.created[0]?.close).not.toHaveBeenCalled();
     launches.persistent.mockResolvedValue(makeContext() as unknown as BrowserContext);
     expect(await pool.contextFor("work/team")).not.toBe(persistent);
     await pool.clearProfile("never-opened");
-    expect(launches.rm).toHaveBeenLastCalledWith("/test/profiles/never-opened", {
-      recursive: true,
-      force: true,
-    });
+    expect(launches.rm).toHaveBeenLastCalledWith(
+      NodePath.normalize("/test/profiles/never-opened"),
+      {
+        recursive: true,
+        force: true,
+      },
+    );
     await pool.close();
   });
 
