@@ -33,6 +33,56 @@ const implOf = <Impl>(client: Browser | BrowserContext | Page | Launcher) => {
   return connection?.toImpl?.(client);
 };
 
+type ConsoleListener = (level: string, text: string, hasArgs: boolean) => void;
+interface ConsoleContext {
+  readonly constructor: { readonly Events?: { readonly Console?: string } };
+  on(
+    event: string,
+    listener: (message: {
+      page(): object | null;
+      type(): string;
+      text(): string;
+      args(): readonly unknown[];
+    }) => void,
+  ): void;
+}
+
+const consoleListeners = new WeakMap<ConsoleContext, WeakMap<object, ConsoleListener>>();
+
+// Keep the context listener outside page setup so its closure cannot retain the first tab.
+const consoleListenersFor = (context: ConsoleContext, event: string) => {
+  const existing = consoleListeners.get(context);
+  if (existing) return existing;
+  const listeners = new WeakMap<object, ConsoleListener>();
+  context.on(event, (message) => {
+    const source = message.page();
+    const listener = source && listeners.get(source);
+    // Match the in-process transport's delivery order relative to page errors.
+    if (listener) setImmediate(listener, message.type(), message.text(), message.args().length > 0);
+  });
+  consoleListeners.set(context, listeners);
+  return listeners;
+};
+
+// A public console subscription gives every argument a dispatcher owned by the page, even
+// after its frame detaches. Observe the same messages before Playwright serializes handles.
+export const observePageConsole = (page: Page, receive: ConsoleListener) => {
+  if (page.isClosed()) return;
+  const impl = implOf<{ readonly browserContext?: ConsoleContext }>(page);
+  const context = impl?.browserContext;
+  const event = context?.constructor.Events?.Console;
+  if (!impl || !context || !event || typeof context.on !== "function") {
+    page.on("console", (message) =>
+      receive(message.type(), message.text(), message.args().length > 0),
+    );
+    return;
+  }
+
+  const listeners = consoleListenersFor(context, event);
+  listeners.set(impl, receive);
+  page.once("close", () => listeners.delete(impl));
+};
+
 // The headless shell binds no BadgeService for service workers and kills the renderer of a
 // worker that calls navigator.setAppBadge. Playwright resumes each worker itself, so the stub
 // can only go in ahead of that resume through its in-process session; without it nothing is stubbed.

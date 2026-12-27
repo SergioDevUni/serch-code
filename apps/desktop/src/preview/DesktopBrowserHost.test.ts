@@ -597,7 +597,7 @@ describe("DesktopBrowserHost", () => {
   );
 
   // Each focus hold re-took Chromium's "Capturing" wake lock, so an idle page kept the display on.
-  it.effect("leaves an idle guest unfocused while Playwright sets up targets the page starts", () =>
+  it.effect("leaves an idle guest unfocused during target setup and console handle cleanup", () =>
     Effect.gen(function* () {
       const host = yield* makeDrawnHost;
       const debuggee = makeDebuggee();
@@ -624,16 +624,25 @@ describe("DesktopBrowserHost", () => {
       // ...and for a target it does not drive, such as a service worker.
       yield* send(5, "Runtime.runIfWaitingForDebugger", "SERVICE-WORKER-SESSION");
       yield* send(6, "Target.detachFromTarget", "t3-preview-page");
+      debuggee.emit("Target.attachedToTarget", {
+        sessionId: "FRAME-SESSION",
+        targetInfo: { targetId: "FRAME", type: "iframe" },
+      });
+      yield* send(7, "Runtime.releaseObject", "t3-preview-page");
+      yield* send(8, "Runtime.releaseObject", "FRAME-SESSION");
       yield* settle;
-      expect(debuggee.sent).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(debuggee.sent).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
 
       yield* TestClock.adjust("1 hour");
       expect(debuggee.focusEmulation).toEqual([]);
       expect(debuggee.nativeCaptures()).toBe(0);
 
-      yield* command(host, 7, "Runtime.evaluate");
+      yield* command(host, 9, "Runtime.evaluate");
       yield* settle;
-      expect(debuggee.focusEmulation).toEqual([true]);
+      expect(debuggee.focusEmulationCalls).toEqual([
+        { enabled: true, sessionId: "FRAME-SESSION" },
+        { enabled: true, sessionId: undefined },
+      ]);
     }).pipe(Effect.scoped),
   );
 

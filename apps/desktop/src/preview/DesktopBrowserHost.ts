@@ -124,6 +124,7 @@ const mayWaitOnFrame = (
   method: string,
   sessionId: string | undefined,
 ) =>
+  method !== "Runtime.releaseObject" &&
   !method.startsWith("Target.") &&
   (sessionId === undefined || [...frameSessions.values()].includes(sessionId));
 

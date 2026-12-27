@@ -95,6 +95,7 @@ import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import {
   grantPreviewPermissions,
+  observePageConsole,
   pagePainting,
   presentAsChrome,
   ServerBrowserContexts,
@@ -1570,10 +1571,10 @@ const make = Effect.gen(function* () {
         timestamp: new Date().toISOString(),
       });
     });
-    page.on("console", (message) => {
+    observePageConsole(page, (level, text, hasArgs) => {
       pushBounded(tab.consoleEntries, {
-        level: message.type(),
-        text: ServerBrowserPage.consoleText(message).slice(0, 2_000),
+        level,
+        text: ServerBrowserPage.consoleText(text, hasArgs).slice(0, 2_000),
         timestamp: new Date().toISOString(),
       });
     });

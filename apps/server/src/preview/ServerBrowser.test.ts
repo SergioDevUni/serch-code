@@ -3249,6 +3249,34 @@ it.live("a select that page handlers leave empty or unopenable offers no menu", 
   ).pipe(Effect.provide(layer)),
 );
 
+it.effect("keeps console diagnostics when the in-process console hook is unavailable", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { broker, tabId } = yield* ready;
+      contexts[0]!.page.emit("console", {
+        type: () => "log",
+        text: () => "data:text/plain,from-page",
+        args: () => [{}],
+      });
+      contexts[0]!.page.emit("console", {
+        type: () => "warning",
+        text: () => "Blocked data:text/plain,private",
+        args: () => [],
+      });
+      const { consoleEntries } = yield* broker.invoke<PreviewAutomationSnapshot>({
+        scope,
+        tabId,
+        operation: "snapshot",
+        input: {},
+      });
+      expect(consoleEntries).toMatchObject([
+        { level: "log", text: "data:text/plain,from-page" },
+        { level: "warning", text: "Blocked data:text/plain,…" },
+      ]);
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.live("a snapshot's console entries include what the page threw and never caught", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -3260,6 +3288,11 @@ it.live("a snapshot's console entries include what the page threw and never caug
       realContextOverride = context;
       const { broker, tabId } = yield* ready;
       const page = context.pages()[0]!;
+      // A public console subscription creates Playwright handle dispatchers for every argument.
+      const emitter = page as typeof page & { listenerCount(event: string): number };
+      expect(emitter.listenerCount("console")).toBe(0);
+      const sibling = yield* Effect.promise(() => context.newPage());
+      yield* Effect.promise(() => sibling.setContent(`<script>console.log("other tab")</script>`));
       yield* Effect.promise(() =>
         page.setContent(`<button onclick="cart.total()">Total</button>
           <script>console.error("Cart failed to load")</script>`),
