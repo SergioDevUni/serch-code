@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="179" height="22" role="img" aria-label="T3 Code stable: v0.1.18">
+  <rect width="179" height="22" rx="4" fill="#3561a5"/>
+  <path fill="#303846" d="M4 0H114V22H4Q0 22 0 18V4Q0 0 4 0"/>
+  <g fill="white" font-family="DejaVu Sans Mono,monospace" font-size="11" text-anchor="middle">
+    <text x="57" y="15">T3 Code stable</text>
+    <text x="146.5" y="15">v0.1.18</text>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="221" height="22" role="img" aria-label="Serch Code: v0.1.19-serch.0.4">
+  <rect width="221" height="22" rx="4" fill="#5c47aa"/>
+  <path fill="#303846" d="M4 0H86V22H4Q0 22 0 18V4Q0 0 4 0"/>
+  <g fill="white" font-family="DejaVu Sans Mono,monospace" font-size="11" text-anchor="middle">
+    <text x="43" y="15">Serch Code</text>
+    <text x="153.5" y="15">v0.1.19-serch.0.4</text>
+  </g>
+</svg>
