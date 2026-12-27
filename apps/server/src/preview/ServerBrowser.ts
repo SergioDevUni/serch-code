@@ -96,6 +96,8 @@ import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import {
   grantPreviewPermissions,
   observePageConsole,
+  observePageNetwork,
+  type PageNetworkObserver,
   pagePainting,
   presentAsChrome,
   ServerBrowserContexts,
@@ -1444,34 +1446,15 @@ const make = Effect.gen(function* () {
       });
       await cdp.send("Page.enable");
     }
-    // Playwright's `request.frame()` throws for a request issued before its frame exists, and a
-    // throw from a page listener is uncaught, so such a request is not a main-frame navigation.
-    const isMainFrameNavigation = (request: {
-      isNavigationRequest(): boolean;
-      frame(): unknown;
-    }) => {
-      try {
-        return request.isNavigationRequest() && request.frame() === page.mainFrame();
-      } catch {
-        return false;
-      }
-    };
-    // Chromium aborts an app link's request and keeps the page, so it is no navigation.
-    const isMainNavigation = (request: {
-      isNavigationRequest(): boolean;
-      url(): string;
-      frame(): unknown;
-    }) => appLinkUrl(request.url()) === null && isMainFrameNavigation(request);
     const navigationGenerations = new WeakMap<object, number>();
-    page.on("request", (request) => {
-      if (appLinkUrl(request.url()) !== null && isMainFrameNavigation(request)) {
+    const navigation: PageNetworkObserver["navigation"] = (request) => {
+      if (appLinkUrl(request.url()) !== null) {
         // A redirect into an app link ends the navigation that led there.
         const redirectedFrom = request.redirectedFrom();
         const generation = redirectedFrom && navigationGenerations.get(redirectedFrom);
         if (generation) settleAbortedNavigation(tab, generation, request.url(), undefined);
         return;
       }
-      if (!isMainNavigation(request)) return;
       // Playwright can deliver the first request after Stop has already settled its navigation.
       const stoppedInitialRequest =
         request.url() === tab.pendingInitialRequestUrl &&
@@ -1499,7 +1482,7 @@ const make = Effect.gen(function* () {
         url: ServerBrowserPage.withoutDataPayload(request.url()).slice(0, 2048),
         title: "",
       });
-    });
+    };
     page.on("load", () => {
       tab.pendingInitialRequestUrl = null;
       tab.loading = false;
@@ -1522,7 +1505,7 @@ const make = Effect.gen(function* () {
     });
     // An adopted popup's frames may have loaded before the tab listened.
     if (adopted) for (const frame of page.frames()) void recordFrameCopies(tab, frame);
-    page.on("requestfailed", (request) => {
+    const failed: PageNetworkObserver["failed"] = (request, mainNavigation) => {
       const errorText = request.failure()?.errorText ?? "";
       pushBounded(tab.networkEntries, {
         url: ServerBrowserPage.withoutDataPayload(request.url()),
@@ -1532,7 +1515,7 @@ const make = Effect.gen(function* () {
         errorText,
         timestamp: new Date().toISOString(),
       });
-      if (!isMainNavigation(request)) return;
+      if (!mainNavigation || appLinkUrl(request.url()) !== null) return;
       // Newer navigations own status; untracked initial popup requests yield to any tracked navigation.
       const generation = navigationGenerations.get(request) ?? 0;
       if (generation !== tab.navigationGeneration) return;
@@ -1561,16 +1544,17 @@ const make = Effect.gen(function* () {
       const url = ServerBrowserPage.withoutDataPayload(request.url()).slice(0, 2048);
       tab.loadError = { url, code, description };
       report(tab, { _tag: "LoadFailed", url, title: "", code, description });
-    });
-    page.on("response", (response) => {
+    };
+    const response: PageNetworkObserver["response"] = (url, method, status) => {
       pushBounded(tab.networkEntries, {
-        url: ServerBrowserPage.withoutDataPayload(response.url()),
-        method: response.request().method(),
-        status: response.status(),
+        url: ServerBrowserPage.withoutDataPayload(url),
+        method,
+        status,
         failed: false,
         timestamp: new Date().toISOString(),
       });
-    });
+    };
+    observePageNetwork(page, { navigation, failed, response });
     observePageConsole(page, (level, text, hasArgs) => {
       pushBounded(tab.consoleEntries, {
         level,

@@ -83,6 +83,123 @@ export const observePageConsole = (page: Page, receive: ConsoleListener) => {
   page.once("close", () => listeners.delete(impl));
 };
 
+interface NetworkRequest {
+  url(): string;
+  method(): string;
+  redirectedFrom(): object | null;
+  isNavigationRequest(): boolean;
+  failure(): { errorText: string } | null;
+}
+
+export interface PageNetworkObserver {
+  navigation(request: NetworkRequest): void;
+  failed(request: NetworkRequest, mainNavigation: boolean): void;
+  response(url: string, method: string, status: number): void;
+}
+
+interface NetworkPage {
+  readonly browserContext: NetworkContext;
+  initializedOrUndefined(): NetworkPage | undefined;
+  mainFrame(): object;
+}
+interface InternalRequest extends NetworkRequest {
+  frame(): { readonly _page: NetworkPage } | null;
+}
+interface InternalResponse {
+  url(): string;
+  status(): number;
+  request(): InternalRequest;
+}
+interface NetworkContext {
+  readonly constructor: {
+    readonly Events?: {
+      readonly Request: "request";
+      readonly RequestFailed: "requestfailed";
+      readonly Response: "response";
+    };
+  };
+  on(event: "request" | "requestfailed", listener: (request: InternalRequest) => void): void;
+  on(event: "response", listener: (response: InternalResponse) => void): void;
+}
+
+const networkObservers = new WeakMap<NetworkContext, WeakMap<NetworkPage, PageNetworkObserver>>();
+
+const networkObserversFor = (context: NetworkContext) => {
+  const existing = networkObservers.get(context);
+  if (existing) return existing;
+  const events = context.constructor.Events;
+  if (
+    !events?.Request ||
+    !events.RequestFailed ||
+    !events.Response ||
+    typeof context.on !== "function"
+  )
+    return;
+  const observers = new WeakMap<NetworkPage, PageNetworkObserver>();
+  // Match BrowserContextDispatcher's page selection and setImmediate delivery. A synchronous
+  // failure can otherwise overtake a preceding load, Stop or download on the client channel.
+  context.on(events.Request, (request) => {
+    if (!request.isNavigationRequest()) return;
+    const frame = request.frame();
+    const page = frame?._page.initializedOrUndefined();
+    if (!page || frame !== page.mainFrame()) return;
+    const observer = observers.get(page);
+    if (observer) setImmediate(observer.navigation, request);
+  });
+  context.on(events.RequestFailed, (request) => {
+    const frame = request.frame();
+    const page = frame?._page.initializedOrUndefined();
+    if (!page) return;
+    const observer = observers.get(page);
+    if (observer)
+      setImmediate(
+        observer.failed,
+        request,
+        request.isNavigationRequest() && frame === page.mainFrame(),
+      );
+  });
+  context.on(events.Response, (response) => {
+    const request = response.request();
+    const page = request.frame()?._page.initializedOrUndefined();
+    const observer = page && observers.get(page);
+    if (observer)
+      setImmediate(observer.response, response.url(), request.method(), response.status());
+  });
+  networkObservers.set(context, observers);
+  return observers;
+};
+
+export const observePageNetwork = (page: Page, observer: PageNetworkObserver) => {
+  if (page.isClosed()) return;
+  const impl = implOf<NetworkPage>(page);
+  const observers =
+    impl?.browserContext &&
+    typeof impl.mainFrame === "function" &&
+    typeof impl.initializedOrUndefined === "function" &&
+    networkObserversFor(impl.browserContext);
+  if (impl && observers) {
+    observers.set(impl, observer);
+    page.once("close", () => observers.delete(impl));
+    return;
+  }
+
+  const mainNavigation = (request: { isNavigationRequest(): boolean; frame(): unknown }) => {
+    try {
+      return request.isNavigationRequest() && request.frame() === page.mainFrame();
+    } catch {
+      // The public client can report a request before its frame exists.
+      return false;
+    }
+  };
+  page.on("request", (request) => {
+    if (mainNavigation(request)) observer.navigation(request);
+  });
+  page.on("requestfailed", (request) => observer.failed(request, mainNavigation(request)));
+  page.on("response", (response) =>
+    observer.response(response.url(), response.request().method(), response.status()),
+  );
+};
+
 // The headless shell binds no BadgeService for service workers and kills the renderer of a
 // worker that calls navigator.setAppBadge. Playwright resumes each worker itself, so the stub
 // can only go in ahead of that resume through its in-process session; without it nothing is stubbed.
