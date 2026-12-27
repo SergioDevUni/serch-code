@@ -36,27 +36,6 @@ const nextPublishedState = (emit: () => void) =>
   });
 
 describe("DesktopUpdates", () => {
-  it.effect("leaves the packaged Serch Code feed in control of Windows updates", () => {
-    const harness = makeHarness({
-      platform: "win32",
-      appVersion: "0.1.19-serch.0.1",
-      env: { T3CODE_DESKTOP_MOCK_UPDATES: "false" },
-      appUpdateYml: "provider: github\nowner: SergioDevUni\nrepo: serch-code\n",
-    });
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        assert.equal((yield* updates.getState).status, "idle");
-        yield* updates.check("manual");
-        assert.equal(harness.checkCount(), 1);
-        assert.deepEqual(harness.feedUrls(), []);
-        assert.deepEqual(harness.feedSettings(), { channel: "latest", allowPrerelease: false });
-        assert.deepEqual(harness.checkAllowedDowngrade, [false]);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
   it.effect("updates Linux .deb installs and leaves other non-AppImage installs off", () =>
     Effect.gen(function* () {
       const linuxState = (packageType: string | undefined) =>
@@ -121,6 +100,27 @@ describe("DesktopUpdates", () => {
         assert.equal(none.status, "up-to-date");
       }),
     ).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("leaves the packaged Serch Code feed in control of Windows updates", () => {
+    const harness = makeHarness({
+      platform: "win32",
+      appVersion: "0.1.19-serch.0.1",
+      env: { T3CODE_DESKTOP_MOCK_UPDATES: "false" },
+      appUpdateYml: "provider: github\nowner: SergioDevUni\nrepo: serch-code\n",
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.equal((yield* updates.getState).status, "idle");
+        yield* updates.check("manual");
+        assert.equal(harness.checkCount(), 1);
+        assert.deepEqual(harness.feedUrls(), []);
+        assert.deepEqual(harness.feedSettings(), { channel: "latest", allowPrerelease: false });
+        assert.deepEqual(harness.checkAllowedDowngrade, [false]);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
   it.effect("re-checks an offered update without announcing it again", () => {
