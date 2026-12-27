@@ -226,6 +226,10 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
           T3CODE_HOME: `/tmp/t3-desktop-updates-test-${process.pid}`,
           T3CODE_DESKTOP_MOCK_UPDATES: "true",
           T3CODE_DESKTOP_MOCK_UPDATE_SERVER_PORT: "4141",
+          // Upstream's macOS ShipIt fixture lives under this bundle ID.
+          ...((options.platform ?? "darwin") === "darwin"
+            ? { T3CODE_DESKTOP_APP_USER_MODEL_ID: "com.t3tools.t3code" }
+            : {}),
           ...options.env,
         }),
       ),
