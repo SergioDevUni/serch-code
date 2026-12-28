@@ -271,6 +271,47 @@ describe("side chat tab", () => {
   });
 });
 
+it("reorders a non-reference tab even when released over a composer", async () => {
+  const onMoveSurfaces = vi.fn();
+  await using screen = await render(
+    panel(BROWSER_SURFACE, undefined, {
+      onMoveSurfaces,
+      children: <div data-thread-context-drop="true" className="h-40 w-full" />,
+    }),
+  );
+  const [first, second] = Array.from(screen.container.querySelectorAll("[data-active-tab]"));
+  const start = second!.getBoundingClientRect();
+  const destination = first!.getBoundingClientRect();
+  const canvas = screen.container
+    .querySelector("[data-thread-context-drop]")!
+    .getBoundingClientRect();
+  const pointer = async (type: string, clientX: number, clientY: number) =>
+    act(() => {
+      second!.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          isPrimary: true,
+          pointerType: "mouse",
+          buttons: type === "pointerup" ? 0 : 1,
+          clientX,
+          clientY,
+        }),
+      );
+    });
+  const x = destination.left + destination.width / 2;
+  const y = start.top + start.height / 2;
+  await pointer("pointerdown", start.left + start.width / 2, y);
+  await pointer("pointermove", start.left, y);
+  await pointer("pointermove", x, y);
+  expect(
+    document.elementFromPoint(x, canvas.top + 20)?.hasAttribute("data-thread-context-drop"),
+  ).toBe(true);
+  await pointer("pointermove", x, canvas.top + 20);
+  await pointer("pointerup", x, canvas.top + 20);
+  expect(onMoveSurfaces).toHaveBeenCalledExactlyOnceWith([DIFF_SURFACE.id], BROWSER_SURFACE.id);
+});
+
 // regression: #19079
 it("closes the tab even when the pointer moves past the drag threshold", async () => {
   const onCloseSurface = vi.fn();

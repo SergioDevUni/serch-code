@@ -11,7 +11,14 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
-import { memo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { COMPOSER_MENTION_DRAG_TYPE, composerMentionFromTreePath } from "./composerMentionDrag";
+import {
+  memo,
+  useState,
+  type DragEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 import { useGT, useMessages } from "gt-react";
 import { FolderIcon } from "lucide-react";
 
@@ -98,7 +105,18 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
 }: MarkdownFileLinkProps) {
   const m = useMessages();
   const gt = useGT();
-  const nativeDrag = useNativeFileDrag(environmentId, resolveDragPath);
+  const nativeFileDrag = useNativeFileDrag(environmentId, resolveDragPath);
+  const nativeDrag = {
+    draggable: true,
+    onDragStart(event: DragEvent<HTMLElement>) {
+      // Electron's native export replaces the HTML drag, so reserve Alt for dragging to the OS.
+      if (event.altKey && nativeFileDrag.draggable) return nativeFileDrag.onDragStart(event);
+      const mention = composerMentionFromTreePath(workspaceRelativePath ?? targetPath);
+      if (!mention) return;
+      event.dataTransfer.effectAllowed = "copy";
+      event.dataTransfer.setData(COMPOSER_MENTION_DRAG_TYPE, mention);
+    },
+  };
   const isDirectory = useFileMetadata(environmentId, iconPath)?.kind === "directory";
   const handleOpenInEditor = () => {
     if (!onOpen) {

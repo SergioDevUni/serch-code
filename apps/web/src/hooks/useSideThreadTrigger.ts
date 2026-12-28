@@ -4,8 +4,10 @@ import {
 } from "@t3tools/client-runtime/side-thread";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
-import { createContext, use, type KeyboardEvent, type MouseEvent } from "react";
+import { createContext, use, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
+import { startThreadContextDrag } from "../components/chat/threadContextDrag";
+import type { ThreadContextDropRef } from "../components/chat/threadContextDrop.logic";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { useOwnerWindow } from "../lib/ownerWindow";
 import { isMacPlatform } from "../lib/utils";
@@ -27,10 +29,16 @@ export function useSideThreadTrigger() {
   const gt = useGT();
   const canOpen = use(SideThreadsOpenContext);
   const view = useOwnerWindow();
-  return (open: (intent: SideThreadOpenIntent) => void, options?: { readonly panel?: boolean }) => {
+  return (
+    open: (intent: SideThreadOpenIntent) => void,
+    options?: { readonly panel?: boolean; readonly reference?: ThreadContextDropRef | undefined },
+  ) => {
     if (!canOpen) return {};
     const mac = isMacPlatform(navigator.platform);
     return {
+      onPointerDown: (event: PointerEvent) => {
+        if (options?.reference) startThreadContextDrag(event.nativeEvent, options.reference);
+      },
       onClick: (event: MouseEvent) => open(sideThreadOpenIntentOf(event, mac)),
       // Middle button: keeps the browser's autoscroll from starting under the click.
       onMouseDown: (event: MouseEvent) => {
@@ -78,5 +86,8 @@ export type OpenChildThread = (
 export function useChildThreadTrigger(host: EnvironmentId | undefined, open: OpenChildThread) {
   const trigger = useSideThreadTrigger();
   return (threadId: ThreadId, environmentId: EnvironmentId) =>
-    trigger((intent) => open(threadId, environmentId, intent), { panel: host === environmentId });
+    trigger((intent) => open(threadId, environmentId, intent), {
+      panel: host === environmentId,
+      reference: { threadId, environmentId },
+    });
 }

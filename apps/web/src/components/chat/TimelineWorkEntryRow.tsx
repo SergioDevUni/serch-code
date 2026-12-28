@@ -1065,7 +1065,10 @@ function NotifiedSubagentOpenButton(props: {
 }) {
   const gt = useGT();
   const trigger = useSideThreadTrigger();
-  const handlers = trigger((intent) => props.onOpenThread(props.threadId, undefined, intent));
+  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
+  const handlers = trigger((intent) => props.onOpenThread(props.threadId, undefined, intent), {
+    reference: { threadId: props.threadId, environmentId: activeThreadEnvironmentId },
+  });
   return (
     <InlineButton
       aria-label={gt`Open subagent thread`}

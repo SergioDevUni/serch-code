@@ -26,6 +26,33 @@ const ComposerDropTarget = memo(function ComposerDropTarget({
 });
 
 describe("useThreadContextDrop", () => {
+  it("targets only the conversation containing the drop when two composers are mounted", async () => {
+    const drafts = new Map<string, Array<ThreadId>>([
+      ["main", []],
+      ["side", []],
+    ]);
+    await using screen = await render(
+      <>
+        {["main", "side"].map((key) => (
+          <section key={key} data-chat-workspace-drop-target={key}>
+            <ComposerDropTarget draftKey={key} drafts={drafts} />
+          </section>
+        ))}
+      </>,
+    );
+    const target = screen.container.querySelector('[data-chat-workspace-drop-target="side"]');
+    expect(target?.hasAttribute("data-thread-context-drop")).toBe(true);
+    await act(() => {
+      target!.dispatchEvent(
+        new CustomEvent(THREAD_CONTEXT_DROP_EVENT, {
+          detail: [{ environmentId: ENVIRONMENT_ID, threadId: "dropped" }],
+        }),
+      );
+    });
+    expect(drafts.get("side")).toEqual(["dropped"]);
+    expect(drafts.get("main")).toEqual([]);
+  });
+
   it("drops into the last rendered thread's draft when the memoized target is reused", async () => {
     const drafts = new Map<string, Array<ThreadId>>([
       ["thread-a", []],

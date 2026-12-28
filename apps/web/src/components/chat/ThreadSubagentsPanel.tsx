@@ -533,7 +533,15 @@ function SubagentRowItem(props: {
       ? stopTarget.input.subagentId
       : (childThreadId ?? subagent?.id ?? row.key);
   const openTrigger = (id: ThreadId | null) =>
-    id !== null ? trigger((intent) => ctx.openSideThread(id, intent)) : null;
+    id !== null
+      ? trigger((intent) => ctx.openSideThread(id, intent), {
+          reference: {
+            threadId: id,
+            environmentId: ctx.threadRef.environmentId,
+            ...(id === childThreadId ? { title } : {}),
+          },
+        })
+      : null;
   const openDot = (id: ThreadId | null) =>
     id !== null && ctx.openSurfaceIds.has(`thread:${id}`) ? (
       <span className="size-1.5 shrink-0 rounded-full bg-primary/70" />

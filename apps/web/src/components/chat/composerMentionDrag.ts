@@ -20,21 +20,38 @@ export function composerMentionFromTreePath(treePath: string): string | null {
   return serializeComposerFileLink(relativePath);
 }
 
+export function composerLinkMention(value: string): string | null {
+  const url = value
+    .split(/\r?\n/)
+    .find((line) => line && !line.startsWith("#"))
+    ?.trim();
+  if (!url || !URL.canParse(url)) return null;
+  const parsed = new URL(url);
+  return (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+    !parsed.username &&
+    !parsed.password
+    ? parsed.href
+    : null;
+}
+
 export function dataTransferHasComposerMention(types: ReadonlyArray<string>): boolean {
   return (
-    types.includes(COMPOSER_MENTION_DRAG_TYPE) || types.includes(COMPOSER_PULL_REQUEST_DRAG_TYPE)
+    types.includes(COMPOSER_MENTION_DRAG_TYPE) ||
+    types.includes(COMPOSER_PULL_REQUEST_DRAG_TYPE) ||
+    (types.includes("text/uri-list") && !types.includes("Files"))
   );
 }
 
 interface ComposerMentionDragTransfer {
   readonly types: ReadonlyArray<string>;
   getData(format: string): string;
+  readonly effectAllowed?: string;
   dropEffect: string;
 }
 
 interface ComposerMentionDragEvent {
-  readonly dataTransfer: ComposerMentionDragTransfer;
-  readonly nativeEvent: { stopPropagation(): void };
+  readonly dataTransfer: ComposerMentionDragTransfer | null;
+  readonly nativeEvent?: { stopPropagation(): void };
   preventDefault(): void;
   stopPropagation(): void;
 }
@@ -47,60 +64,60 @@ export interface ComposerMentionDropHost {
   onInsertRejected(): void;
 }
 
-interface ComposerMentionDragHandlers {
+export interface ComposerMentionDragHandlers {
   onDragEnter(event: ComposerMentionDragEvent): void;
   onDragOver(event: ComposerMentionDragEvent): void;
   onDrop(event: ComposerMentionDragEvent): void;
+  insertText(text: string): void;
 }
 
 export function makeComposerMentionDragHandlers(
   host: ComposerMentionDropHost,
 ): ComposerMentionDragHandlers {
   // Stop native propagation so the editor cannot process claimed drags.
-  const claim = (event: ComposerMentionDragEvent): boolean => {
-    if (!dataTransferHasComposerMention(event.dataTransfer.types)) {
-      return false;
+  const claim = (event: ComposerMentionDragEvent) => {
+    if (!event.dataTransfer || !dataTransferHasComposerMention(event.dataTransfer.types)) {
+      return null;
     }
     event.preventDefault();
     event.stopPropagation();
-    event.nativeEvent.stopPropagation();
-    return true;
+    event.nativeEvent?.stopPropagation();
+    return event.dataTransfer;
+  };
+  const insertText = (text: string) => {
+    if (text && !host.insertMentionAtEnd(text + " ")) host.onInsertRejected();
   };
   return {
+    insertText,
     onDragEnter(event) {
       if (claim(event)) {
         host.setDragActive(true);
       }
     },
     onDragOver(event) {
-      if (!claim(event)) {
-        return;
-      }
+      const transfer = claim(event);
+      if (!transfer) return;
       // Tree drags allow only "move"; other drop effects cancel delivery.
-      event.dataTransfer.dropEffect = "move";
+      transfer.dropEffect = transfer.effectAllowed === "move" ? "move" : "copy";
       host.setDragActive(true);
     },
     onDrop(event) {
-      if (!claim(event)) {
-        return;
-      }
+      const transfer = claim(event);
+      if (!transfer) return;
       host.setDragActive(false);
-      if (event.dataTransfer.types.includes(COMPOSER_PULL_REQUEST_DRAG_TYPE)) {
+      if (transfer.types.includes(COMPOSER_PULL_REQUEST_DRAG_TYPE)) {
         const pullRequest = decodePullRequestPayload(
-          event.dataTransfer.getData(COMPOSER_PULL_REQUEST_DRAG_TYPE),
+          transfer.getData(COMPOSER_PULL_REQUEST_DRAG_TYPE),
         );
         if (Option.isSome(pullRequest) && !host.insertPullRequestAtEnd(pullRequest.value)) {
           host.onInsertRejected();
         }
         return;
       }
-      const mention = event.dataTransfer.getData(COMPOSER_MENTION_DRAG_TYPE);
-      if (mention.length === 0) {
-        return;
-      }
-      if (!host.insertMentionAtEnd(`${mention} `)) {
-        host.onInsertRejected();
-      }
+      const mention = transfer.types.includes(COMPOSER_MENTION_DRAG_TYPE)
+        ? transfer.getData(COMPOSER_MENTION_DRAG_TYPE)
+        : composerLinkMention(transfer.getData("text/uri-list"));
+      if (mention) insertText(mention);
     },
   };
 }

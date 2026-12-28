@@ -141,10 +141,7 @@ import {
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
 import { threadHasStarted } from "../../lib/chatThreadActions";
-import {
-  dataTransferHasComposerMention,
-  makeComposerMentionDragHandlers,
-} from "./composerMentionDrag";
+import { makeComposerMentionDragHandlers } from "./composerMentionDrag";
 import { serializeComposerImages } from "./composerImagePersistence";
 import {
   isInsideCollapsedComposerControls,
@@ -267,7 +264,7 @@ import {
   environmentContextReference,
 } from "~/lib/composerContextRecords";
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
-import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
+import { useThreadContextDrop, setMentionDragActive } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
@@ -1459,7 +1456,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [composerHighlightedSearchKey, setComposerHighlightedSearchKey] = useState<string | null>(
     null,
   );
-  const [isDragOverComposer, setIsDragOverComposer] = useState(false);
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
   const isMobileViewport = useMediaQuery("max-sm");
@@ -2044,7 +2040,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
     setComposerCursor(cursor);
     resetComposerTrigger(trigger);
-    setIsDragOverComposer(false);
   }
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes composer form resizes to switch the footer and primary actions between compact layouts
@@ -4406,12 +4401,35 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return setContextInsertionHandler(composerDraftTarget, insertContextReferencesAtCaretStable);
   }, [composerDraftTarget, insertContextReferencesAtCaretStable, setContextInsertionHandler]);
 
-  // Capture drops before the editor; mention handlers own native propagation and moves.
+  const confirmReferenceDrop = (duplicate = false) => {
+    toastManager.add({
+      type: "info",
+      title: duplicate ? gt`Already in your message` : gt`Added to your message`,
+      timeout: 1800,
+      data: { threadRef: routeThreadRef, hideCopyButton: true },
+    });
+    return true;
+  };
   const composerMentionDragHandlers = makeComposerMentionDragHandlers({
-    insertMentionAtEnd: (text) =>
-      insertComposerTextAtEndStable(text, { ensureLeadingBoundary: true }),
+    insertMentionAtEnd: (text) => {
+      if (!canOperateThread || !canInsertComposerText) return false;
+      if (
+        (" " + promptRef.current.replace(/\s/g, " ") + " ").includes(
+          " " + text.trim().replace(/\s/g, " ") + " ",
+        )
+      )
+        return confirmReferenceDrop(true);
+      return (
+        insertComposerTextAtEndStable(text, { ensureLeadingBoundary: true }) &&
+        confirmReferenceDrop()
+      );
+    },
     insertPullRequestAtEnd: (pullRequest) => {
+      if (!canOperateThread || !canInsertComposerText || questionAttachmentTarget !== null)
+        return false;
       const comment = buildPullRequestReferenceContext(pullRequest);
+      if (composerReviewComments.some((entry) => entry.id === comment.id))
+        return confirmReferenceDrop(true);
       const inserted = insertComposerTextAtEndStable(
         `${formatInlineContextReference(reviewCommentContextReference(comment))} `,
         { ensureLeadingBoundary: true },
@@ -4419,9 +4437,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (inserted) {
         addComposerDraftReviewComment(composerDraftTarget, comment, { appendReference: false });
       }
-      return inserted;
+      return inserted && confirmReferenceDrop();
     },
-    setDragActive: setIsDragOverComposer,
+    setDragActive: (active) =>
+      setMentionDragActive(
+        composerFormRef.current,
+        active && canOperateThread && canInsertComposerText,
+      ),
     onInsertRejected: () => {
       toastManager.add({
         type: "error",
@@ -4496,74 +4518,77 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   );
 
-  useThreadContextDrop(composerFormRef, environmentId, attachmentTargetKey, (refs, isActive) => {
-    if (speechInput.freezesEditor) return;
-    const records = refs.flatMap((ref) => {
-      // The agent reads a linked machine's thread itself, like the `@` picker's; any other
-      // machine's comes in as its transcript.
-      if (ref.environmentId !== environmentId && !linkedEnvironments.has(ref.environmentId)) {
-        void importDroppedThread(
-          ref,
-          () => isActive() && attachmentTargetKeyRef.current === attachmentTargetKey,
-        );
-        return [];
-      }
-      const record = droppedThreadContextRecord(ref, readThreadShell(ref));
-      return record ? [record] : [];
-    });
-    if (records.length === 0) return;
-    if (questionAttachmentTarget !== null) {
-      const canAnswer =
-        canOperateThread &&
-        !activePendingIsResponding &&
-        activePendingProgress?.activeQuestion?.allowCustomAnswer !== false;
-      const text = `${records
-        .map((record) => formatInlineContextReference(threadContextReference(record)))
-        .join(" ")} `;
-      const snapshot = readComposerSnapshotStable();
-      const cursor = snapshot.expandedCursor;
-      const inserted =
-        canAnswer &&
-        applyPromptReplacementStable(
-          cursor,
-          extendReplacementRangeForTrailingSpace(snapshot.value, cursor, text),
-          `${leadingBoundary(snapshot.value, cursor)}${text}`,
-        );
-      if (!inserted) {
-        toastManager.add({
-          type: "error",
-          title: gt`Unable to add thread`,
-          description: gt`The composer is busy; try again once it is ready.`,
-        });
+  useThreadContextDrop(
+    composerFormRef,
+    environmentId,
+    attachmentTargetKey,
+    (refs, isActive) => {
+      if (!canOperateThread || !canInsertComposerText) {
+        toastManager.add({ type: "error", title: gt`Unable to add thread` });
         return;
       }
-      addComposerDraftThreadContexts(questionAttachmentTarget, records, {
-        appendReference: false,
+      const known = new Set(composerThreadContexts.map((thread) => thread.contextId));
+      let duplicate = false;
+      const records = refs.flatMap((ref) => {
+        // The agent reads a linked machine's thread itself, like the `@` picker's; any other
+        // machine's comes in as its transcript.
+        if (ref.environmentId !== environmentId && !linkedEnvironments.has(ref.environmentId)) {
+          void importDroppedThread(
+            ref,
+            () => isActive() && attachmentTargetKeyRef.current === attachmentTargetKey,
+          );
+          return [];
+        }
+        const record = droppedThreadContextRecord(ref, readThreadShell(ref));
+        if (!record) return [];
+        if (known.has(record.contextId)) {
+          duplicate = true;
+          return [];
+        }
+        known.add(record.contextId);
+        return [record];
       });
-      if (isComposerCollapsedMobile) expandMobileComposerStable();
-    } else {
-      addComposerDraftThreadContexts(composerDraftTarget, records);
-    }
-  });
+      if (!records.length) {
+        if (duplicate) confirmReferenceDrop(true);
+        return;
+      }
+      if (questionAttachmentTarget !== null) {
+        const canAnswer =
+          canOperateThread &&
+          !activePendingIsResponding &&
+          activePendingProgress?.activeQuestion?.allowCustomAnswer !== false;
+        const text = `${records
+          .map((record) => formatInlineContextReference(threadContextReference(record)))
+          .join(" ")} `;
+        const snapshot = readComposerSnapshotStable();
+        const cursor = snapshot.expandedCursor;
+        const inserted =
+          canAnswer &&
+          applyPromptReplacementStable(
+            cursor,
+            extendReplacementRangeForTrailingSpace(snapshot.value, cursor, text),
+            `${leadingBoundary(snapshot.value, cursor)}${text}`,
+          );
+        if (!inserted) {
+          toastManager.add({
+            type: "error",
+            title: gt`Unable to add thread`,
+            description: gt`The composer is busy; try again once it is ready.`,
+          });
+          return;
+        }
+        addComposerDraftThreadContexts(questionAttachmentTarget, records, {
+          appendReference: false,
+        });
+        if (isComposerCollapsedMobile) expandMobileComposerStable();
+      } else {
+        addComposerDraftThreadContexts(composerDraftTarget, records);
+      }
+      confirmReferenceDrop();
+    },
+    composerMentionDragHandlers,
+  );
 
-  const onComposerMentionDragLeaveCapture = (event: React.DragEvent<HTMLFormElement>) => {
-    if (!dataTransferHasComposerMention(event.dataTransfer.types)) return;
-    event.stopPropagation();
-    const nextTarget = event.relatedTarget;
-    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
-    setIsDragOverComposer(false);
-  };
-
-  // Escape can cancel without dragleave; clear highlights on bubbling dragend.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window dragend listener clears the drop highlight when a drag is cancelled without dragleave
-  useEffect(() => {
-    if (!isDragOverComposer) return;
-    const onWindowDragEnd = () => {
-      setIsDragOverComposer(false);
-    };
-    window.addEventListener("dragend", onWindowDragEnd);
-    return () => window.removeEventListener("dragend", onWindowDragEnd);
-  }, [isDragOverComposer]);
   const handleInterruptPrimaryAction = () => {
     void onInterrupt();
   };
@@ -5116,25 +5141,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         scheduleComposerCollapseCheck();
       }}
-      onDragEnterCapture={(event) => {
-        if (isInsideRestingComposerControlScope(event.target)) return;
-        composerMentionDragHandlers.onDragEnter(event);
-      }}
-      onDragOverCapture={(event) => {
-        if (isInsideRestingComposerControlScope(event.target)) return;
-        composerMentionDragHandlers.onDragOver(event);
-      }}
-      onDragLeaveCapture={(event) => {
-        if (isInsideRestingComposerControlScope(event.target)) return;
-        onComposerMentionDragLeaveCapture(event);
-      }}
-      onDropCapture={(event) => {
-        if (isInsideRestingComposerControlScope(event.target)) return;
-        composerMentionDragHandlers.onDrop(event);
-      }}
       className="mx-auto w-full min-w-0 max-w-(--chat-content-max-width)"
       data-chat-composer-form="true"
-      {...threadContextDropTargetProps()}
     >
       {dictationPill === null || composerSuggestionsVisible ? null : dictationPillHost ? (
         createPortal(dictationPill, dictationPillHost)
@@ -5225,7 +5233,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
-              isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
               projectSelectionRequired ? "opacity-75" : null,
               composerProviderState.composerSurfaceClassName,
             )}

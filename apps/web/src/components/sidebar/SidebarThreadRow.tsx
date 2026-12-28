@@ -1,3 +1,4 @@
+import { startThreadContextDrag } from "../chat/threadContextDrag";
 import { WorkDots } from "../WorkDots";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
@@ -1351,7 +1352,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               ? ("hidden" as const)
               : undefined,
         },
-        ...sortable.listeners,
+        // Priority owns the ordering, but each thread can still be referenced in a draft.
+        ...(props.priorityState && canOperateThread && !isRenaming
+          ? {
+              onPointerDown: (event: ReactPointerEvent) => {
+                startThreadContextDrag(event.nativeEvent, { ...threadRef, title: thread.title });
+              },
+            }
+          : sortable.listeners),
       }
     : { style: undefined };
   const destinationVerb = sortable?.isDragging

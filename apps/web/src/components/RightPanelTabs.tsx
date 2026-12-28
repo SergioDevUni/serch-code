@@ -23,14 +23,7 @@ import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import type { PullRequestState } from "@t3tools/contracts/pullRequest";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { closestCenter, DndContext, type DragEndEvent, useSensor, useSensors } from "@dnd-kit/core";
 import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from "@dnd-kit/modifiers";
 import {
   horizontalListSortingStrategy,
@@ -39,6 +32,14 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { SidebarPointerSensor } from "./Sidebar.pointer";
+import { composerMentionFromTreePath, composerLinkMention } from "./chat/composerMentionDrag";
+import {
+  dropThreadContext,
+  endThreadContextDrag,
+  findDropTarget,
+  moveThreadContextDrag,
+} from "./chat/threadContextDrag";
 import {
   Bot,
   CircleDotIcon,
@@ -994,6 +995,28 @@ function tabSortingStrategy(selectionStart: number, selectionLength: number): So
   };
 }
 
+function tabReference(
+  surface: RightPanelSurface,
+  environmentId: EnvironmentId | null,
+  previewUrl: string | null,
+  title: string,
+) {
+  switch (surface.kind) {
+    case "thread":
+      return environmentId ? [{ environmentId, threadId: surface.threadId, title }] : null;
+    case "file":
+      return surface.attachment ? null : composerMentionFromTreePath(surface.relativePath);
+    case "pull-request":
+    case "issue":
+      return surface.url ? composerLinkMention(surface.url) : null;
+    case "preview":
+      return previewUrl ? composerLinkMention(previewUrl) : null;
+    default:
+      return null;
+  }
+}
+type TabDrag = { title: string; reference: ReturnType<typeof tabReference> };
+
 function SortableTabList(props: {
   surfaces: readonly RightPanelSurface[];
   selectedIds: readonly string[];
@@ -1001,13 +1024,40 @@ function SortableTabList(props: {
   onMove: RightPanelTabsProps["onMoveSurfaces"];
   children: ReactNode;
 }) {
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const doc = useOwnerWindow().document;
+  const drag = useRef<TabDrag | null>(null);
+  const sensor = useRef<SidebarPointerSensor | null>(null);
+  const sensors = useSensors(
+    useSensor(SidebarPointerSensor, {
+      distance: 6,
+      onAttach: (current) => {
+        sensor.current = current;
+      },
+      onMove: (point) => {
+        if (!drag.current?.reference) return false;
+        if (!findDropTarget(point, doc)) {
+          endThreadContextDrag();
+          return false;
+        }
+        moveThreadContextDrag(point, { title: drag.current.title, count: 1 }, doc);
+        return true;
+      },
+      onDrop: (point) =>
+        drag.current?.reference ? dropThreadContext(point, drag.current.reference, doc) : false,
+      onFinish: () => {
+        if (drag.current?.reference) endThreadContextDrag();
+        drag.current = null;
+        sensor.current = null;
+      },
+    }),
+  );
   const mounted = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the document-level pointer sensor can finish after this list unmounts
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      sensor.current?.cancel();
     };
   }, []);
   const surfaceIds = props.surfaces.map((surface) => surface.id);
@@ -1029,7 +1079,10 @@ function SortableTabList(props: {
       collisionDetection={closestCenter}
       modifiers={TAB_DRAG_MODIFIERS}
       onDragStart={({ active }) => {
-        if (mounted.current && !selectedIds.includes(String(active.id))) props.onClearSelection();
+        const selected = selectedIds.includes(String(active.id));
+        if (mounted.current && !selected) props.onClearSelection();
+        if (!selected || selectedIds.length === 1)
+          drag.current = active.data.current?.tab as TabDrag | null;
       }}
       onDragEnd={handleDragEnd}
     >
@@ -1093,7 +1146,21 @@ function RightPanelTab(
     onStartRename,
     onFinishRename,
   } = props;
+  const sideChatShellAtom =
+    surface.kind === "thread" && props.environmentId !== null
+      ? environmentThreadShells.quietThreadShellAtom(
+          scopeThreadRef(props.environmentId, surface.threadId),
+        )
+      : NO_THREAD_SHELL;
+  const sideChatTitle = useAtomValue(sideChatShellAtom, selectSideChatTabTitle);
+  const title = sideChatTitle ?? props.title;
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    data: {
+      tab: {
+        title,
+        reference: tabReference(surface, props.environmentId, props.previewUrl, title),
+      } satisfies TabDrag,
+    },
     id: surface.id,
     disabled: props.dragDisabled,
   });
@@ -1112,14 +1179,7 @@ function RightPanelTab(
       strip.style.removeProperty("--selected-tab-drag-transform");
     };
   }, [groupTranslation, tabListRef]);
-  const sideChatShellAtom =
-    surface.kind === "thread" && props.environmentId !== null
-      ? environmentThreadShells.quietThreadShellAtom(
-          scopeThreadRef(props.environmentId, surface.threadId),
-        )
-      : NO_THREAD_SHELL;
-  const sideChatTitle = useAtomValue(sideChatShellAtom, selectSideChatTabTitle);
-  const title = sideChatTitle ?? props.title;
+
   const sideChatState = useAtomValue(sideChatShellAtom, sideChatTabState);
   const subagentsTabState =
     surface.kind !== "subagents" ||

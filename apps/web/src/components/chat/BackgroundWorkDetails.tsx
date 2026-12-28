@@ -155,9 +155,12 @@ function PendingSubagentRow({
     <ThreadDetailsControl
       part="backgroundAgent"
       {...(childThreadId
-        ? trigger((intent) => {
-            onOpenThread(childThreadId, undefined, intent);
-          })
+        ? trigger(
+            (intent) => {
+              onOpenThread(childThreadId, undefined, intent);
+            },
+            { reference: { threadId: childThreadId, environmentId, title: displayTitle } },
+          )
         : { render: <div /> })}
     >
       <span

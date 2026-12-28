@@ -4944,6 +4944,8 @@
   "06b27eebdd3f33be": "Nie udało się otworzyć wyboru folderu",
   "107939c6a1f8b95e": "Ta odpowiedź wymaga wyboru. Po udzieleniu odpowiedzi sprawdź wklejone klucze w wersji roboczej.",
   "ceb38970ff933095": "Nie udało się zabezpieczyć wszystkich kluczy. Spróbuj ponownie.",
+  "01a63569d61f0591": "Już jest w wiadomości",
+  "85855994f4d418a1": "Dodano do wiadomości",
   "e09777ac514010b6": "Wczytywanie kontekstu wątku…",
   "479375e8d537cea3": [
     ["count", "plural", { "few": ["Możesz załączyć do ", ["count"], " plików na wiadomość."], "many": ["Możesz załączyć do ", ["count"], " plików na wiadomość."], "one": ["Możesz załączyć do ", ["count"], " pliku na wiadomość."], "other": ["Możesz załączyć do ", ["count"], " plików na wiadomość."] }]
@@ -5843,6 +5845,7 @@
   "2e428efbedf8ca48": "Poprzednia tura",
   "97997b64983b4f64": "Następna tura",
   "570979af44ad1b2d": "Wiadomość użytkownika",
+  "101683f6d72f4000": "Upuść, aby dodać do wiadomości",
   "f7e17fa98210e03d": "Upuść pliki, aby załączyć",
   "05d9e1b5134052c8": "Przewiń na koniec",
   "c9abb1f1d73b02f5": "Zatwierdzenie polecenia",

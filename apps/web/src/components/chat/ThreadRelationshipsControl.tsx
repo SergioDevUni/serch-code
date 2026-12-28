@@ -1030,7 +1030,9 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     const hint = relationshipHint(edge, props.threadId, isSideChat, m);
     const openProps =
       isSideChat || (isSubagent && !isParent)
-        ? trigger((intent) => openSideThreadRow(threadId, intent))
+        ? trigger((intent) => openSideThreadRow(threadId, intent), {
+            reference: { threadId, environmentId: props.environmentId, title: threadTitle },
+          })
         : { onClick: () => openThread(threadId) };
     const RelationshipPopup = agent ? ThreadHoverCardPopup : TooltipPopup;
     const relationshipTooltip = agent ? (
