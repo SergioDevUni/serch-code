@@ -2,10 +2,16 @@ import { expect, it } from "vite-plus/test";
 
 import { selectThreadStatusPill } from "./threadStatusPill.ts";
 
-it("keeps single statuses and competing urgent actions in their original surfaces", () => {
+it("shows single statuses and never tucks an urgent action into the overflow", () => {
   expect(selectThreadStatusPill([])).toBeNull();
-  expect(selectThreadStatusPill([{ kind: "activity" }])).toBeNull();
-  expect(selectThreadStatusPill([{ kind: "warning" }, { kind: "blocked" }])).toBeNull();
+  expect(selectThreadStatusPill([{ kind: "activity" }])).toEqual({
+    primary: { kind: "activity" },
+    more: [],
+  });
+  expect(selectThreadStatusPill([{ kind: "warning" }, { kind: "blocked" }])).toEqual({
+    primary: { kind: "blocked" },
+    more: [],
+  });
 });
 
 it("keeps equal ranks stable and never hides a sending decision in more", () => {

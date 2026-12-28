@@ -202,7 +202,6 @@ import {
 } from "../lib/assistantCitationNavigation";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
-import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
 import {
   isAtomCommandInterrupted,
@@ -488,7 +487,7 @@ import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-reque
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
-import { projectThreadStatus, ThreadStatusPill } from "./chat/ThreadStatusPill";
+import { projectThreadStatus } from "./chat/ThreadStatusPill";
 import { threadRuntimeIsActive, type ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
@@ -1736,12 +1735,6 @@ export default function ChatView(props: ChatViewProps) {
     composerRef,
     setThreadError,
   });
-  const [heldApprovalRequestIds, setHeldApprovalRequestIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const onHeldRequestIdsChange = useStableCallback((requestIds: ReadonlySet<string>) => {
-    setHeldApprovalRequestIds((current) => (shallow(current, requestIds) ? current : requestIds));
-  });
   // Answering an approval or question on any client resumes quota spending, so include it in the key.
   const usageLimitsKey =
     activeProviderInstanceId === null || (isServerThread && activeThread === undefined)
@@ -2162,6 +2155,7 @@ export default function ChatView(props: ChatViewProps) {
     turnDiffSummaries.some((summary) => summary.repositories !== undefined);
   // Provider-native subagents cannot take messages; approvals and questions go to the top-level parent.
   const showProviderSubagentBar = isProviderSubagent;
+  const [statusHost, setStatusHost] = useState<HTMLDivElement | null>(null);
   const composerMounted = !showProviderSubagentBar;
   const providerSubagentModels = selectedProviderEntry?.models ?? EMPTY_PROVIDER_MODELS;
   // Providers can report dated model ids or aliases.
@@ -3947,7 +3941,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
   const threadStatusDisplay =
-    composerMounted && !isDraftHeroState && !activePendingApproval && pendingUserInputs.length === 0
+    composerMounted && !isDraftHeroState
       ? projectThreadStatus(composerBannerItems, attentionNow, workNow, goalNow)
       : null;
   const visibleBanners = threadStatusDisplay?.banners ?? composerBannerItems;
@@ -4326,8 +4320,7 @@ export default function ChatView(props: ChatViewProps) {
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
                   turnNavigationRef={turnNavigationRef}
-                  pendingApprovals={pendingApprovals}
-                  heldApprovalRequestIds={heldApprovalRequestIds}
+                  pendingApprovals={composerMounted ? [] : pendingApprovals}
                   respondingRequestIds={respondingRequestIds}
                   onRespondToApproval={onRespondToApprovalStable}
                   canOperateThread={canOperateThread}
@@ -4504,9 +4497,10 @@ export default function ChatView(props: ChatViewProps) {
                         : undefined
                     }
                   >
-                    {threadStatusDisplay?.pill ? (
-                      <ThreadStatusPill key={routeThreadKey} status={threadStatusDisplay.pill} />
-                    ) : null}
+                    <div
+                      ref={setStatusHost}
+                      className="mx-auto w-full max-w-(--chat-content-max-width) empty:hidden"
+                    />
                     <ChildThreadApprovals
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}
@@ -4633,7 +4627,9 @@ export default function ChatView(props: ChatViewProps) {
                                 environmentUnavailable={activeEnvironmentUnavailableState}
                                 activePendingApproval={activePendingApproval}
                                 pendingApprovals={pendingApprovals}
-                                onHeldRequestIdsChange={onHeldRequestIdsChange}
+                                statusHost={statusHost}
+                                threadStatus={threadStatusDisplay?.pill ?? null}
+                                onRespondToApproval={onRespondToApprovalStable}
                                 pendingUserInputs={pendingUserInputs}
                                 activePendingIsResponding={activePendingIsResponding}
                                 respondingRequestIds={respondingRequestIds}

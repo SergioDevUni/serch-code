@@ -295,6 +295,9 @@ import {
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
+import { MoreStatuses, ThreadStatusPill, type Pill } from "./ThreadStatusPill";
+import { PendingApprovalCard } from "./TimelinePendingApprovalRow";
+import type { TimelineRowSharedState } from "./timelineRowContext";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
@@ -570,7 +573,9 @@ export interface ChatComposerProps {
 
   activePendingApproval: PendingApproval | null;
   pendingApprovals: PendingApproval[];
-  onHeldRequestIdsChange: (requestIds: ReadonlySet<string>) => void;
+  statusHost: HTMLDivElement | null;
+  threadStatus: Pill | null;
+  onRespondToApproval: TimelineRowSharedState["onRespondToApproval"];
   pendingUserInputs: PendingUserInput[];
   activePendingIsResponding: boolean;
   respondingRequestIds: RuntimeRequestId[];
@@ -785,7 +790,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     environmentUnavailable,
     activePendingApproval: incomingPendingApproval,
     pendingApprovals,
-    onHeldRequestIdsChange,
+    threadStatus,
+    onRespondToApproval,
     pendingUserInputs: incomingPendingUserInputs,
     activePendingIsResponding: incomingPendingIsResponding,
     respondingRequestIds,
@@ -869,11 +875,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ...pendingApprovals.map((request) => request.requestId),
     ...incomingPendingUserInputs.map((request) => request.requestId),
   ]);
-  // A layout effect so the timeline never paints a held approval as answerable.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes held requests to the timeline without lifting per-keystroke typing state
-  useLayoutEffect(() => {
-    onHeldRequestIdsChange(heldRequestIds);
-  }, [heldRequestIds, onHeldRequestIdsChange]);
+
   const activePendingApproval =
     incomingPendingApproval && !heldRequestIds.has(incomingPendingApproval.requestId)
       ? incomingPendingApproval
@@ -1652,7 +1654,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion =
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
-  const showComposerTopDrawer = pendingUserInputs.length > 0;
+  const visibleApprovals = pendingApprovals.filter(
+    (request) => !heldRequestIds.has(request.requestId),
+  );
+  const hasRequests = visibleApprovals.length > 0 || pendingUserInputs.length > 0;
+  const requestMore =
+    hasRequests &&
+    threadStatus &&
+    (threadStatus.primary.kind === "activity" || threadStatus.primary.kind === "background") ? (
+      <MoreStatuses more={[threadStatus.primary, ...threadStatus.more]} />
+    ) : null;
   const showCollapsedMobilePromptRow = isComposerCollapsedMobile;
   const showComposerAttachAction =
     fileStagingLimit !== null &&
@@ -5131,36 +5142,61 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         // Zero height, so the composer and its banners keep their place under the floating meter.
         <div className="relative">{dictationPill}</div>
       )}
+      {props.statusHost && (threadStatus || hasRequests)
+        ? createPortal(
+            <>
+              {threadStatus && !requestMore ? (
+                <ThreadStatusPill key={composerDraftTargetKey} status={threadStatus} />
+              ) : null}
+              {hasRequests ? (
+                <div
+                  data-thread-status-pill=""
+                  data-chat-composer-top-drawer="true"
+                  className="mb-2 flex max-h-[50dvh] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain"
+                >
+                  {visibleApprovals.map((approval, index) => (
+                    <PendingApprovalCard
+                      key={approval.requestId}
+                      dock
+                      approval={approval}
+                      activeThreadEnvironmentId={environmentId}
+                      canOperateThread={canOperateThread}
+                      onRespondToApproval={onRespondToApproval}
+                      respondingRequestIds={respondingRequestIds}
+                      more={index === 0 ? requestMore : null}
+                    />
+                  ))}
+                  {pendingUserInputs.length > 0 ? (
+                    <FileLinkOpenerContext value={openFileLinkFromChat}>
+                      <ComposerPendingUserInputPanel
+                        more={visibleApprovals.length === 0 ? requestMore : null}
+                        pendingUserInputs={pendingUserInputs}
+                        cwd={gitCwd ?? undefined}
+                        threadRef={routeThreadRef}
+                        disabled={!canOperateThread}
+                        respondingRequestIds={
+                          activePendingIsResponding && activePendingUserInput
+                            ? [...respondingRequestIds, activePendingUserInput.requestId]
+                            : respondingRequestIds
+                        }
+                        answers={activePendingDraftAnswers}
+                        questionIndex={activePendingQuestionIndex}
+                        onToggleOption={onSelectActivePendingUserInputOption}
+                        onAdvance={onAdvanceActivePendingUserInput}
+                        onDismiss={onDismissActivePendingUserInput}
+                      />
+                    </FileLinkOpenerContext>
+                  ) : null}
+                </div>
+              ) : null}
+            </>,
+            props.statusHost,
+          )
+        : null}
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
-          {showComposerTopDrawer ? (
-            <ComposerBanner.Attachment>
-              <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
-                {pendingUserInputs.length > 0 ? (
-                  <FileLinkOpenerContext value={openFileLinkFromChat}>
-                    <ComposerPendingUserInputPanel
-                      pendingUserInputs={pendingUserInputs}
-                      cwd={gitCwd ?? undefined}
-                      threadRef={routeThreadRef}
-                      disabled={!canOperateThread}
-                      respondingRequestIds={
-                        activePendingIsResponding && activePendingUserInput
-                          ? [...respondingRequestIds, activePendingUserInput.requestId]
-                          : respondingRequestIds
-                      }
-                      answers={activePendingDraftAnswers}
-                      questionIndex={activePendingQuestionIndex}
-                      onToggleOption={onSelectActivePendingUserInputOption}
-                      onAdvance={onAdvanceActivePendingUserInput}
-                      onDismiss={onDismissActivePendingUserInput}
-                    />
-                  </FileLinkOpenerContext>
-                ) : null}
-              </ComposerBanner.Root>
-            </ComposerBanner.Attachment>
-          ) : null}
         </ComposerBanner.Column>
         <ComposerStashBadge
           count={stashQueue.length}

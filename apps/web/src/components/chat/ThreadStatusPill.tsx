@@ -5,7 +5,7 @@ import {
 import { T, Var, useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 
-import { useId, useRef, useState, type RefObject } from "react";
+import { type ReactNode, useId, useRef, useState, type RefObject } from "react";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -19,7 +19,7 @@ import {
   type ThreadNowItem,
 } from "./ThreadNow";
 
-interface Pill {
+export interface Pill {
   readonly primary: Status;
   readonly more: readonly Status[];
   readonly banner: ComposerBannerStackItem | undefined;
@@ -37,7 +37,7 @@ export function projectThreadStatus(
   work: ThreadNowItem | null,
   goal: ThreadNowItem | null,
 ) {
-  if ((!work && !goal) || attention?.id.startsWith("run-stop:")) return null;
+  if (!attention && !work && !goal) return null;
   const items: Status[] = [];
   if (attention) items.push({ kind: "attention", item: attention });
   for (const item of banners) {
@@ -60,6 +60,7 @@ export function projectThreadStatus(
   const banner = banners.find((item) => item === pill.primary.item);
   // Preserve diagnosis, retry controls and alert semantics on notices that need a full card.
   if (banner && pill.primary.keepCard) {
+    if (!pill.more.length) return null;
     return {
       banners: banners.map((item) =>
         item === banner
@@ -83,7 +84,7 @@ export function projectThreadStatus(
   };
 }
 
-function MoreStatuses({
+export function MoreStatuses({
   more,
   anchor,
   onExpand,
@@ -120,6 +121,9 @@ function MoreStatuses({
         aria-label={gt`Show more`}
       >
         <div className="@container/status w-full max-h-[min(55dvh,var(--available-height))] overflow-y-auto overscroll-contain px-3">
+          <div className="pt-2 text-xs font-medium text-muted-foreground">
+            {gt`Activity`} · {more.length + 1}
+          </div>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] divide-y divide-border @[30rem]/status:grid-cols-[minmax(0,1fr)_auto_auto]">
             {more.map((entry) => (
               <StatusRow key={entry.item.id} status={entry} trigger={trigger} />
@@ -153,6 +157,48 @@ function restoreStatusFocus(row: HTMLElement, trigger: HTMLElement | null, stack
   });
 }
 
+export function RequestSurface({
+  expanded,
+  onCollapse,
+  children,
+}: {
+  expanded: boolean;
+  onCollapse: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      ref={(node) => {
+        if (!node) return;
+        const stack = node.closest("[data-chat-composer-stack]");
+        return () => restoreStatusFocus(node, null, stack);
+      }}
+      data-thread-request={expanded ? "expanded" : "collapsed"}
+      className={cn(
+        "mx-auto min-w-0 shrink-0 max-w-full border border-border bg-popover text-xs text-foreground [--composer-banner-icon-column:--spacing(5)]",
+        expanded ? "w-full rounded-2xl" : "w-fit rounded-full",
+      )}
+      onKeyDown={(event) => {
+        if (
+          expanded &&
+          event.key === "Escape" &&
+          !event.defaultPrevented &&
+          event.currentTarget.contains(event.target as Node)
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          onCollapse();
+          event.currentTarget
+            .querySelector<HTMLButtonElement>("[data-request-toggle]")
+            ?.focus({ preventScroll: true });
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 function StatusRow({
   status,
   more,
@@ -168,7 +214,8 @@ function StatusRow({
   const panelId = useId();
   const anchor = useRef<HTMLDivElement>(null);
   const primary = more !== undefined;
-  const showFullText = open && !item.work;
+  const showFullText =
+    !item.work && (open || (kind === "attention" && item.id.startsWith("run-stop:")));
   const command = item.work?.command;
   const onRow = (node: HTMLDivElement) => {
     const button = trigger?.current ?? null;
@@ -206,8 +253,9 @@ function StatusRow({
           className={cn(
             "items-center gap-y-1 text-xs text-foreground",
             primary
-              ? "grid w-full @[30rem]/status:w-fit max-w-full grid-cols-[minmax(0,1fr)_auto] rounded-3xl border border-border bg-popover px-3 py-1.5 shadow-sm @[30rem]/status:grid-cols-[minmax(0,1fr)_auto_auto_auto]"
+              ? "flex w-fit max-w-full rounded-2xl border border-border bg-popover px-2.5"
               : "col-span-full grid min-w-0 grid-cols-subgrid",
+            primary && (showFullText ? "flex-wrap py-1" : "h-8"),
           )}
         >
           <div
@@ -217,7 +265,8 @@ function StatusRow({
               !item.work?.elapsed && "col-span-2 @[30rem]/status:col-span-1",
             )}
           >
-            {item.work?.trigger ?? <ThreadNowToggle onlyWhenClipped />}
+            {item.work?.trigger ??
+              (showFullText && !open ? null : <ThreadNowToggle onlyWhenClipped />)}
             <span aria-hidden className="shrink-0 text-muted-foreground [&_svg]:size-3.5">
               {item.icon}
             </span>
@@ -258,16 +307,21 @@ function StatusRow({
             </span>
           </div>
           {item.work?.elapsed ? (
-            <span className="col-start-2 row-start-1 ms-2 whitespace-nowrap text-muted-foreground">
+            <span
+              className={cn(
+                "col-start-2 row-start-1 ms-2 whitespace-nowrap text-muted-foreground",
+                primary && more?.length && "hidden @[25rem]/status:inline",
+              )}
+            >
               {item.work.elapsed}
             </span>
           ) : null}
           {item.actions ? (
             <div
               className={cn(
-                "flex flex-wrap items-center gap-1.5 justify-self-start @[30rem]/status:ms-3 [&>button]:min-h-7 [&>button]:rounded-full [&>button]:bg-foreground/10 [&>button]:px-2.5 [&>button]:text-foreground pointer-coarse:[&>button]:min-h-11 [&>span[aria-hidden]]:hidden",
+                "flex flex-wrap items-center gap-1.5 justify-self-start @[30rem]/status:ms-3 [&>button]:min-h-7 [&>button]:rounded-full [&>button]:bg-foreground/10 [&>button]:px-2.5 [&>button]:text-foreground [&>span[aria-hidden]]:hidden",
                 primary
-                  ? "row-start-2 @[30rem]/status:col-start-3 @[30rem]/status:row-start-1"
+                  ? "ms-2 max-w-full shrink-0"
                   : "col-span-full row-start-2 @[30rem]/status:row-start-1 @[30rem]/status:justify-self-stretch @[30rem]/status:[&>button:only-child]:flex-1 @[30rem]/status:[&>button:only-child]:justify-center @[30rem]/status:col-span-1 @[30rem]/status:col-start-3 @[30rem]/status:border-s @[30rem]/status:border-border @[30rem]/status:ps-3",
                 item.id.startsWith("child-input:") &&
                   "[&>button]:bg-info/10 [&>button]:text-info-foreground",
@@ -276,11 +330,12 @@ function StatusRow({
               {item.actions}
             </div>
           ) : null}
-          {more ? (
+          {more?.length ? (
             <div
+              ref={onRow}
               className={cn(
-                "col-start-2 row-start-2 flex items-center justify-self-end text-muted-foreground @[30rem]/status:col-start-4 @[30rem]/status:row-start-1",
-                item.actions && "ms-2 border-s border-border ps-1",
+                "col-start-2 row-start-2 flex shrink-0 items-center justify-self-end text-muted-foreground @[30rem]/status:col-start-4 @[30rem]/status:row-start-1",
+                item.actions && "ms-1 border-s border-border ps-1",
               )}
             >
               <MoreStatuses anchor={anchor} more={more} onExpand={() => setOpen(false)} />

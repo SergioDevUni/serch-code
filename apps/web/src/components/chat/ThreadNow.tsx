@@ -123,9 +123,7 @@ function ThreadNowLine({
             {item.description ? (
               <>
                 {" "}
-                <span className="ms-0.5 text-muted-foreground/60 light:text-muted-foreground/80">
-                  {item.description}
-                </span>
+                <span className="ms-0.5 text-muted-foreground">{item.description}</span>
               </>
             ) : null}
           </span>
@@ -162,9 +160,7 @@ export function ThreadSyncStatus({
       ) : (
         <span dir="auto" className="min-w-0 wrap-break-word">
           {gt`Could not load conversation`}{" "}
-          <span className="ms-0.5 text-muted-foreground/60 light:text-muted-foreground/80">
-            {threadErrorText(loadError, m)}
-          </span>
+          <span className="ms-0.5 text-muted-foreground">{threadErrorText(loadError, m)}</span>
         </span>
       )}
     </div>

@@ -49,9 +49,9 @@ export function ThreadStatusPill(props: {
       onPress: () => openQueueSheet(props.threadRef),
     });
   }
-  if (!segments.length) return null;
   const pill = selectThreadStatusPill(segments);
-  const ordered = pill ? [pill.primary, ...pill.more] : segments;
+  if (!pill) return null;
+  const ordered = [pill.primary, ...pill.more];
   return (
     <View layout={{ alignItems: "center" }}>
       <GlassSurface cornerRadius={22} layout={{ flexDirection: "row", alignItems: "center" }}>

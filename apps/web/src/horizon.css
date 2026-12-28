@@ -46,6 +46,15 @@
 
 :root[data-theme-id="serch-horizon-planet"] {
   --horizon-planet-image: url("./assets/horizon-planet-light.webp");
+  [data-slot="composer-shell"] {
+    --chat-composer-glass-surface: var(--app-theme-surface-raised);
+  }
+  [data-chat-composer-main-surface],
+  [data-thread-request],
+  [data-thread-status-pill] [data-thread-now-line] {
+    background-color: var(--app-theme-surface-raised);
+    border-radius: 1rem;
+  }
   &.dark {
     --horizon-planet-image: url("./assets/horizon-planet-dark.webp");
     [data-workspace-area="conversation"]::before {
@@ -54,11 +63,13 @@
         background-size: auto 96%;
       }
     }
-    [data-slot="composer-shell"],
-    [data-thread-status-pill] [data-thread-now-line] {
+    [data-chat-composer-main-surface],
+    [data-thread-status-pill] [data-thread-now-line],
+    [data-thread-status-pill]:has([data-thread-request="expanded"]) {
+      border-radius: 1rem;
       box-shadow:
         0 0 0 1px var(--horizon-line),
-        0 6px 24px 5px rgb(0 0 0 / 65%);
+        0 5px 26px 7px rgb(0 0 0 / 72%);
     }
   }
   [data-workspace-area="conversation"] {

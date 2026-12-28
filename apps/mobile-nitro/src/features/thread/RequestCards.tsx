@@ -189,6 +189,7 @@ export function PendingApprovalCard(props: {
   const m = useMessages();
   const locale = useFormattingLocale();
   const { approval } = props;
+  const [collapsed, setCollapsed] = useState(false);
   const canRememberApproval = useEnvironmentScope(
     props.threadRef.environmentId,
     AuthSettingsWriteScope,
@@ -209,9 +210,36 @@ export function PendingApprovalCard(props: {
   const detail = !pushHooks && approval.detail ? approvalTextParts(approval.detail) : null;
   const detailText = (parts: ReadonlyArray<{ readonly text: string }>) =>
     parts.map((part) => part.text).join("");
+  const toggle = (
+    <Pressable
+      accessibilityTitle={m(msg("Approval needed"))}
+      onPress={() => setCollapsed(!collapsed)}
+      layout={{ minHeight: 32, flexDirection: "row", alignItems: "center", gap: 8 }}
+    >
+      <Icon name="shield" size={14} color={theme.warningForeground} />
+      <Text
+        fontSize={14}
+        fontWeight="medium"
+        color={theme.foreground}
+        numberOfLines={1}
+        layout={{ flexShrink: 1 }}
+      >
+        {m(msg("Approval needed"))}
+      </Text>
+      <Icon name={collapsed ? "chevron.up" : "chevron.down"} size={12} color={theme.icon} />
+    </Pressable>
+  );
+  if (collapsed)
+    return (
+      <View layout={{ alignItems: "center" }}>
+        <GlassSurface cornerRadius={16} layout={{ paddingLeft: 12, paddingRight: 12 }}>
+          {toggle}
+        </GlassSurface>
+      </View>
+    );
   return (
     <Card>
-      <Eyebrow>{m(msg("Approval needed"))}</Eyebrow>
+      {toggle}
       <Text fontSize={18} fontWeight="bold" color={theme.foreground}>
         {pushHooks ? m(PUSH_HOOKS_APPROVAL_QUESTION) : (approval.appName ?? approval.requestKind)}
       </Text>

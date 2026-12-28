@@ -6,14 +6,17 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { msg, T, useMessages, type Msg } from "gt-react";
 import { ShieldIcon } from "lucide-react";
-import { memo, use } from "react";
+import { memo, use, useState, type ReactNode } from "react";
 import { type PendingApproval } from "../../session-logic";
 import { InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ApprovalText } from "./ApprovalText";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { PushHooksApprovalDetails } from "./PushHooksApprovalDetails";
-import { TimelineRowCtx } from "./timelineRowContext";
+import { ChevronDownIcon } from "lucide-react";
+import { Button } from "../ui/button";
+import { RequestSurface } from "./ThreadStatusPill";
+import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineRowContext";
 
 const APPROVAL_PRESENTATION = {
   command: {
@@ -34,50 +37,92 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
 }) {
   const { respondingRequestIds, canOperateThread, onRespondToApproval, activeThreadEnvironmentId } =
     use(TimelineRowCtx);
+  return (
+    <PendingApprovalCard
+      approval={approval}
+      respondingRequestIds={respondingRequestIds}
+      canOperateThread={canOperateThread}
+      onRespondToApproval={onRespondToApproval}
+      activeThreadEnvironmentId={activeThreadEnvironmentId}
+    />
+  );
+});
+
+export function PendingApprovalCard({
+  approval,
+  respondingRequestIds,
+  canOperateThread,
+  onRespondToApproval,
+  activeThreadEnvironmentId,
+  dock,
+  more,
+}: Pick<
+  TimelineRowSharedState,
+  "respondingRequestIds" | "canOperateThread" | "onRespondToApproval" | "activeThreadEnvironmentId"
+> & {
+  approval: PendingApproval;
+  dock?: boolean;
+  more?: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(true);
   const m = useMessages();
   const presentation = APPROVAL_PRESENTATION[approval.requestKind];
   // T3 Code's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks } = approval;
   const label = pushHooks ? PUSH_HOOKS_APPROVAL_LABEL : presentation.label;
   const canRespond = approval.responseCapability === "live";
-  return (
+  const body = (
     <div
       role="group"
       aria-label={m(label)}
       data-v2-item-type="approval_request"
-      className="my-1.5 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3 text-xs"
+      className={
+        dock
+          ? "flex min-w-0 flex-col gap-2.5 px-3 pb-3 text-xs"
+          : "my-1.5 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3 text-xs"
+      }
     >
-      <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
-          <ShieldIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="min-w-0 text-sm font-medium text-foreground wrap-anywhere">
-              {m(label)}
+      {!dock || approval.fullAccessOverride ? (
+        <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
+          {!dock ? (
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <ShieldIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="min-w-0 text-sm font-medium text-foreground wrap-anywhere">
+                  {m(label)}
+                </span>
+                {approval.appName ? (
+                  <span className="min-w-0 truncate text-muted-foreground">{approval.appName}</span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {approval.fullAccessOverride ? (
+            <span className="ms-auto">
+              <Popover>
+                <PopoverTrigger openOnHover render={<InlineButton tone="muted" />}>
+                  {m(FULL_ACCESS_OVERRIDE_QUESTION)}
+                </PopoverTrigger>
+                <PopoverPopup
+                  aria-label={m(FULL_ACCESS_OVERRIDE_QUESTION)}
+                  tooltipStyle
+                  side="top"
+                  className="max-w-[min(22rem,calc(100vw-2rem))] whitespace-normal"
+                >
+                  {fullAccessOverrideExplanation(approval.fullAccessOverride, m)}
+                </PopoverPopup>
+              </Popover>
             </span>
-            {approval.appName ? (
-              <span className="min-w-0 truncate text-muted-foreground">{approval.appName}</span>
-            ) : null}
-          </div>
+          ) : null}
         </div>
-        {approval.fullAccessOverride ? (
-          <span className="ms-auto">
-            <Popover>
-              <PopoverTrigger openOnHover render={<InlineButton tone="muted" />}>
-                {m(FULL_ACCESS_OVERRIDE_QUESTION)}
-              </PopoverTrigger>
-              <PopoverPopup
-                aria-label={m(FULL_ACCESS_OVERRIDE_QUESTION)}
-                tooltipStyle
-                side="top"
-                className="max-w-[min(22rem,calc(100vw-2rem))] whitespace-normal"
-              >
-                {fullAccessOverrideExplanation(approval.fullAccessOverride, m)}
-              </PopoverPopup>
-            </Popover>
-          </span>
-        ) : null}
-      </div>
-      <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background px-2.5 py-2">
+      ) : null}
+      <div
+        className={
+          dock
+            ? "flex min-w-0 flex-col gap-2 px-1 py-1"
+            : "flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background px-2.5 py-2"
+        }
+      >
         {pushHooks ? (
           <>
             <span className="block min-w-0 text-foreground select-text! wrap-anywhere">
@@ -119,4 +164,29 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
       )}
     </div>
   );
-});
+  if (!dock) return body;
+  return (
+    <RequestSurface expanded={expanded} onCollapse={() => setExpanded(false)}>
+      <div className="flex h-7.5 min-w-0 items-center gap-1 px-1">
+        <Button
+          type="button"
+          data-request-toggle=""
+          variant="ghost"
+          size="xs"
+          className="min-w-0 flex-1 justify-start"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <ShieldIcon aria-hidden className="text-warning-foreground" />
+          <span className="min-w-0 flex-1 truncate text-start">
+            {m(label)}
+            {approval.appName ? " · " + approval.appName : null}
+          </span>
+          <ChevronDownIcon aria-hidden className={expanded ? "ms-auto rotate-180" : "ms-auto"} />
+        </Button>
+        {more}
+      </div>
+      {expanded ? body : null}
+    </RequestSurface>
+  );
+}
