@@ -390,7 +390,7 @@ function Panel({
           offersWorkspaceModes={offersWorkspaceModes}
           forceNewWorktree={forceNewWorktree}
           envLocked={draftEnvMode === undefined}
-          availableEnvironments={onMachines ? machines : []}
+          availableEnvironments={onMachines ? machines : machines.slice(0, 1)}
           {...(onMachines ? { onEnvironmentChange: noop } : {})}
           onEnvModeChange={noop}
           envMode={draftEnvMode ?? "local"}
@@ -462,6 +462,12 @@ it("updates the draft base branch instead of checking out a previous worktree wh
   });
 });
 
+it("keeps the machine picker for a project on multiple machines", async () => {
+  using fixture = setup({ workspaceRoot: "/work/repo", folder: "/work/repo" });
+  await using _screen = await render(<Panel fixture={fixture} onMachines draftEnvMode="local" />);
+  await expect.element(page.getByText("This Mac", { exact: true }).first()).toBeVisible();
+});
+
 it("names the Changes row's line counts in words for screen readers", async () => {
   using fixture = setup({
     workspaceRoot: "/work/repo",
@@ -475,6 +481,7 @@ it("names the Changes row's line counts in words for screen readers", async () =
 
   await using _screen = await render(<Panel fixture={fixture} isGitRepo />);
 
+  expect(page.getByText("This Mac", { exact: true }).query()).toBeNull();
   const changes = page.getByRole("button", { name: /^Changes/ });
   await expect.element(changes).toHaveAccessibleName(/84 additions, 2 deletions/);
 });

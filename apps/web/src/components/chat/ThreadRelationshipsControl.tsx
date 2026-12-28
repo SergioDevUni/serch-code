@@ -189,6 +189,7 @@ const isFinishedAgentStatus = (status: string | null | undefined) =>
 
 function ThreadLineageGroup<Row extends LineageRow>(props: {
   readonly label: string | null;
+  readonly sideChats?: boolean;
   readonly rows: ReadonlyArray<Row>;
   readonly expanded: boolean;
   readonly onExpandedChange?: ((expanded: boolean) => void) | undefined;
@@ -214,7 +215,11 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
             else setUncontrolledExpanded(next);
           }}
         >
-          <BotIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+          {props.sideChats ? (
+            <MessagesSquareIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+          ) : (
+            <BotIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+          )}
           <span className={cn(THREAD_DETAILS_PANEL_LABEL_CLASS, "min-w-0 flex-1 truncate")}>
             {props.label}
           </span>
@@ -621,6 +626,8 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   const [expandedPreviousKey, setExpandedPreviousKey] = useState<string | null>(null);
   const threadScopeKey = scopedThreadKey(ref);
   const previousExpanded = expandedPreviousKey === threadScopeKey;
+  const [expandedAgentsKey, setExpandedAgentsKey] = useState<string | null>(null);
+  const agentsExpanded = expandedAgentsKey === threadScopeKey;
   // Derive graphs after hooks to preserve their compiler cache.
   const providers = providersByEnvironment.get(props.environmentId);
   const derivedProviderEntries = deriveProviderInstanceEntries(providers ?? []);
@@ -758,20 +765,6 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
       const subagent = subagentsByThreadId.get(threadId);
       return subagent?.origin === "app_owned" && !liveShellIds.has(threadId);
     });
-  // Idle children are omitted from the shell. Load the family once an omitted child row is visible
-  // (typically when Previous agents is expanded).
-  const family = useEnvironmentQuery(
-    props.showLineage &&
-      (hasOmittedAppOwnedChild(active) || (previousExpanded && hasOmittedAppOwnedChild(previous)))
-      ? orchestrationEnvironment.threadFamily({
-          environmentId: props.environmentId,
-          input: { threadId: props.threadId },
-        })
-      : null,
-  );
-  const familyShellById = new Map(
-    (family.data?.threads ?? []).map((thread) => [thread.id, thread]),
-  );
   const reopened = useReopenedRemoteTasks(ref);
   // Each follow-up sent to a linked thread is its own task; the thread gets one row, like local ones.
   const remoteByChild = new Map<string, RemoteSubagent>();
@@ -794,6 +787,24 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     [...remoteByChild.values()].map((remote) => ({ remote })),
     ({ remote }) => (isFinishedAgentStatus(remote.status) ? "remotePrevious" : "remoteActive"),
   );
+  const previousCount = previous.length + remotePrevious.length;
+  const activeCount = active.length + remoteActive.length;
+  const showPrevious = agentsExpanded && (previousExpanded || activeCount === 0);
+  // Idle children are omitted from the shell. Load the family once an omitted child row is visible
+  // (typically when Previous agents is expanded).
+  const family = useEnvironmentQuery(
+    props.showLineage &&
+      ((agentsExpanded && hasOmittedAppOwnedChild(active)) ||
+        (showPrevious && hasOmittedAppOwnedChild(previous)))
+      ? orchestrationEnvironment.threadFamily({
+          environmentId: props.environmentId,
+          input: { threadId: props.threadId },
+        })
+      : null,
+  );
+  const familyShellById = new Map(
+    (family.data?.threads ?? []).map((thread) => [thread.id, thread]),
+  );
   const groups: ReadonlyArray<{
     id: string;
     label: string | null;
@@ -804,9 +815,9 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     { id: "active", label: null, rows: [...active, ...remoteActive], expanded: true },
     {
       id: "previous",
-      label: gt`Previous agents`,
+      label: activeCount ? gt`Previous agents` : null,
       rows: [...previous, ...remotePrevious],
-      expanded: previousExpanded,
+      expanded: showPrevious,
     },
   ];
   const runningCount =
@@ -1219,6 +1230,9 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   // Previous rows include archived children, which the Subagents panel leaves out.
   const hasSubagents =
     subagentsOpen || active.length > 0 || remoteActive.length > 0 || threadHasSubagents;
+  const count = runningCount || activeCount || previousCount;
+  const showAgents = count > 0 || hasSubagents;
+  const panelOnly = activeCount + previousCount === 0;
   const panelLabel = subagentsOpen ? gt`Close right panel` : gt`Open subagents in panel`;
 
   return (
@@ -1231,21 +1245,46 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
               ? gt`Lineage · ${{ runningCount }} running`
               : gt({ context: "thread details section: parent and child agents" })`Lineage`
           }
-          // A lone "Previous agents" row names itself; the heading returns for status or actions.
-          showHeading={
-            hasSubagents ||
-            runningCount > 0 ||
-            canDetach ||
-            related.length > 0 ||
-            active.length > 0 ||
-            remoteActive.length > 0 ||
-            delegatedFrom !== undefined
+          headingControl={
+            showAgents ? (
+              <ThreadDetailsControl
+                aria-expanded={panelOnly ? subagentsOpen : agentsExpanded}
+                onClick={() => {
+                  if (panelOnly) {
+                    onToggleSubagents();
+                    return;
+                  }
+                  setExpandedAgentsKey(agentsExpanded ? null : threadScopeKey);
+                }}
+              >
+                <BotIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+                <span
+                  className={cn(THREAD_DETAILS_PANEL_LABEL_CLASS, "min-w-0 flex-1 truncate")}
+                >{gt`Subagents`}</span>
+                <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+                  {runningCount
+                    ? gt`${{ count }} running`
+                    : activeCount
+                      ? count
+                      : previousCount
+                        ? gt`${{ count }} previous`
+                        : null}
+                </span>
+                <ChevronDownIcon
+                  aria-hidden
+                  className={cn(
+                    THREAD_DETAILS_PANEL_CHEVRON_CLASS,
+                    !(panelOnly ? subagentsOpen : agentsExpanded) && "-rotate-90",
+                  )}
+                />
+              </ThreadDetailsControl>
+            ) : null
           }
           data-thread-relationships-panel
           actions={
-            hasSubagents || canDetach ? (
+            (hasSubagents && !panelOnly) || canDetach ? (
               <div className="flex items-center gap-0.5">
-                {hasSubagents ? (
+                {hasSubagents && !panelOnly ? (
                   <SharedTooltipTrigger
                     render={
                       <ThreadDetailsControl
@@ -1301,36 +1340,38 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
               />
             </ThreadLineageRowList>
           )}
-          {groups.map((group) => (
-            <ThreadLineageGroup
-              key={`${threadScopeKey}:${group.id}`}
-              {...group}
-              onExpandedChange={
-                group.id === "previous"
-                  ? (expanded) => setExpandedPreviousKey(expanded ? threadScopeKey : null)
-                  : undefined
-              }
-            >
-              {(visibleRows) =>
-                visibleRows.map((row) =>
-                  "remote" in row ? (
-                    <RemoteSubagentRow
-                      key={row.remote.id}
-                      agent={row.remote}
-                      parentRef={ref}
-                      // Its provider instance belongs to the environment it runs in.
-                      provider={providersByEnvironment
-                        .get(row.remote.remoteChild.environmentId)
-                        ?.find((entry) => entry.instanceId === row.remote.providerInstanceId)}
-                      anyInstanceBadge={hasInstanceBadge(providerEntries)}
-                    />
-                  ) : (
-                    renderRelationshipRow(row)
-                  ),
-                )
-              }
-            </ThreadLineageGroup>
-          ))}
+          {groups
+            .filter((group) => group.id === "related" || agentsExpanded)
+            .map((group) => (
+              <ThreadLineageGroup
+                key={`${threadScopeKey}:${group.id}`}
+                {...group}
+                onExpandedChange={
+                  group.id === "previous"
+                    ? (expanded) => setExpandedPreviousKey(expanded ? threadScopeKey : null)
+                    : undefined
+                }
+              >
+                {(visibleRows) =>
+                  visibleRows.map((row) =>
+                    "remote" in row ? (
+                      <RemoteSubagentRow
+                        key={row.remote.id}
+                        agent={row.remote}
+                        parentRef={ref}
+                        // Its provider instance belongs to the environment it runs in.
+                        provider={providersByEnvironment
+                          .get(row.remote.remoteChild.environmentId)
+                          ?.find((entry) => entry.instanceId === row.remote.providerInstanceId)}
+                        anyInstanceBadge={hasInstanceBadge(providerEntries)}
+                      />
+                    ) : (
+                      renderRelationshipRow(row)
+                    ),
+                  )
+                }
+              </ThreadLineageGroup>
+            ))}
         </ThreadDetailsSection>
       ) : null}
       {sideChatsVisible ? (
@@ -1339,13 +1380,15 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           title={
             runningSideChats > 0 ? gt`Side chats · ${{ runningSideChats }} running` : gt`Side chats`
           }
+          showHeading={false}
           data-thread-side-chats-panel
         >
           <ThreadLineageGroup
             key={`${scopedThreadKey(ref)}:side-chats`}
-            label={null}
+            label={gt`Side chats`}
+            sideChats
             rows={sideChats}
-            expanded
+            expanded={false}
           >
             {(visibleRows) => visibleRows.map(renderRelationshipRow)}
           </ThreadLineageGroup>

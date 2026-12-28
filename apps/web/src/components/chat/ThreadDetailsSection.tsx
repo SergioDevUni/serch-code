@@ -4,6 +4,7 @@ import { cn } from "../../lib/utils";
 
 export function ThreadDetailsSection({
   headingId,
+  headingControl,
   title,
   actions,
   separated = true,
@@ -12,6 +13,7 @@ export function ThreadDetailsSection({
   ...props
 }: Omit<ComponentProps<"section">, "className" | "style" | "title" | "aria-labelledby"> & {
   headingId: string;
+  headingControl?: ReactNode;
   title: string;
   actions?: ReactNode;
   separated?: boolean;
@@ -31,15 +33,20 @@ export function ThreadDetailsSection({
     >
       <div
         className={cn(
-          "mb-1 flex min-h-8 min-w-0 items-center justify-between gap-2 px-2.5",
+          "flex min-h-8 min-w-0 items-center justify-between gap-2",
+          !headingControl && "mb-1 px-2.5",
           !showHeading && "hidden",
         )}
       >
         <h3
           id={headingId}
-          className="min-w-0 truncate text-2xs font-medium text-muted-foreground select-none"
+          className={
+            headingControl
+              ? "min-w-0 flex-1"
+              : "min-w-0 truncate text-2xs font-medium text-muted-foreground select-none"
+          }
         >
-          {title}
+          {headingControl ?? title}
         </h3>
         {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
       </div>

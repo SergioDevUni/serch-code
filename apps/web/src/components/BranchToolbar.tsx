@@ -872,7 +872,7 @@ export const BranchToolbar = memo(function BranchToolbar({
 
   if (layout === "panel") {
     const showMachine =
-      activeEnvironmentOption !== null ||
+      showEnvironmentIndicator ||
       !!autoEnvironmentLabel ||
       showEnvironmentPicker ||
       (!envLocked && addTargets.length > 0);

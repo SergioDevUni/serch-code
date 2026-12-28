@@ -73,7 +73,7 @@ export function SessionUsage({ threadRef }: { threadRef: ScopedThreadRef }) {
       headingId="thread-session-usage"
       showHeading={false}
     >
-      <details open className="group/session mx-2.5 text-xs tabular-nums">
+      <details className="group/session mx-2.5 text-xs tabular-nums">
         <summary className={toggle}>
           <ChartNoAxesColumnIcon aria-hidden className="size-4 shrink-0" />
           <span className="grow">{title}</span>
