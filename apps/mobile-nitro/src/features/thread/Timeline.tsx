@@ -1,3 +1,4 @@
+import { WorkDots } from "../../ui/WorkDots.tsx";
 import { quotePreview, REFERENCE_ACCENTS } from "@t3tools/client-runtime/reference-family";
 import { messageChipColor } from "./threadLinkChips.logic.ts";
 import { useAtomValue } from "@effect/atom-react";
@@ -1125,6 +1126,7 @@ const RunFold = memo(function RunFold(props: {
   return (
     <View layout={RUN_FOLD_OUTER}>
       <View layout={RUN_FOLD_ROW}>
+        {working ? <WorkDots color={theme.muted} /> : null}
         {entry.agentsOnly ? null : (
           <Pressable
             onPress={() => {

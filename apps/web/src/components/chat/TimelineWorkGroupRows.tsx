@@ -17,6 +17,7 @@ import { useAssetUrls } from "~/assets/assetUrls";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { tickTextContent } from "~/lib/tickTextContent";
+import { WorkDots } from "../WorkDots";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { memo, use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -425,6 +426,7 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
           agents ? "min-h-6 items-center" : "h-6 items-baseline px-1",
         )}
       >
+        <WorkDots pattern={compacting ? "read" : isPreparingWorktree ? "edit" : "run"} />
         {agents ? (
           <WorkDisclosure
             label={label}

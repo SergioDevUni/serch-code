@@ -99,6 +99,7 @@ import {
   View,
 } from "nitro-ui-renderer";
 
+import horizonPlanetDark from "../../assets/horizon-planet-dark.webp";
 import horizonPlanetPortrait from "../../assets/horizon-planet-portrait.webp";
 import horizonPlanet from "../../assets/horizon-planet.webp";
 import { type MessageResolver, m as mNow, useLocale, useMessages } from "../../i18n/messages.ts";
@@ -471,7 +472,7 @@ function useSyncingMessages(threadRef: ScopedThreadRef, hasDetail: boolean) {
   return checkingIn && shown;
 }
 
-function HorizonPlanetBackground({ opacity }: { readonly opacity: number }) {
+function HorizonPlanetBackground({ dark }: { readonly dark: boolean }) {
   const { width, height } = useScreenSize();
   if (width <= 0 || height <= 0) return null;
 
@@ -479,11 +480,11 @@ function HorizonPlanetBackground({ opacity }: { readonly opacity: number }) {
   const usePortrait = width / height <= 2048 / 3200;
   return (
     <Image
-      image={usePortrait ? horizonPlanetPortrait : horizonPlanet}
+      image={dark ? horizonPlanetDark : usePortrait ? horizonPlanetPortrait : horizonPlanet}
       androidEnableHardwareBitmap
       resizeMode="cover"
       layout={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }}
-      style={{ opacity }}
+      style={{ opacity: dark ? 1 : 0.06 }}
     />
   );
 }
@@ -1464,7 +1465,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
               })}
         />
         {theme.themeId === "serch-horizon-planet" ? (
-          <HorizonPlanetBackground opacity={theme.appearance === "dark" ? 0.32 : 0.06} />
+          <HorizonPlanetBackground dark={theme.appearance === "dark"} />
         ) : null}
         <ThreadTimelinePane
           threadRef={threadRef}

@@ -8,6 +8,7 @@ import { msg, part, plural } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
+import { WorkDots } from "../../ui/WorkDots.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -71,7 +72,14 @@ export function ThreadStatusPill(props: {
             {index > 0 ? (
               <View layout={{ width: 1, height: 16 }} style={{ background: theme.border }} />
             ) : null}
-            <Icon name={item.icon} size={13} color={theme.foreground} />
+            {item.kind === "activity" ? (
+              <Icon name={item.icon} size={13} color={theme.foreground} />
+            ) : (
+              <WorkDots
+                color={theme.foreground}
+                pattern={item.kind === "completion" ? "done" : "run"}
+              />
+            )}
             <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
               {item.label}
             </Text>

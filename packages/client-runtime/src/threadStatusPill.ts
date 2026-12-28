@@ -1,3 +1,11 @@
+export const workDotPatterns = {
+  run: [0, 1, 2, 3, 5, 6, 7, 8],
+  read: [0, 1, 2, 3, 6, 7, 8],
+  edit: [2, 4, 6, 7, 8],
+  done: [2, 3, 4, 6],
+} satisfies Record<string, number[]>;
+export type WorkDotPattern = keyof typeof workDotPatterns;
+
 const priority = {
   attention: 1,
   blocked: 2,

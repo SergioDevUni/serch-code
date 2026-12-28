@@ -48,6 +48,18 @@
   --horizon-planet-image: url("./assets/horizon-planet-light.webp");
   &.dark {
     --horizon-planet-image: url("./assets/horizon-planet-dark.webp");
+    [data-workspace-area="conversation"]::before {
+      background-size: 100% 100%;
+      @media (max-width: 48rem) {
+        background-size: auto 96%;
+      }
+    }
+    [data-slot="composer-shell"],
+    [data-thread-status-pill] [data-thread-now-line] {
+      box-shadow:
+        0 0 0 1px var(--horizon-line),
+        0 6px 24px 5px rgb(0 0 0 / 65%);
+    }
   }
   [data-workspace-area="conversation"] {
     isolation: isolate;

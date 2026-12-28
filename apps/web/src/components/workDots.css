@@ -1,0 +1,29 @@
+[data-work-dots] {
+  display: inline-grid;
+  flex: none;
+  align-self: center;
+  vertical-align: middle;
+  grid-template-columns: repeat(3, 1fr);
+  width: 14px;
+  height: 14px;
+  gap: 2px;
+  & > span {
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.12;
+  }
+  & > [data-lit] {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-work-dots="active"] > [data-lit] {
+    animation: work-dot-pulse 1.65s ease-in-out infinite;
+    animation-play-state: var(--visible-animation-state, paused);
+  }
+}
+@keyframes work-dot-pulse {
+  50% {
+    opacity: var(--work-dot-low, 0.26);
+  }
+}
