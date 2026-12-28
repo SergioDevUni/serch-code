@@ -1377,6 +1377,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
       {sideChatsVisible ? (
         <ThreadDetailsSection
           headingId="thread-details-side-chats-heading"
+          separated={false}
           title={
             runningSideChats > 0 ? gt`Side chats · ${{ runningSideChats }} running` : gt`Side chats`
           }

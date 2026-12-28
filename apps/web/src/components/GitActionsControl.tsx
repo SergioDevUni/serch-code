@@ -1872,18 +1872,9 @@ function CheckoutGitActionsControl({
                 <T>Changes</T>
               </span>
               {changesBaseLabel ? (
-                <SharedTooltipTrigger
-                  render={
-                    <span
-                      dir="ltr"
-                      className="pointer-events-auto min-w-0 truncate font-normal text-muted-foreground"
-                    />
-                  }
-                  label={<bdi dir="ltr">{changesBaseLabel}</bdi>}
-                  className="max-w-96 break-words"
-                >
+                <bdi className="sr-only" dir="ltr">
                   {changesBaseLabel}
-                </SharedTooltipTrigger>
+                </bdi>
               ) : null}
               {resolvedChangesTotals ? (
                 <span
@@ -1923,14 +1914,24 @@ function CheckoutGitActionsControl({
               )}
             </span>
           </TooltipTrigger>
-          {changesBreakdown && (changesTotals.insertions > 0 || changesTotals.deletions > 0) ? (
+          {changesBaseLabel ? (
             // Base UI fixes the popup width on open; remeasure when the breakdown changes.
-            <TooltipPopup key={JSON.stringify(changesBreakdown)} side="bottom">
-              <ChangeBreakdownGrid
-                breakdown={changesBreakdown}
-                total={{ additions: changesTotals.insertions, deletions: changesTotals.deletions }}
-                formatCount={formatDiffCount}
-              />
+            <TooltipPopup
+              key={JSON.stringify(changesBreakdown)}
+              side="bottom"
+              className="max-w-96 break-words"
+            >
+              <bdi dir="ltr">{changesBaseLabel}</bdi>
+              {changesBreakdown && (changesTotals.insertions > 0 || changesTotals.deletions > 0) ? (
+                <ChangeBreakdownGrid
+                  breakdown={changesBreakdown}
+                  total={{
+                    additions: changesTotals.insertions,
+                    deletions: changesTotals.deletions,
+                  }}
+                  formatCount={formatDiffCount}
+                />
+              ) : null}
             </TooltipPopup>
           ) : null}
         </Tooltip>

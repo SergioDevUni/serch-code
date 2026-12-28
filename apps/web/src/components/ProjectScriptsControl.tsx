@@ -59,6 +59,7 @@ export type { NewProjectScriptInput, ProjectScriptActionResult };
 const NO_FILE_SCRIPTS: ReadonlyArray<T3ProjectFileScript> = [];
 
 interface ProjectScriptsControlProps {
+  addScriptRef?: React.Ref<() => void>;
   displayMode?: "toolbar" | "panel";
   environmentId: EnvironmentId;
   scripts: ReadonlyArray<ProjectScript>;
@@ -79,6 +80,7 @@ interface ProjectScriptsControlProps {
 }
 
 export default function ProjectScriptsControl({
+  addScriptRef,
   displayMode = "toolbar",
   environmentId,
   scripts,
@@ -127,6 +129,8 @@ export default function ProjectScriptsControl({
     editorRequestIdRef.current += 1;
     setEditorRequest({ scriptId: null, initial: EMPTY_PROJECT_SCRIPT_INPUT });
   };
+
+  React.useImperativeHandle(addScriptRef, () => openAddDialog);
 
   const openEditDialog = (script: ProjectScript) => {
     editorRequestIdRef.current += 1;
@@ -418,7 +422,7 @@ export default function ProjectScriptsControl({
             <MenuPopup align="end">{scriptItems}</MenuPopup>
           </Menu>
         )
-      ) : (
+      ) : addScriptRef ? null : (
         <SharedTooltipTrigger
           render={
             <ThreadDetailsControl

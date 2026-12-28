@@ -94,7 +94,7 @@
     }
   }
 }
-[data-priority-row="attention"][data-testid="sidebar-row-outline"] {
+[data-priority-row="attention"][data-priority-status="approval"][data-testid="sidebar-row-outline"] {
   box-shadow: inset 3px 0 var(--warning-foreground);
   background-image: linear-gradient(
     color-mix(in srgb, var(--warning-foreground) 9%, transparent) 0 100%

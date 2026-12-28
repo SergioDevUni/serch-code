@@ -4350,9 +4350,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             key={outline.id}
                             outline={outline}
                             priorityAttention={
-                              !!priority &&
-                              outline.collapsed &&
-                              outline.members.some((t) => priority.attention.has(t))
+                              priority && outline.collapsed
+                                ? outline.members.filter((t) => priority.attention.has(t))
+                                : undefined
                             }
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                             canEdit={canOperateThreads(outline.members)}

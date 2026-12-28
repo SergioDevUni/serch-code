@@ -421,6 +421,7 @@ it("prioritizes attention without double-counting the open thread or duplicating
   await expect.element(screen.getByText("Thread 2").first()).toBeInTheDocument();
   const approval = screen.getByText("Thread 0").first().element().closest("[data-sidebar-row]");
   expect(approval?.getAttribute("data-priority-row")).toBe("attention");
+  expect(approval?.getAttribute("data-priority-status")).toBe("approval");
   expect(approval?.getAttribute("aria-label")).toContain("Approval");
   expect(
     screen
@@ -439,7 +440,7 @@ it("prioritizes attention without double-counting the open thread or duplicating
     )!;
   await userEvent.click(groupToggle());
   await expect.element(groupToggle()).toHaveAttribute("aria-expanded", "false");
-  expect(groupToggle().textContent).toContain("Needs you");
+  expect(groupToggle().textContent).toContain("Approval");
   await userEvent.click(groupToggle());
   await needs.click();
   await expect.element(needs).toHaveAttribute("aria-expanded", "false");

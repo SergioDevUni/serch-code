@@ -751,6 +751,10 @@ function layoutThreadGroupSection(input: {
       const last = collapsed ? selected : members.at(-1);
       if (last) ends.add(last);
       if (selected) activeIds.add(group.id);
+      const promoted =
+        collapsed && input.priorityAttention
+          ? members.filter((t) => input.priorityAttention?.has(t))
+          : null;
       const icon = input.groupIcons.get(group.id);
       headings.push({
         index: input.startIndex + shown.length,
@@ -763,8 +767,8 @@ function layoutThreadGroupSection(input: {
           collapsed,
           active: selected !== undefined,
           dot: collapsed
-            ? members.some((t) => input.priorityAttention?.has(t))
-              ? "attention"
+            ? promoted?.length
+              ? (resolveProjectFolderDot(promoted) ?? "attention")
               : resolveProjectFolderDot(members)
             : null,
           pullRequestCount: threadGroupPullRequestCount(members),

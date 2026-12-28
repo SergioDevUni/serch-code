@@ -58,11 +58,11 @@ export function ThreadDetailsBlocks(props: {
   const shown = props.order
     .filter((id) => props.blocks[id] !== null)
     .map((id) => THREAD_DETAILS_BLOCKS.find((block) => block.id === id)!);
-  // Neighbors of one group share a section, as the card laid them out before blocks could move.
+  // Checkout and Git rows share one section while adjacent, including after a custom reorder.
   const runs: Block[][] = [];
   for (const block of shown) {
     const last = runs.at(-1);
-    if (last && block.group !== null && last[0]!.group === block.group) last.push(block);
+    if (last && block.group !== null && last[0]!.group !== null) last.push(block);
     else runs.push([block]);
   }
   // A block that renders nothing is hidden by CSS. Left in the list, its zero-size box throws

@@ -12,8 +12,8 @@ import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
-import { T } from "gt-react";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { T, useGT } from "gt-react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -54,7 +54,7 @@ import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
 } from "./threadDetailsPanelStyles";
-import { Menu, MenuPopup } from "../ui/menu";
+import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator } from "../ui/menu";
 
 interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
@@ -111,8 +111,10 @@ const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId
 );
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+  const gt = useGT();
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
+  const addScriptRef = useRef<() => void>(null);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const t3File = useT3ProjectFileState(
     props.environmentId,
@@ -221,6 +223,8 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           // Also for a project that tracks nothing: a thread can change a submodule.
           repositories: offersGit && density !== "essential" && visible.repositories,
         };
+        const emptyScripts =
+          show.scripts && props.activeProjectScripts?.length === 0 && t3File.scripts.length === 0;
         const runContextProps = {
           layout: "panel",
           availableEnvironments: props.availableEnvironments,
@@ -262,6 +266,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           scripts:
             show.scripts && props.activeProjectScripts ? (
               <ProjectScriptsControl
+                addScriptRef={addScriptRef}
                 environmentId={props.environmentId}
                 displayMode="panel"
                 scripts={props.activeProjectScripts}
@@ -405,6 +410,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 align="start"
                 side="bottom"
               >
+                {emptyScripts ? (
+                  <>
+                    <MenuItem onClick={() => addScriptRef.current?.()}>
+                      <MenuItemLabel>{gt`Add project script`}</MenuItemLabel>
+                    </MenuItem>
+                    <MenuSeparator />
+                  </>
+                ) : null}
                 <ThreadDetailsItemsMenuItems />
               </MenuPopup>
             </Menu>

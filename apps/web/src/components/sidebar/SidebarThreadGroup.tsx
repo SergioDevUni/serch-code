@@ -245,7 +245,7 @@ export function useSidebarOutlines(input: {
 
 export function SidebarThreadGroup(props: {
   outline: Outline;
-  priorityAttention?: boolean;
+  priorityAttention?: readonly Thread[] | undefined;
   canEdit: boolean;
   canSettle: boolean;
   canPin: boolean;
@@ -316,8 +316,9 @@ export function SidebarThreadGroup(props: {
   const localLastVisitedAtById = useUiStateStore((state) =>
     collapsed ? state.threadLastVisitedAtById : null,
   );
+  const promoted = props.priorityAttention?.length ? props.priorityAttention : null;
   const headingStatus = localLastVisitedAtById
-    ? resolveHeadingStatus(members, localLastVisitedAtById)
+    ? resolveHeadingStatus(promoted ?? members, localLastVisitedAtById)
     : null;
   const status = headingStatus
     ? resolveThreadStatusPresentation(gt, { ...headingStatus, woke: false })
@@ -441,7 +442,7 @@ export function SidebarThreadGroup(props: {
             menuOpen && "not-any-pointer-coarse:opacity-0",
           )}
         >
-          {props.priorityAttention ? (
+          {promoted && !status ? (
             <span className="text-warning-foreground">{gt`Needs you`}</span>
           ) : status ? (
             <>

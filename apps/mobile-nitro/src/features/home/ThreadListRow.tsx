@@ -922,7 +922,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
                 name={
                   card.showsWoke
                     ? "alarm.fill"
-                    : (card.entry?.icon ?? (props.pinned ? "pin" : "checkmark.circle.fill"))
+                    : (card.entry?.icon ?? (props.pinned ? "pin" : "circle"))
                 }
                 size={13}
                 color={statusColor}
@@ -1928,7 +1928,9 @@ function ThreadListRowView(props: ThreadRowData) {
           theme={theme}
         />
       ) : null}
-      {grouped && item.item.priorityAttention ? (
+      {grouped &&
+      item.item.priorityAttention &&
+      resolveThreadListRowStatus(thread) === "approval" ? (
         <View
           layout={{ position: "absolute", left: 1, top: 5, bottom: 5, width: 3 }}
           style={{ background: theme.warningForeground, cornerRadius: 1.5 }}

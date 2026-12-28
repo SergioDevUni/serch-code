@@ -48,6 +48,7 @@ import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
+  CircleIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
@@ -716,6 +717,7 @@ const TOP_STATUS_ICONS = {
   approval: ShieldAlertFilledIcon,
   failed: CircleAlertFilledIcon,
   done: CircleCheckFilledIcon,
+  idle: CircleIcon,
   woke: AlarmClockFilledIcon,
 } as const;
 
@@ -1679,7 +1681,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <WorkDots pattern={status === "preparing" ? "edit" : "run"} />
         ) : (
           <TopStatusIcon
-            icon={topStatus?.icon ?? (props.priorityState === "attention" ? "action" : "done")}
+            icon={topStatus?.icon ?? (props.priorityState === "attention" ? "action" : "idle")}
           />
         )}
       </span>
@@ -1985,6 +1987,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               tabIndex={0}
               data-sidebar-row={threadKey}
               data-priority-row={props.priorityState}
+              data-priority-status={props.priorityState && topStatus?.icon}
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
               aria-current={accessibility.current}
