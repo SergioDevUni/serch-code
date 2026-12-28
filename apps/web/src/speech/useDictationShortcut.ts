@@ -26,7 +26,8 @@ type SpeechActions = {
   state: VoiceInputState;
   start(): Promise<void>;
   stop(): Promise<void>;
-  bindRecording(): { stop(): Promise<void>; cancel(): void };
+  bindRecording(): { stop(): Promise<void>; cancel(): void; requestDiscard?(view: Window): void };
+  requestDiscard?: ((view: Window) => void) | undefined;
   cancel(): void;
 };
 
@@ -166,11 +167,11 @@ function endHold() {
 
 // Outside the hook on purpose: the React Compiler inlines a local copy of `held` in the
 // hook's handlers, so the copy would read null once endHold() ran.
-function cancelHold() {
+function takeHoldForDiscard() {
   const press = held;
   endHold();
   holdGeneration += 1;
-  press?.recording.cancel();
+  return press?.recording;
 }
 
 function beginHold(press: HoldPress) {
@@ -229,8 +230,9 @@ export function useDictationShortcut(input: ShortcutInput) {
         // Some browsers drop isComposing on an Escape the input method still owns.
         if (event.target === composingIn) return;
         event.preventDefault();
-        recording.cancel();
-        cancelHold();
+        const target = takeHoldForDiscard() ?? recording;
+        if (target.requestDiscard) target.requestDiscard(view);
+        else target.cancel();
         return;
       }
       const { keybindings, terminalOpen, modelPickerOpen, disabled } = current.current;

@@ -28,6 +28,7 @@ import { useOwnerWindow } from "../../lib/ownerWindow";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
   AssistantCitationCommentEditor,
@@ -99,96 +100,105 @@ export function CitationCardTitle({ children }: { children: ReactNode }) {
 }
 
 /**
- * The card a response shows as inside a message. Clicking it goes to the source; a comment follows
- * as text. `leading` and `trailing` say it starts or ends its block, which already has spacing.
+ * A quoted response inside a message, as the chip it was in the composer. Clicking it goes to the
+ * source and hovering shows more of it; the user's comment follows on the same line. A quote with
+ * a comment, or a whole response replied to, is a line of its own.
  */
-function ResponseCard({
+function ResponseQuote({
   citation,
   copyMarkdown,
-  cardCopyMarkdown = copyMarkdown,
+  chipCopyMarkdown = copyMarkdown,
   label,
   title,
   preview,
   comment,
+  ownLine,
   leading,
-  trailing,
 }: {
   citation: AssistantCitation;
   copyMarkdown: string;
-  cardCopyMarkdown?: string;
+  chipCopyMarkdown?: string;
   label: string;
   title?: string | undefined;
-  preview: ReactNode;
+  preview: string;
   comment?: string | undefined;
+  ownLine: boolean;
   leading: boolean;
-  trailing: boolean;
 }) {
   const linkProps = useCitationSourceLinkProps(citation);
   return (
-    // One copy boundary for the card and its comment, so a copied card carries the comment once.
+    // One copy boundary for the quote and its comment, so a copied quote carries the comment once.
     <span
       data-markdown-copy={copyMarkdown}
-      className={cn("block", !leading && "mt-[0.65rem]", !trailing && "mb-[0.65rem]")}
+      className={cn(
+        // Its own line already ends where the message breaks after it.
+        ownLine && "block [&+br]:hidden",
+        ownLine && !leading && "mt-1.5",
+      )}
     >
-      <Link
-        {...linkProps}
-        // A selection inside the card's boundary copies the card here and the comment as text.
-        data-markdown-copy={cardCopyMarkdown}
-        // The response is findable in its own message; here it is clamped and mostly hidden.
-        data-thread-find-ignore
-        aria-label={label}
-        // The message's markdown styles colour and underline links; a card is neither.
-        className={citationCardClassName}
+      <SharedTooltipTrigger
+        render={
+          <ContextChip
+            kind="citation"
+            className="no-underline!"
+            render={
+              <Link
+                {...linkProps}
+                // A selection inside the quote's boundary copies the quote here and the comment as text.
+                data-markdown-copy={chipCopyMarkdown}
+                // The response is findable in its own message; here it is mostly hidden.
+                data-thread-find-ignore
+                aria-label={label}
+              />
+            }
+          />
+        }
+        label={
+          <span className="line-clamp-8 max-w-80 wrap-break-word" dir={textDirection(preview)}>
+            {preview}
+          </span>
+        }
       >
-        {title ? <CitationCardTitle>{title}</CitationCardTitle> : null}
-        <span className="line-clamp-2" dir={textDirection(citation.text)}>
-          {preview}
-        </span>
-      </Link>
+        <QuoteIcon aria-hidden="true" />
+        <ContextChipLabel className="max-w-[20em]" dir={textDirection(title ?? preview)}>
+          {title ?? preview}
+        </ContextChipLabel>
+      </SharedTooltipTrigger>
       {comment ? (
-        <span className="mt-1.5 block whitespace-pre-wrap" dir={textDirection(comment)}>
-          {comment}
-        </span>
+        <>
+          {" "}
+          <span
+            className="inline-block max-w-full whitespace-pre-wrap max-sm:block"
+            dir={textDirection(comment)}
+          >
+            {comment}
+          </span>
+        </>
       ) : null}
     </span>
   );
 }
 
-/** A passage quoted from a response, with its surrounding context and the user's comment. */
+/** A passage quoted from a response, with the user's comment. */
 export function AssistantCitationEmbed({
   citation,
   leading,
-  trailing,
 }: {
   citation: AssistantCitation;
   leading: boolean;
-  trailing: boolean;
 }) {
   const gt = useGT();
-  const wholeResponse = citation.prefix === "" && citation.suffix === "";
   const { comment, ...quoted } = citation;
   return (
-    <ResponseCard
+    <ResponseQuote
       citation={citation}
       copyMarkdown={serializeAssistantCitation(citation)}
-      cardCopyMarkdown={serializeAssistantCitation(quoted)}
+      chipCopyMarkdown={serializeAssistantCitation(quoted)}
       label={gt`Go to quoted response: ${{ label: assistantCitationLabel(quoted) }}`}
       comment={comment}
+      ownLine={Boolean(comment)}
       leading={leading}
-      trailing={trailing}
-      preview={
-        wholeResponse ? (
-          flat(citation.text)
-        ) : (
-          <>
-            {citation.prefix ? `…${flat(citation.prefix)}` : null}
-            <mark className="rounded-sm bg-foreground/12 px-0.5 text-foreground">
-              {flat(citation.text)}
-            </mark>
-            {citation.suffix ? `${flat(citation.suffix)}…` : null}
-          </>
-        )
-      }
+      preview={flat(citation.text)}
     />
   );
 }
@@ -198,23 +208,21 @@ export function ResponseReplyCard({
   record,
   copyMarkdown,
   leading,
-  trailing,
 }: {
   record: ResponseContextRecord;
   copyMarkdown: string;
   leading: boolean;
-  trailing: boolean;
 }) {
   const gt = useGT();
   return (
-    <ResponseCard
+    <ResponseQuote
       citation={record.citation}
       copyMarkdown={copyMarkdown}
       label={gt`Go to the response this replies to: ${{ label: record.label }}`}
       title={record.subagents?.map((subagent) => subagent.title).join(", ")}
       preview={flat(record.citation.text)}
+      ownLine
       leading={leading}
-      trailing={trailing}
     />
   );
 }
@@ -375,6 +383,7 @@ export function AssistantCitationChip({
       }
     : pencil;
   const label = assistantCitationLabel(citation);
+  const quote = flat(citation.text);
   const composerSourceLink = (
     <Link
       {...sourceLinkProps}
@@ -382,8 +391,8 @@ export function AssistantCitationChip({
       aria-label={gt`View cited assistant text: ${{ label }}`}
     >
       <QuoteIcon aria-hidden="true" />
-      <ContextChipLabel className="max-w-[16em]" dir={textDirection(label)}>
-        {label}
+      <ContextChipLabel className="max-w-[20em]" dir={textDirection(quote)}>
+        {quote}
       </ContextChipLabel>
     </Link>
   );
@@ -395,6 +404,14 @@ export function AssistantCitationChip({
       data-markdown-copy={serializeAssistantCitation(citation)}
     >
       {composerSourceLink}
+      {citation.comment ? (
+        <ContextChipLabel
+          className="max-w-[20em] text-foreground"
+          dir={textDirection(citation.comment)}
+        >
+          {citation.comment}
+        </ContextChipLabel>
+      ) : null}
       {commentEditor ? (
         <Popover
           open={commentEditor.open && !voiceSetupOpen}

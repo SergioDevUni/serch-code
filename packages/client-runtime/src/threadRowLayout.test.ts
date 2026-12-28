@@ -6,6 +6,7 @@ import {
   moveSidebarRowToken,
   newestAgentSidebarRowLayout,
   resolveSidebarRowLayout,
+  sidebarRowDefaults,
   setSidebarRowLineKept,
   setSidebarRowTokenForm,
   SIDEBAR_ROW_ITEMS,
@@ -52,6 +53,7 @@ function random(seed: number) {
 describe.each([
   { name: "web", defaults: undefined },
   { name: "mobile", defaults: MOBILE_DEFAULT_STORED_LAYOUT },
+  { name: "Horizon", defaults: sidebarRowDefaults("serch-horizon", "web") },
 ])("$name layout edits", ({ defaults }) => {
   it("keep every item once, the title visible, and survive a save after any edit sequence", () => {
     const next = random(42);

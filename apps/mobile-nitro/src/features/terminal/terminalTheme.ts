@@ -2,7 +2,7 @@ import {
   getMobileThemeColors,
   getMobileThemeVariables,
   themeColorToNativeColor,
-  type MobileThemeId,
+  type NitroThemeId,
 } from "@t3tools/shared/mobileTheme";
 
 export type TerminalAppearanceScheme = "light" | "dark";
@@ -95,7 +95,7 @@ function getPierreTerminalTheme(scheme: TerminalAppearanceScheme): TerminalTheme
 }
 
 export function getMobileTerminalTheme(
-  themeId: MobileThemeId,
+  themeId: NitroThemeId,
   scheme: TerminalAppearanceScheme,
 ): TerminalTheme {
   const base = getPierreTerminalTheme(scheme);

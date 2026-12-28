@@ -1,4 +1,5 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
+import { EnvironmentId, ThreadId, MessageId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
 import { readAloudText } from "@t3tools/shared/read-aloud";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -601,6 +602,38 @@ function buttonsLabelled(container: HTMLElement, label: string) {
 }
 
 const USER_MESSAGE = { userMessage: true };
+
+it("keeps two commented quotes compact with separate copy boundaries and source links", async () => {
+  setup();
+  const quote = {
+    version: 1,
+    environmentId: EnvironmentId.make("remote"),
+    threadId: ThreadId.make("thread"),
+    messageId: MessageId.make("source"),
+    text: "a moon",
+    prefix: "over ",
+    suffix: " rose",
+    start: 5,
+    end: 11,
+  } as const;
+  const first = serializeAssistantCitation({ ...quote, comment: "Keep this." });
+  const second = serializeAssistantCitation({ ...quote, comment: "Move it." });
+  await using screen = await renderText(first + "\n" + second, { extensions: USER_MESSAGE });
+  const links = screen.container.querySelectorAll('a[href*="#assistant-citation="]');
+  expect(links).toHaveLength(2);
+  for (const [index, source] of [first, second].entries()) {
+    const link = links[index]!;
+    expect(link.textContent).toBe(quote.text);
+    expect(link.getAttribute("data-markdown-copy")).toBe(serializeAssistantCitation(quote));
+    expect(link.parentElement?.getAttribute("data-markdown-copy")).toBe(source);
+    expect(link.getAttribute("href")).toBeTruthy();
+  }
+  expect(links[1]!.getBoundingClientRect().top).toBeGreaterThan(
+    links[0]!.getBoundingClientRect().bottom,
+  );
+  expect(screen.container.textContent).toContain("a moon Keep this.");
+  expect(screen.container.textContent).toContain("a moon Move it.");
+});
 
 it("loads a host image through the page's own route when there is no environment", async () => {
   setup();

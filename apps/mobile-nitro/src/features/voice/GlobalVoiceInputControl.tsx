@@ -1,5 +1,10 @@
 import { msg } from "gt-i18n";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { Text, View } from "nitro-ui-renderer";
+import { useSerchLabels } from "../../i18n/serch.ts";
+import { PresentedGroup } from "../../navigation/createSheetStackNavigator.tsx";
+import { Pressable } from "../../ui/Pressable.tsx";
+import { useTheme } from "../../ui/theme.ts";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { t3Platform } from "../../platform/native.ts";
@@ -33,7 +38,14 @@ export function GlobalVoiceInputControl() {
     phase === "error" && voice.state.errorCode !== "no-speech" && (openSettings || voice.canRetry);
 
   // The hook returns a new object on every level update; the session behind it never changes.
-  const { session } = voice;
+  const { session, ownerKey } = voice;
+  const theme = useTheme();
+  const labels = useSerchLabels();
+  const prompt = useSyncExternalStore(
+    session.discard.subscribe,
+    session.discard.read,
+    session.discard.read,
+  );
 
   useEffect(() => {
     if (!visible) {
@@ -50,7 +62,9 @@ export function GlobalVoiceInputControl() {
       statusLabel,
       elapsedText,
       retryable,
-      onCancel: () => session.cancel(),
+      onCancel: () => {
+        if (ownerKey) session.requestDiscard(ownerKey);
+      },
       onStop: () => session.stop(),
       onRetry: () => {
         if (openSettings) {
@@ -61,7 +75,7 @@ export function GlobalVoiceInputControl() {
         void session.retry();
       },
     });
-  }, [visible, phase, label, statusLabel, elapsedText, retryable, openSettings, session]);
+  }, [visible, phase, label, statusLabel, elapsedText, retryable, openSettings, session, ownerKey]);
 
   useEffect(
     () => () => {
@@ -72,5 +86,46 @@ export function GlobalVoiceInputControl() {
     },
     [],
   );
-  return null;
+  if (!prompt) return null;
+  return (
+    <PresentedGroup
+      presentation="formSheet"
+      detents={[0.4]}
+      onDismiss={() => prompt.respond(false)}
+    >
+      <View
+        layout={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          gap: 12,
+          paddingHorizontal: 16,
+        }}
+        style={{ background: theme.screen }}
+      >
+        <Text fontWeight="semibold" fontSize={18} color={theme.foreground}>
+          {labels.discardTitle.replace("{seconds}", String(prompt.elapsedSeconds))}
+        </Text>
+        <Text fontSize={14} color={theme.secondary}>
+          {labels.recordingContinues}
+        </Text>
+        <Pressable
+          layout={{ minHeight: 44, justifyContent: "center" }}
+          onPress={() => prompt.respond(false)}
+        >
+          <Text fontSize={16} fontWeight="semibold" color={theme.primary}>
+            {labels.keep}
+          </Text>
+        </Pressable>
+        <Pressable
+          layout={{ minHeight: 44, justifyContent: "center" }}
+          onPress={() => prompt.respond(true)}
+        >
+          <Text fontSize={16} color={theme.danger}>
+            {labels.discard}
+          </Text>
+        </Pressable>
+      </View>
+    </PresentedGroup>
+  );
 }

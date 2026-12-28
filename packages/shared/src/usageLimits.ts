@@ -1,3 +1,4 @@
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -1025,6 +1026,44 @@ function resetMillis(window: ServerProviderUsageWindow): number | null {
   if (window.resetsAt === undefined) return null;
   const at = Date.parse(window.resetsAt);
   return Number.isFinite(at) ? at : null;
+}
+
+export function formatUsageWindowRange(
+  window: ServerProviderUsageWindow,
+  locale: string,
+  format: TimestampFormat = "locale",
+  timeZone?: string,
+) {
+  const reset = resetMillis(window);
+  const minutes = window.windowDurationMins;
+  if (reset === null || minutes === undefined || !Number.isFinite(minutes) || minutes <= 0)
+    return null;
+  const start = reset - minutes * MINUTE;
+  if (Math.abs(start) > 8.64e15) return null;
+  const end = reset;
+  const calendar = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const sameDate = calendar.format(start) === calendar.format(end);
+  const short = minutes < 1440 || sameDate;
+  const formatter = new Intl.DateTimeFormat(locale, {
+    ...(short && sameDate ? {} : { month: "short", day: "numeric" }),
+    timeZone,
+    ...(minutes >= 1440 * 365 ? { year: "numeric" } : {}),
+    ...(short
+      ? {
+          hour: "numeric",
+          minute: "2-digit",
+          ...(format === "locale" ? {} : { hourCycle: format === "24-hour" ? "h23" : "h12" }),
+        }
+      : {}),
+  });
+  return typeof formatter.formatRange === "function"
+    ? formatter.formatRange(start, end)
+    : `${formatter.format(start)} – ${formatter.format(end)}`;
 }
 
 export function elapsedShare(window: ServerProviderUsageWindow, now: number): number | null {

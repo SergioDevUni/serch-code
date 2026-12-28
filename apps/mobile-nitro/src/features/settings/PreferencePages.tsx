@@ -5,6 +5,7 @@ import { msg, type Msg } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 
+import { useSerchLabels } from "../../i18n/serch.ts";
 import { SUPPORTED_LOCALES, useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import {
@@ -101,6 +102,7 @@ const GROUPING_OPTIONS: ReadonlyArray<{
 ];
 
 export function GeneralScreen() {
+  const labels = useSerchLabels();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
   const preferences = useAtomValue(preferencesAtom);
@@ -135,13 +137,25 @@ export function GeneralScreen() {
       </GroupedSection>
       <GroupedSection
         title={m(msg("Sidebar"))}
-        footer={m(
-          msg(
-            "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
-          ),
-        )}
+        footer={
+          preferences.serchPrioritySidebar
+            ? labels.workingDisabled
+            : m(
+                msg(
+                  "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
+                ),
+              )
+        }
       >
         <ToggleRow
+          title={labels.priority}
+          trackColor="#2558c6"
+          description={labels.description}
+          value={preferences.serchPrioritySidebar}
+          onChange={(serchPrioritySidebar) => void savePreferences({ serchPrioritySidebar })}
+        />
+        <ToggleRow
+          disabled={preferences.serchPrioritySidebar}
           title={m(msg("Working section"))}
           value={preferences.workingShelfEnabled}
           onChange={(workingShelfEnabled) => void savePreferences({ workingShelfEnabled })}

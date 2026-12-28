@@ -9,11 +9,12 @@ import {
   type LimitPoolMember,
   type LimitPoolWindow,
   paceRemainingPercent,
+  formatUsageWindowRange,
   remainingPercent,
   usageLimitDisplayPercent,
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
-import { T, Var, useGT, useMessages, plural, part } from "gt-react";
+import { T, Var, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon, TicketIcon } from "lucide-react";
@@ -175,6 +176,7 @@ function SegmentPopover({
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const range = formatUsageWindowRange(window, useLocale(), timestampFormat);
   const gt = useGT();
   const m = useMessages();
   const remaining = remainingPercent(window);
@@ -234,6 +236,7 @@ function SegmentPopover({
         >
           {displayed}%
         </Row>
+        {range ? <Row label={window.label}>{range}</Row> : null}
         {window.resetsAt ? (
           <Row label={gt({ context: "when the usage window resets" })`Resets`}>
             {formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)}

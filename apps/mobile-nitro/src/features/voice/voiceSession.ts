@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   VoiceInputController,
+  RecordingDiscard,
   resolveVoiceInputState,
   VoiceTranscriptionError,
   throwIfVoiceTranscriptionAborted,
@@ -173,6 +174,21 @@ function canStartVoice(rawAudio: boolean): boolean {
  * Lazily created on first dictation start so cold start never touches audio hardware.
  */
 class GlobalVoiceSession {
+  readonly discard = new RecordingDiscard<string>();
+  private recordingId = 0;
+  requestDiscard(ownerKey: string, afterDiscard?: () => void) {
+    if (this.snapshot.ownerKey !== ownerKey || this.snapshot.state.phase !== "recording") {
+      this.cancel(ownerKey);
+      afterDiscard?.();
+      return;
+    }
+    const elapsed =
+      getNativeVoice().sampleRecording()?.durationMillis ?? this.snapshot.elapsedSeconds * 1000;
+    this.discard.request(this.recordingId, elapsed, ownerKey, () => {
+      this.cancel(ownerKey);
+      afterDiscard?.();
+    });
+  }
   private controller: VoiceInputController | null = null;
   private target: VoiceInputTarget | null = null;
   private snapshot: VoiceInputSnapshot = EMPTY_SNAPSHOT;
@@ -352,6 +368,9 @@ class GlobalVoiceSession {
   private handleStateChange(state: VoiceInputState): void {
     if (state.phase === "idle" && this.target?.recordingHandler) this.target = null;
     const previousPhase = this.snapshot.state.phase;
+    if (state.phase === "recording" && previousPhase !== "recording")
+      this.recordingId = this.discard.begin();
+    if (state.phase !== "recording") this.discard.end(this.recordingId);
     let elapsedSeconds = this.snapshot.elapsedSeconds;
     let levels = this.snapshot.levels;
     if (state.phase !== previousPhase) {

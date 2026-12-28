@@ -44,6 +44,7 @@ import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
+import { SidebarBadgeHost } from "./sidebar/prioritySidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
@@ -322,7 +323,13 @@ function registerAppShellCommands(router: AnyRouter, shellElement: Element): () 
   };
 }
 
-function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
+function SidebarControl({
+  showSidebar,
+  badge,
+}: {
+  readonly showSidebar: boolean;
+  readonly badge: (node: HTMLSpanElement | null) => void;
+}) {
   const gt = useGT();
   const router = useRouter();
   const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
@@ -422,17 +429,28 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
           side="bottom"
         />
       ) : null}
+      {showSidebar && !isSidebarVisible ? (
+        <span ref={badge} className="absolute -end-1 top-0 pointer-events-none" />
+      ) : null}
     </div>
   );
 }
 
-export function AppSidebarLayout({
+type LayoutProps = { children: ReactNode; showSidebar?: boolean };
+export function AppSidebarLayout(props: LayoutProps) {
+  const [badgeHost, setBadgeHost] = useState<HTMLSpanElement | null>(null);
+  return (
+    <SidebarBadgeHost value={badgeHost}>
+      <SidebarLayout {...props} setBadgeHost={setBadgeHost} />
+    </SidebarBadgeHost>
+  );
+}
+
+function SidebarLayout({
   children,
   showSidebar = true,
-}: {
-  children: ReactNode;
-  showSidebar?: boolean;
-}) {
+  setBadgeHost,
+}: LayoutProps & { setBadgeHost: (node: HTMLSpanElement | null) => void }) {
   const gt = useGT();
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
@@ -519,7 +537,7 @@ export function AppSidebarLayout({
         {children}
         <BackgroundThreadAnnouncer />
         <RecentThreadSwitcher />
-        <SidebarControl showSidebar={showSidebar} />
+        <SidebarControl showSidebar={showSidebar} badge={setBadgeHost} />
         {isElectron ? <HistorySwipeNavigation /> : null}
       </SidebarProvider>
     </PanelAnimationSuppressionProvider>

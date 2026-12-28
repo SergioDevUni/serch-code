@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./thread-message-jump": "./src/threadMessageJump.ts",
+    "./thread-status-pill": "./src/threadStatusPill.ts",
     "./html-render-citation": "./src/htmlRenderCitation.ts",
     "./access-matrix": "./src/accessMatrix.ts",
     "./access-settings": "./src/accessSettings.ts",
@@ -123,6 +124,7 @@
     "./media-reference": "./src/mediaReference.ts",
     "./media-source": "./src/mediaSource.ts",
     "./media-actions": "./src/mediaActions.ts",
+    "./reference-family": "./src/referenceFamily.ts",
     "./errors": "./src/errors/index.ts",
     "./rpc": "./src/rpc/index.ts",
     "./state/resume-thread": "./src/state/resumeThread.ts",

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useId, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   DEFAULT_UNIFIED_SETTINGS,
   MAX_CODE_FONT_SIZE,
@@ -20,6 +20,7 @@ import { Input } from "../ui/input";
 import {
   DEFAULT_CODE_FONT_STACK,
   DEFAULT_SANS_FONT_STACK,
+  BUNDLED_FONT_FAMILY,
   isFontFamilyAvailable,
   isMonospaceFamily,
   resolveDefaultFamilyLabel,
@@ -474,6 +475,7 @@ function FontFamilySettingsRow({
     ) : null;
   const fontEnumeration = useFontEnumeration();
   const [inputFocused, setInputFocused] = useState(false);
+  const bundledFontsId = useId();
   const familyControl =
     fontEnumeration.status === "granted" ? (
       <FontFamilyPicker
@@ -488,6 +490,7 @@ function FontFamilySettingsRow({
       <Input
         size="sm"
         aria-label={gt`${{ title }} family`}
+        list={bundledFontsId}
         aria-invalid={draftPending || undefined}
         autoCapitalize="off"
         autoComplete="off"
@@ -539,7 +542,12 @@ function FontFamilySettingsRow({
     );
   const control = (
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto @min-[32rem]/settings-row:flex-nowrap">
-      <div className="min-w-36 flex-1 sm:w-44 sm:flex-none">{familyControl}</div>
+      <div className="min-w-36 flex-1 sm:w-44 sm:flex-none">
+        {familyControl}
+        <datalist id={bundledFontsId}>
+          <option value={BUNDLED_FONT_FAMILY} />
+        </datalist>
+      </div>
       <Select
         value={String(size.value)}
         onValueChange={(next) => {

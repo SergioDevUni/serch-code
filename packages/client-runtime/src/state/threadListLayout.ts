@@ -27,6 +27,7 @@ import { mSource, msg, type M } from "gt-i18n";
 
 import { formatCompactRelativeElapsed, relativeTimeElapsedMs } from "../relativeTime.ts";
 import { resolveThreadProviderStack, type EnvironmentThreadShell } from "./models.ts";
+import { projectPriorityThreadList, type SerchPrioritySection } from "./serchPriorityThreadList.ts";
 import { createInboxReturnTracker } from "./threadInbox.ts";
 import { canMarkThreadUnread } from "./threadSelection.ts";
 import { threadLimitRecoveryOwnsSnooze } from "./threadExecution.ts";
@@ -58,7 +59,7 @@ import {
   QUEUED_TURN_START_GRACE_MS,
   resolveSnoozePresets,
   snoozeWakeLabel,
-  threadWokeAt,
+  resolveThreadListWokeAt,
   type SnoozePreset,
 } from "./threadSettled.ts";
 import { resolveSettledThreadTimestamp, resolveThreadActivityTimestamp } from "./threadSort.ts";
@@ -404,20 +405,7 @@ export function threadListLayoutTime(input: {
 
 export { hasUnseenCompletion as threadHasUnseenCompletion };
 
-export function resolveThreadListWokeAt(
-  thread: EnvironmentThreadShell,
-  options: { readonly now: string },
-): string | null {
-  // Older servers cannot persist an acknowledgement.
-  if (thread.lastVisitedAt === undefined || thread.settledOverride === "settled") return null;
-  const wokeAt = threadWokeAt(thread, options);
-  if (wokeAt === null) return null;
-  const wokeAtMs = Date.parse(wokeAt);
-  const lastVisitedAtMs = Date.parse(thread.lastVisitedAt ?? "");
-  return !Number.isNaN(wokeAtMs) && (Number.isNaN(lastVisitedAtMs) || lastVisitedAtMs < wokeAtMs)
-    ? wokeAt
-    : null;
-}
+export { resolveThreadListWokeAt };
 
 export { resolveThreadListStatus, resolveThreadListRowStatus };
 
@@ -804,6 +792,11 @@ export interface ThreadListItem {
 }
 
 export interface ThreadListLayout {
+  readonly priorityHeaders?: readonly {
+    readonly index: number;
+    readonly section: SerchPrioritySection;
+    readonly collapsed: boolean;
+  }[];
   readonly items: ThreadListItem[];
   readonly projectFolders?: ReadonlyArray<ThreadListProjectFolder> | null;
   readonly hiddenSettledCount: number;
@@ -1261,6 +1254,8 @@ let sortSettledThreadsReusingLast:
 const NO_CONTENT_ONLY_KEYS: ReadonlySet<string> = new Set();
 
 export function buildThreadListItems(input: {
+  readonly serchPrioritySidebar?: boolean;
+  readonly collapsedPrioritySections?: readonly SerchPrioritySection[];
   readonly pendingOrder?: PendingThreadOrder | null;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly environmentId: EnvironmentId | null;
@@ -1307,7 +1302,7 @@ export function buildThreadListItems(input: {
   const scopedProjectKeys = input.projectRefs
     ? new Set(input.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`))
     : null;
-  const projectFolders = input.projectFolders ?? null;
+  const projectFolders = input.serchPrioritySidebar ? null : (input.projectFolders ?? null);
   const workingShelfEnabled = input.workingShelfEnabled === true && projectFolders === null;
   sortSettledThreadsReusingLast ??= createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
   sortSectionsReusingLast ??= createMemoizedSectionThreadSorters<EnvironmentThreadShell>();
@@ -1391,9 +1386,20 @@ export function buildThreadListItems(input: {
           applyPendingThreadOrder(partition.activeThreads, "active", pending),
           true,
         );
+  const priority = input.serchPrioritySidebar
+    ? projectPriorityThreadList(
+        {
+          pinnedThreads: orderedPinned,
+          activeThreads: orderedActive,
+          workingThreads: partition.workingThreads,
+        },
+        now,
+        input.collapsedPrioritySections,
+      )
+    : null;
   const selectedThreadKey = input.selectedThreadKey ?? null;
   const shelves = deriveThreadListShelves({
-    workingThreads: partition.workingThreads,
+    workingThreads: priority ? [] : partition.workingThreads,
     snoozedThreads: partition.snoozedThreads,
     settledThreads: partition.settledThreads,
     workingShelfExpanded: input.workingShelfExpanded === true,
@@ -1443,19 +1449,37 @@ export function buildThreadListItems(input: {
       });
     }
   };
-  push("pinned", orderedPinned, { variant: "card", snoozed: false, pinned: true });
+  const priorityHeaders = [];
   let folders: ThreadListProjectFolder[] | null = null;
-  if (projectFolders !== null) {
-    const built = buildProjectFolderSections({
-      projectFolders,
-      activeThreads: orderedActive,
-      startIndex: items.length,
-      selectedThreadKey,
-    });
-    folders = built.folders;
-    push("active", built.visibleThreads, { variant: "folder", snoozed: false, pinned: false });
+  if (priority) {
+    const pins = new Set(orderedPinned);
+    for (const { section, threads, collapsed } of priority.sections) {
+      // Indices include group headings, even when a closed group has no visible threads.
+      priorityHeaders.push({ index: items.length + groupHeadings.length, section, collapsed });
+      if (collapsed) continue;
+      // Keep the original section for collapse keys and pin actions, including promoted groups.
+      const pinned = threads.filter((thread) => pins.has(thread));
+      push("pinned", pinned, { variant: "card", snoozed: false, pinned: true });
+      push(
+        "active",
+        threads.filter((thread) => !pins.has(thread)),
+        { variant: "card", snoozed: false, pinned: false },
+      );
+    }
   } else {
-    push("active", orderedActive, { variant: "card", snoozed: false, pinned: false });
+    push("pinned", orderedPinned, { variant: "card", snoozed: false, pinned: true });
+    if (projectFolders !== null) {
+      const built = buildProjectFolderSections({
+        projectFolders,
+        activeThreads: orderedActive,
+        startIndex: items.length,
+        selectedThreadKey,
+      });
+      folders = built.folders;
+      push("active", built.visibleThreads, { variant: "folder", snoozed: false, pinned: false });
+    } else {
+      push("active", orderedActive, { variant: "card", snoozed: false, pinned: false });
+    }
   }
   const workingShelfHeaderIndex = shelves.workingCount > 0 ? items.length : null;
   push(
@@ -1485,6 +1509,7 @@ export function buildThreadListItems(input: {
   return {
     items,
     projectFolders: folders,
+    ...(priority ? { priorityHeaders } : {}),
     hiddenSettledCount: shelves.hiddenSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,
     workingCount: shelves.workingCount,

@@ -13,7 +13,7 @@ import {
   findSidebarRowToken,
   insertSidebarRowSpacer,
   isDefaultSidebarRowLayout,
-  MOBILE_DEFAULT_STORED_LAYOUT,
+  sidebarRowDefaults,
   moveSidebarRowToken,
   resolveSidebarRowLayout,
   setSidebarRowLineKept,
@@ -205,17 +205,18 @@ export function ThreadRowsScreen() {
       choices: THREAD_SWIPE_ACTIONS.filter((id) => id !== swipes.full),
     },
   ] as const;
-  const layout = resolveSidebarRowLayout(preferences.threadRowLayout, MOBILE_DEFAULT_STORED_LAYOUT);
+  const defaults = sidebarRowDefaults(theme.themeId, "mobile");
+  const layout = resolveSidebarRowLayout(preferences.threadRowLayout, defaults);
   const rowLayout = withoutSidebarRowItem(layout, "terminals");
-  const isDefault = isDefaultSidebarRowLayout(layout, MOBILE_DEFAULT_STORED_LAYOUT);
+  const isDefault = isDefaultSidebarRowLayout(layout, defaults);
   const sameHeight = layout.keepLines.length > 0;
 
   const edit = (change: (current: SidebarRowLayout) => SidebarRowLayout) => {
     const saved = readPreferences();
-    const current = resolveSidebarRowLayout(saved.threadRowLayout, MOBILE_DEFAULT_STORED_LAYOUT);
+    const current = resolveSidebarRowLayout(saved.threadRowLayout, defaults);
     const next = change(current);
     void savePreferences({
-      threadRowLayout: storedSidebarRowLayout(next, MOBILE_DEFAULT_STORED_LAYOUT),
+      threadRowLayout: storedSidebarRowLayout(next, defaults),
       threadRowLayoutSetAt: sidebarRowLayoutEditedAt(
         saved.threadRowLayoutSetAt,
         new Date().toISOString(),

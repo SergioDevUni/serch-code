@@ -396,6 +396,7 @@ export interface ThreadRowContext {
   readonly pinningSupported: boolean;
   readonly autoSettleOptOutSupported: boolean;
   readonly titleRegenerationSupported: boolean;
+  readonly priority?: boolean;
   readonly reorderSupported: boolean;
   readonly searchMatch: EnvironmentThreadSearchMatch | undefined;
   readonly searchQuery: string;
@@ -2042,20 +2043,27 @@ function threadRowMenu(input: {
     title: m(msg("Arrange threads")),
     image: "line.3.horizontal",
   };
-  const reorder: RowMenuAction[] = context.reorderSupported
-    ? [
-        arrangeAction,
-        { id: "move-up", title: m(msg("Move up")), image: "arrow.up", disabled: !input.canMoveUp },
-        {
-          id: "move-down",
-          title: m(msg("Move down")),
-          image: "arrow.down",
-          disabled: !input.canMoveDown,
-        },
-      ]
-    : context.pinningSupported
-      ? [arrangeAction]
-      : [];
+  const reorder: RowMenuAction[] = context.priority
+    ? []
+    : context.reorderSupported
+      ? [
+          arrangeAction,
+          {
+            id: "move-up",
+            title: m(msg("Move up")),
+            image: "arrow.up",
+            disabled: !input.canMoveUp,
+          },
+          {
+            id: "move-down",
+            title: m(msg("Move down")),
+            image: "arrow.down",
+            disabled: !input.canMoveDown,
+          },
+        ]
+      : context.pinningSupported
+        ? [arrangeAction]
+        : [];
   const pin: RowMenuAction[] = context.pinningSupported
     ? [
         thread.pinnedAt != null

@@ -1,3 +1,4 @@
+import { REFERENCE_ACCENTS } from "@t3tools/client-runtime/reference-family";
 import {
   collectComposerModelMentions,
   formatComposerModelMention,
@@ -25,7 +26,7 @@ const SKILL_SIGN = /\p{Sc}[A-Za-z0-9]/u;
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // apps/mobile's accents (lib/composerChipPresentation.ts, lib/contextChipIcons.generated.ts).
-export const SKILL_CHIP_ACCENT = "#b261be";
+export const SKILL_CHIP_ACCENT = REFERENCE_ACCENTS.skill;
 // Paths in the markdown module's `icons` folder once scripts/vendor.sh copies apps/mobile's
 // `context-chip-icons` there; until then the renderer draws these chips without a glyph.
 const SKILL_CHIP_ICON = "context-chip-icons/skill.png";
@@ -205,7 +206,7 @@ export function mentionLinksJson(
   }
   for (const model of models) {
     const chip = Object.hasOwn(PROVIDER_CHIPS, model.driver) ? PROVIDER_CHIPS[model.driver] : null;
-    const color = look.color(chip?.accent);
+    const color = look.color(REFERENCE_ACCENTS.model);
     entries.push({
       url: model.source,
       color,

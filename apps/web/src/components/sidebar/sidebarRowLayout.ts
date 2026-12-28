@@ -1,6 +1,25 @@
+import { sidebarRowDefaults } from "@t3tools/client-runtime/thread-row-layout";
+import { useTheme, getThemeSnapshot } from "../../hooks/useTheme";
+import { resolveThemeHalf } from "../../themePalette";
 import type { SidebarRowToken } from "@t3tools/client-runtime/thread-row-layout";
 
 export * from "@t3tools/client-runtime/thread-row-layout";
+
+function defaultsForTheme({
+  theme,
+  themeHalves,
+  resolvedTheme,
+}: Pick<ReturnType<typeof getThemeSnapshot>, "theme" | "themeHalves" | "resolvedTheme">) {
+  return sidebarRowDefaults(resolveThemeHalf(theme, themeHalves, resolvedTheme), "web");
+}
+
+export function useSidebarRowDefaults() {
+  return defaultsForTheme(useTheme());
+}
+
+export function currentSidebarRowDefaults() {
+  return defaultsForTheme(getThemeSnapshot());
+}
 
 const SHARED_TEXT_CLASS_NAME = "min-w-0 max-w-max basis-0 grow-[100]";
 

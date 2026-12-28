@@ -1,3 +1,4 @@
+import { RecordingDiscard } from "./recordingDiscard.ts";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -12,6 +13,30 @@ import {
 import { msg, mSource } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import { VoiceTranscriptionError, type PreparedVoiceTranscription } from "./transcription.ts";
+
+it("only confirms long user discards and ignores stale or repeated choices", () => {
+  const guard = new RecordingDiscard<string>();
+  const cancel = vi.fn();
+  const id = guard.begin();
+  guard.request(id, 9999, "first", cancel);
+  expect(cancel).toHaveBeenCalledOnce();
+  const next = guard.begin();
+  guard.request(next, 10000, "second", cancel);
+  const stale = guard.read()!;
+  expect(stale.elapsedSeconds).toBe(10);
+  guard.end(next);
+  expect(guard.read()).toBeNull();
+  const last = guard.begin();
+  guard.request(last, 11000, "third", cancel);
+  stale.respond(true);
+  guard.read()!.respond(false);
+  expect(cancel).toHaveBeenCalledOnce();
+  guard.request(last, 12000, "third", cancel);
+  const prompt = guard.read()!;
+  prompt.respond(true);
+  prompt.respond(true);
+  expect(cancel).toHaveBeenCalledTimes(2);
+});
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

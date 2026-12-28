@@ -1,4 +1,4 @@
-import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
+import { ALL_BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -378,7 +378,7 @@ describe("theme files", () => {
 });
 
 it("keeps context levels distinct from the track in both appearances and with a faint custom accent", () => {
-  for (const theme of BUILT_IN_THEMES) {
+  for (const theme of ALL_BUILT_IN_THEMES) {
     for (const appearance of ["light", "dark"] as const) {
       const colors = getThemeColorsForMode(theme, appearance);
       if (!colors) continue;

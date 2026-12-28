@@ -1,3 +1,4 @@
+export { RecordingDiscard } from "./recordingDiscard.ts";
 export {
   VoiceInputController,
   resolveVoiceInputState,

@@ -9,7 +9,6 @@ import type { MessageResolver } from "./i18n/messages";
 import {
   canonicalizeThemeDefinition as canonicalizeSharedThemeDefinition,
   createVividThemeColors,
-  formatThemeColorNumber,
   getDefaultThemeColors,
   getStandardThemeColors,
   isThemeColor,
@@ -43,7 +42,7 @@ import {
   type ThemeFile,
 } from "@t3tools/shared/themeFile";
 import {
-  BUILT_IN_THEMES,
+  ALL_BUILT_IN_THEMES,
   EMBER_THEME,
   GROVE_THEME,
   IRIS_THEME,
@@ -482,17 +481,6 @@ function getStandardPaintedThemeColors(appearance: ThemeAppearance): ThemeColors
   return { ...getStandardThemeColors(appearance), ...STANDARD_WEB_PAINTED_COLORS[appearance] };
 }
 
-/** A chip kind's per-theme contrast-solved lightness with `color`'s hue and chroma. */
-export function contextChipAccentWithHueOf(
-  kind: ContextChipAccentKind,
-  color: string,
-): string | null {
-  const parsed = parseThemeColor(color);
-  if (!parsed) return null;
-  const { C, h } = parsed.color;
-  return `oklch(from var(${contextChipColorVariable(kind)}) l ${formatThemeColorNumber(C, 4)} ${formatThemeColorNumber(h, 2)})`;
-}
-
 const CONTEXT_CHIP_CONTRAST = 5;
 const CONTEXT_CHIP_MESSAGE_VARIABLE = "--context-chip-message";
 const CONTEXT_CHIP_INVALID_VARIABLE = "--context-chip-invalid";
@@ -523,14 +511,19 @@ function contextChipVariables(colors: ThemeColors): Readonly<Record<string, stri
     ),
     [CONTEXT_CHIP_INVALID_VARIABLE, colors.errorForeground],
   ];
-  const variables: Record<string, string> = Object.fromEntries(
-    accents.flatMap(([variable, accent]) => {
+  const solvedAccents = new Map<string, string>();
+  const variables: Record<string, string> = {};
+  for (const [variable, accent] of accents) {
+    let hex = solvedAccents.get(accent);
+    if (hex === undefined) {
       const parsed = parseThemeColor(accent);
-      if (!parsed) return [];
+      if (!parsed) continue;
       const solved = solveOklchLightness(parsed.color, surfaces, minContrast, direction);
-      return [[variable, themeRgbToHexColor(themeOklchToRgb(solved))]];
-    }),
-  );
+      hex = themeRgbToHexColor(themeOklchToRgb(solved));
+      solvedAccents.set(accent, hex);
+    }
+    variables[variable] = hex;
+  }
   if (!messageMatchesCanvas) variables[CONTEXT_CHIP_MESSAGE_VARIABLE] = colors.messageForeground;
   return variables;
 }
@@ -569,7 +562,7 @@ function applyContextVariables(root: HTMLElement, colors: ThemeColors): void {
   }
 }
 
-const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = BUILT_IN_THEMES;
+const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = ALL_BUILT_IN_THEMES;
 
 export function getThemeDefinition(theme: ThemePreference): ThemeDefinition | null {
   const themeId = themeIdFromPreference(theme);

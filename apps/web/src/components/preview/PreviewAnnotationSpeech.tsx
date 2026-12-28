@@ -117,7 +117,7 @@ export function PreviewAnnotationSpeech({
       try {
         await previewBridge?.annotationVoice.update({ ...voice, draft: nextDraft });
       } catch (error) {
-        current.current.speech.cancel();
+        current.current.speech.bindRecording().cancel();
         toastManager.add({
           type: "error",
           title: gt`Could not update annotation voice input`,

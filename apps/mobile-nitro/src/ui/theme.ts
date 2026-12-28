@@ -183,6 +183,7 @@ function buildTheme(themeId: ThemeId, appearance: MobileThemeAppearance) {
   const clerk = getMobileThemeVariables(DEFAULT_MOBILE_THEME_ID, appearance);
   return {
     /** Every theme variable, for roles with no name here (the markdown palette). */
+    themeId,
     variables: v,
     clerkPage: clerk["--color-sheet-solid"],
     clerkForeground: clerk["--color-foreground"],

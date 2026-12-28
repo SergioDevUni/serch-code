@@ -1,0 +1,66 @@
+@font-face {
+  font-family: "Geist Mono";
+  src: url("./assets/GeistMono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root:is([data-theme-id="serch-horizon"], [data-theme-id="serch-horizon-planet"]) {
+  --horizon-line: color-mix(in srgb, var(--app-theme-text) 7%, transparent);
+  --horizon-shadow: 0 12px 34px -10px rgb(12 13 15 / 14%);
+  &.dark {
+    --horizon-shadow: 0 12px 34px -6px rgb(0 0 0 / 65%);
+  }
+
+  @media (min-width: 48rem) {
+    --sidebar-two-line-title-first-height: 3.75rem;
+
+    [data-slot="sidebar-wrapper"] {
+      background-color: var(--app-theme-sidebar);
+    }
+
+    [data-slot="sidebar-inset"] {
+      height: calc(100dvh - 12px);
+      margin-block: 6px;
+      margin-inline-end: 6px;
+      border-radius: 12px;
+      box-shadow: 0 0 0 1px var(--horizon-line);
+      overflow: clip;
+    }
+
+    [data-sidebar-state="collapsed"] [data-slot="sidebar-inset"] {
+      margin-inline-start: 6px;
+    }
+
+    [data-two-line-title-first] {
+      padding-block: 0.6875rem;
+    }
+  }
+
+  [data-slot="composer-shell"] {
+    --chat-composer-outline: var(--horizon-line);
+    border-radius: 16px;
+    box-shadow: var(--horizon-shadow);
+  }
+}
+
+:root[data-theme-id="serch-horizon-planet"] {
+  --horizon-planet-image: url("./assets/horizon-planet-light.webp");
+  &.dark {
+    --horizon-planet-image: url("./assets/horizon-planet-dark.webp");
+  }
+  [data-workspace-area="conversation"] {
+    isolation: isolate;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: var(--horizon-planet-image) center bottom / cover no-repeat;
+    }
+  }
+  .messages-timeline-scroll {
+    background-color: transparent;
+  }
+}

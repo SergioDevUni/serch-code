@@ -1,12 +1,15 @@
 import * as Cause from "effect/Cause";
+import * as Atom from "effect/reactivity/Atom";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
   childThreadInputs: [] as EnvironmentThreadShell[],
+  approvals: null as Atom.Atom<readonly ChildThreadApproval[]> | null,
   switchRef: (async () => undefined) as (input: unknown) => Promise<unknown>,
   threadActions: {} as Record<string, unknown>,
 }));
@@ -38,12 +41,23 @@ vi.mock(import("../../state/entities"), async (importOriginal) => ({
   useChildThreadInputs: (() => state.childThreadInputs) as never,
 }));
 
+vi.mock(import("../../state/threads"), async (importOriginal) => {
+  const threads = await importOriginal();
+  return {
+    ...threads,
+    childThreadApprovalsAtom: (ref) => state.approvals ?? threads.childThreadApprovalsAtom(ref),
+  };
+});
+
 import { render } from "../../../test/render";
 import { useThreadLifecycle } from "./useThreadLifecycle";
+import { projectThreadStatus, ThreadStatusPill } from "./ThreadStatusPill";
+import { ComposerBannerStack } from "./ComposerBannerStack";
 
 const environmentId = EnvironmentId.make("environment:test");
 
 function setup() {
+  state.approvals = null;
   state.childThreadInputs = [];
   state.switchRef = async () => undefined;
   state.threadActions = {};
@@ -65,6 +79,38 @@ function threadInput(threadId: string, branch: string) {
 
 type ThreadInput = ReturnType<typeof threadInput>;
 type Shortcuts = ReturnType<typeof useThreadLifecycle>["shortcuts"];
+
+it("keeps only uncovered child requests in the status when the parent shows a decision card", async () => {
+  setup();
+  const parent = threadInput("parent", "main");
+  const id = ThreadId.make("child");
+  const remote = EnvironmentId.make("remote");
+  state.childThreadInputs = [
+    { id, environmentId, title: "Local", hasPendingApprovals: true, lineage: {} },
+    { id, environmentId: remote, title: "Remote", hasPendingApprovals: true, lineage: {} },
+    {
+      id: ThreadId.make("question"),
+      environmentId,
+      title: "Question",
+      hasPendingApprovals: false,
+      lineage: {},
+    },
+  ] as EnvironmentThreadShell[];
+  state.approvals = Atom.make<readonly ChildThreadApproval[]>([
+    { thread: scopeThreadRef(environmentId, id), title: "Local", approval: {} as never },
+  ]);
+  await using screen = await render(
+    <RestoreBranchHarness
+      thread={parent}
+      currentRouteThreadKeyRef={{ current: parent.routeThreadKey }}
+      refreshGitStatus={() => undefined}
+      focusComposer={() => undefined}
+    />,
+  );
+  await expect.element(screen.getByRole("button", { name: "Local" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Remote" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Question", exact: true })).toBeVisible();
+});
 
 it.each([
   { remote: true, approval: false, link: "Open question" },
@@ -322,3 +368,92 @@ it.each([{ switchThread: false, resets: 1 }])(
     expect(resetLocalDispatch).toHaveBeenCalledTimes(resets);
   },
 );
+
+it("keeps competing send actions visible and routes secondary work through the disclosure", async () => {
+  const stop = vi.fn();
+  const cancel = vi.fn();
+  const work = {
+    id: "work",
+    icon: null,
+    title: "Tests",
+    actions: (
+      <button type="button" onClick={stop}>
+        Stop
+      </button>
+    ),
+  };
+  const held = {
+    id: "held-composer-send",
+    variant: "info",
+    icon: null,
+    title: "Sending",
+    actions: (
+      <button type="button" onClick={cancel}>
+        Cancel
+      </button>
+    ),
+  } as const;
+  const attention = { id: "request", icon: null, title: "Review required" };
+  const display = projectThreadStatus([held], attention, work, null);
+  if (!display?.pill) throw new Error("Expected an approval pill");
+  await using screen = await render(
+    <>
+      <ThreadStatusPill status={display.pill} />
+      <ComposerBannerStack items={display.banners} />
+    </>,
+  );
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("Review required");
+  await screen.getByRole("button", { name: "Cancel" }).click();
+  expect(cancel).toHaveBeenCalledOnce();
+  const trigger = screen.getByRole("button", { name: /1 more/ });
+  await trigger.click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  expect(stop).toHaveBeenCalledOnce();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect.element(trigger).toHaveFocus();
+});
+
+it("keeps keyboard focus when a secondary action removes its row and then the disclosure", async () => {
+  const work = {
+    id: "work",
+    icon: null,
+    title: "Tests",
+    actions: <button type="button">Stop</button>,
+  };
+  const goal = {
+    id: "goal",
+    icon: null,
+    title: "Goal",
+    actions: <button type="button">Clear</button>,
+  };
+  const attention = { id: "attention", icon: null, title: "Review required" };
+  function view(count: number) {
+    const display = projectThreadStatus(
+      [],
+      attention,
+      count === 2 ? work : null,
+      count > 0 ? goal : null,
+    );
+    return (
+      <div data-chat-composer-stack="">
+        {display?.pill ? <ThreadStatusPill status={display.pill} /> : null}
+        <textarea data-testid="composer-editor" aria-label="Message" />
+      </div>
+    );
+  }
+  await using screen = await render(view(2));
+  await screen.getByRole("button", { name: /2 more/ }).click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await screen.rerender(view(1));
+  const trigger = screen.getByRole("button", { name: /1 more/ });
+  await expect.element(trigger).toHaveFocus();
+  if (trigger.element().getAttribute("aria-expanded") !== "true") await trigger.click();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await screen.rerender(view(0));
+  const editor = screen.getByRole("textbox");
+  await expect.element(editor).toHaveFocus();
+  await screen.rerender(view(2));
+  await screen.rerender(view(0));
+  await expect.element(editor).toHaveFocus();
+});

@@ -551,6 +551,11 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset recover continue")],
   },
   {
+    id: "priority-sidebar",
+    title: msg("Priority sidebar"),
+    to: "/settings/general",
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",

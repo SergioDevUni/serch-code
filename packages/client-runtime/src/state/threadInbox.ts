@@ -32,16 +32,32 @@ export function isThreadRunWorking(thread: WorkingThreadInput): boolean {
   if (thread.pendingSubagentRequest != null) return false;
   if (thread.remoteWorking) return true;
   if (!threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "idle") return false;
+  return !hasReadyThreadPlan(thread);
+}
+
+export function hasReadyThreadPlan(
+  thread: Pick<
+    WorkingThreadInput,
+    | "latestRun"
+    | "interactionMode"
+    | "hasActionableProposedPlan"
+    | "runtime"
+    | "hasPendingUserInput"
+  >,
+) {
   const run = thread.latestRun;
-  const runSettled =
-    run !== null &&
+  return (
+    thread.interactionMode === "plan" &&
+    thread.hasActionableProposedPlan &&
+    !thread.hasPendingUserInput &&
+    run != null &&
     run.status !== "preparing" &&
     run.status !== "queued" &&
     run.status !== "starting" &&
     run.status !== "running" &&
     run.status !== "waiting" &&
-    thread.runtime?.activeRunId !== run.runId;
-  return !(thread.interactionMode === "plan" && thread.hasActionableProposedPlan && runSettled);
+    thread.runtime?.activeRunId !== run.runId
+  );
 }
 
 /**

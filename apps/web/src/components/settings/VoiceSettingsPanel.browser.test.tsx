@@ -139,7 +139,7 @@ it.each([{ cpu: null, accelerated: 2.1 }])(
       },
     };
     const cpuBenchmark = `Speed: ${secondsPer30s.cpu === undefined ? "update server for this benchmark" : secondsPer30s.cpu === null ? "not benchmarked" : `${secondsPer30s.cpu} s / 30 s`}`;
-    const gpuBenchmark = `Speed: ${secondsPer30s.accelerated === null ? "not benchmarked" : `${secondsPer30s.accelerated} s / 30 s`}`;
+    const gpuBenchmark = `Speed: ${secondsPer30s.accelerated === null ? "not benchmarked" : `${secondsPer30s.accelerated.toLocaleString()} s / 30 s`}`;
     const fetch = globalThis.fetch;
     using _network = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, window.location.href);
@@ -330,7 +330,12 @@ it("tests the selected model after download and preserves its transcript across 
           submitAfterDictation: () => {},
           stop: async () => {},
           prewarm: () => {},
-          bindRecording: () => ({ stop: async () => {}, cancel: () => {} }),
+          bindRecording: () => ({
+            stop: async () => {},
+            cancel: () => {},
+            requestDiscard: () => {},
+          }),
+          requestDiscard: undefined,
           cancel: () => {},
           skipPostProcessing: () => {},
         }),
@@ -492,7 +497,12 @@ it("treats a silent model test as a quiet note, not an error to retry", async ()
             submitAfterDictation: () => {},
             stop: async () => {},
             prewarm: () => {},
-            bindRecording: () => ({ stop: async () => {}, cancel: () => {} }),
+            bindRecording: () => ({
+              stop: async () => {},
+              cancel: () => {},
+              requestDiscard: () => {},
+            }),
+            requestDiscard: undefined,
             cancel: () => setState(idle),
             skipPostProcessing: () => {},
           };
@@ -517,6 +527,7 @@ it("treats a silent model test as a quiet note, not an error to retry", async ()
 });
 
 it("loads relay models using the server tier", async () => {
+  using _languages = vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US"]);
   const target = new RelayConnectionTarget({
     environmentId: EnvironmentId.make("voice-relay"),
     label: "MacBook Pro",

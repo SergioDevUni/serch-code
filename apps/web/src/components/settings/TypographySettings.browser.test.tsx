@@ -79,7 +79,7 @@ describe("TypographySection", () => {
     using _storage = setup(null);
     await using screen = await render(<TypographySection />);
     using _timers = fakeTimers();
-    const input = screen.getByRole("textbox", { name: "Interface font family" });
+    const input = screen.getByRole("combobox", { name: "Interface font family" });
     const resetButton = screen.getByRole("button", { name: "Reset interface font to default" });
 
     const initialSettings = state.settings;

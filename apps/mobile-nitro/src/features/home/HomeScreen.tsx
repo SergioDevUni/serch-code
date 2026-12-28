@@ -17,6 +17,7 @@ import {
   threadGroupHeadingsEqual,
   threadListInboxReturns,
   threadListLayoutTime,
+  togglePrioritySection,
   type ProjectFolderDot,
   type ThreadListGroupHeading,
   type ThreadListProjectFolders,
@@ -73,7 +74,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { createThreadRowProviderInstanceResolver } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
-  MOBILE_DEFAULT_STORED_LAYOUT,
+  sidebarRowDefaults,
   resolveSidebarRowLayout,
   withoutSidebarRowItem,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -104,6 +105,7 @@ import {
   View,
 } from "nitro-ui-renderer";
 
+import { useSerchLabels } from "../../i18n/serch.ts";
 import { useMessages } from "../../i18n/messages.ts";
 import { useIsFocused } from "../../lib/screenState.ts";
 import {
@@ -130,6 +132,8 @@ import {
   useOlderSettledShelfGrowth,
 } from "../../state/olderSettledShelf.ts";
 import type { Preferences } from "../../state/preferences.logic.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { chatsVisibleAtom } from "../../state/serchAttention.ts";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import {
   environmentOperateScopesAtom,
@@ -173,7 +177,12 @@ import {
   openNewChatWithDraft,
   useSelectedSplitDetail,
 } from "../../navigation/rootNavigation.ts";
-import { selectSplitDetail, useIsSplitExpanded, useSplitRole } from "../../navigation/splitView.ts";
+import {
+  useOptionalSplitView,
+  selectSplitDetail,
+  useIsSplitExpanded,
+  useSplitRole,
+} from "../../navigation/splitView.ts";
 import {
   type HardwareKeyboardCommand,
   nextEnvironmentId,
@@ -218,6 +227,12 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 // Card and slim rows are different view trees; separate cell types let UIKit reuse a cell that
 // already holds the right one, so React updates it instead of rebuilding it mid-scroll.
 type Rows = {
+  priority: {
+    readonly label: string;
+    readonly expanded: boolean;
+    readonly sidebarPane: boolean;
+    readonly onToggle: () => void;
+  };
   shelfGap: null;
   chips: { readonly groups: ReadonlyArray<FilterGroup | ChipButton> };
   group: Parameters<typeof ThreadGroupHeader>[0] & { readonly sidebarPane: boolean };
@@ -273,6 +288,7 @@ const SHELF_PREFERENCE = {
 } as const;
 
 const chatRenderers: ListRenderers<Rows> = {
+  priority: ({ item }) => <ShelfHeader {...item.data} />,
   shelfGap: ({ item }) => <View layout={{ height: item.height }} />,
   chips: ({ item }) => <MenuChips groups={item.data.groups} inset={20} />,
   group: ({ item }) => <ThreadGroupHeader {...item.data} />,
@@ -364,6 +380,7 @@ function measureChatRows(
   }
   const renderers: ListRenderers<Rows> = {
     ...chatRenderers,
+    priority: measured("priority"),
     chips: measured("chips"),
     group: measured("group"),
     thread: measured("thread"),
@@ -398,6 +415,10 @@ function threadRowCellType(
 }
 
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
+  priority: (a, b) =>
+    a.data.label === b.data.label &&
+    a.data.expanded === b.data.expanded &&
+    a.data.sidebarPane === b.data.sidebarPane,
   shelfGap: () => true,
   chips: (left, right) => left.key === right.key,
   group: (left, right) =>
@@ -555,7 +576,8 @@ function observeInbox(
 }
 
 const tracksInboxReturns = (preferences: Preferences) =>
-  preferences.workingShelfEnabled && !preferences.boringSidebarEnabled;
+  preferences.workingShelfEnabled &&
+  (preferences.serchPrioritySidebar || !preferences.boringSidebarEnabled);
 
 /**
  * Covered Chats holds its rows, but a thread's place in the inbox is set when it is seen to stop
@@ -647,6 +669,13 @@ function ChatsContent() {
   const splitRole = useSplitRole();
   const splitExpanded = useIsSplitExpanded();
   const inSidebar = splitRole === "sidebar" && splitExpanded;
+  const split = useOptionalSplitView();
+  const chatsVisible = focused && (!inSidebar || split?.displayMode !== "detailOnly");
+  useLayoutEffect(() => {
+    if (!chatsVisible) return;
+    appAtomRegistry.set(chatsVisibleAtom, true);
+    return () => appAtomRegistry.set(chatsVisibleAtom, false);
+  }, [chatsVisible]);
   // Split views keep the thread open beside the list, so nothing marks the end of reading it.
   const listAlone = focused && !inSidebar;
   // Asks the store for its rating sheet when a finished thread closes; drops the ask if covered.
@@ -886,7 +915,9 @@ function ChatsContent() {
   const now = useThreadListNow(threads, focused);
   const layoutTime = threadListLayoutTime({ threads, now, searchQuery: query });
   const workingShelfEnabled = preferences.workingShelfEnabled;
-  const boringSidebarEnabled = preferences.boringSidebarEnabled;
+  const priorityLabels = useSerchLabels();
+  const priority = preferences.serchPrioritySidebar;
+  const boringSidebarEnabled = !priority && preferences.boringSidebarEnabled;
   const activeReorderDisabled = workingShelfEnabled || boringSidebarEnabled;
   const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
   const { projectFolders, folderScopeByKey } = useMemo(() => {
@@ -932,9 +963,11 @@ function ChatsContent() {
     activeReorderEnvironmentIds,
   } = listEnvironments;
   const moveAvailability = useMemo(() => {
-    const sections = activeReorderDisabled
-      ? (["pinned"] as const)
-      : (["pinned", "active"] as const);
+    const sections = priority
+      ? []
+      : activeReorderDisabled
+        ? (["pinned"] as const)
+        : (["pinned", "active"] as const);
     return new Map(
       sections.flatMap((section) => [
         ...computeThreadMoveAvailability({
@@ -953,6 +986,7 @@ function ChatsContent() {
       ]),
     );
   }, [
+    priority,
     activeReorderDisabled,
     threads,
     pinReorderEnvironmentIds,
@@ -1005,6 +1039,8 @@ function ChatsContent() {
   const layout = useMemo(
     () =>
       buildThreadListItems({
+        serchPrioritySidebar: priority,
+        collapsedPrioritySections: preferences.collapsedPrioritySections,
         pendingOrder,
         threads,
         environmentId: environmentFilter === "all" ? null : environmentFilter,
@@ -1030,6 +1066,8 @@ function ChatsContent() {
         unloadedSettledCount,
       }),
     [
+      priority,
+      preferences.collapsedPrioritySections,
       pendingOrder,
       threads,
       environmentFilter,
@@ -1263,13 +1301,14 @@ function ChatsContent() {
     () => createThreadRowProviderInstanceResolver(providersByEnvironmentId),
     [providersByEnvironmentId],
   );
+  const defaults = sidebarRowDefaults(theme.themeId, "mobile");
   const threadRowLayout = useMemo(
     () =>
       withoutSidebarRowItem(
-        resolveSidebarRowLayout(preferences.threadRowLayout, MOBILE_DEFAULT_STORED_LAYOUT),
+        resolveSidebarRowLayout(preferences.threadRowLayout, defaults),
         "terminals",
       ),
-    [preferences.threadRowLayout],
+    [preferences.threadRowLayout, defaults],
   );
   const syncingEnvironmentIds = useAtomValueWhileVisible(staleThreadRowEnvironmentIdsAtom, focused);
   const contextFor = useCallback(
@@ -1303,9 +1342,12 @@ function ChatsContent() {
           listEnvironments.autoSettleOptOutEnvironmentIds.has(environmentId),
         titleRegenerationSupported:
           listEnvironments.titleRegenerationEnvironmentIds.has(environmentId),
-        reorderSupported: pinned
-          ? pinReorderEnvironmentIds.has(environmentId)
-          : !activeReorderDisabled && activeReorderEnvironmentIds.has(environmentId),
+        priority,
+        reorderSupported: priority
+          ? false
+          : pinned
+            ? pinReorderEnvironmentIds.has(environmentId)
+            : !activeReorderDisabled && activeReorderEnvironmentIds.has(environmentId),
         searchMatch,
         // Only rows that show the query get it, so a new one does not render the others.
         searchQuery: searchMatch ? rowSearchQuery : "",
@@ -1332,6 +1374,7 @@ function ChatsContent() {
       resolveProviderInstance,
       settlementEnvironmentIds,
       snoozeEnvironmentIds,
+      priority,
       pinReorderEnvironmentIds,
       activeReorderDisabled,
       activeReorderEnvironmentIds,
@@ -1624,6 +1667,25 @@ function ChatsContent() {
         });
       }
     }
+    // Insert from the end so adjacent collapsed sections can share a row position.
+    for (const { section, collapsed, index } of layout.priorityHeaders?.toReversed() ?? []) {
+      listRows.splice(pendingTasks.length + index, 0, {
+        type: "priority",
+        key: `priority:${section}`,
+        data: {
+          label: priorityLabels[section],
+          expanded: !collapsed,
+          sidebarPane: inSidebar,
+          onToggle: () =>
+            void savePreferences({
+              collapsedPrioritySections: togglePrioritySection(
+                readPreferences().collapsedPrioritySections,
+                section,
+              ),
+            }),
+        },
+      });
+    }
     if (listRows.length === 0)
       listRows.push({
         type: "empty",
@@ -1678,6 +1740,9 @@ function ChatsContent() {
     rowChipsKey,
     rowChips,
     gap,
+    layout.priorityHeaders,
+    pendingTasks.length,
+    priorityLabels,
     items,
     jumpHintByKey,
     contextFor,

@@ -11,6 +11,16 @@ import {
 
 describe("decodePreferences", () => {
   it("defaults a missing or unreadable file", () => {
+    expect(decodePreferences(undefined).serchPrioritySidebar).toBe(false);
+    expect(
+      decodePreferences('{"collapsedPrioritySections":["working","working","invalid",null]}')
+        .collapsedPrioritySections,
+    ).toEqual(["working"]);
+    expect(decodePreferences('{"serchPrioritySidebar":"true"}').serchPrioritySidebar).toBe(false);
+    expect(
+      decodePreferences(encodePreferences({ ...DEFAULT_PREFERENCES, serchPrioritySidebar: true }))
+        .serchPrioritySidebar,
+    ).toBe(true);
     expect(DEFAULT_PREFERENCES.streamingHapticsEnabled).toBe(false);
     expect(DEFAULT_PREFERENCES.resizeImageAttachments).toBe(true);
     expect(decodePreferences(undefined)).toEqual(DEFAULT_PREFERENCES);
@@ -103,6 +113,8 @@ describe("decodePreferences", () => {
           projectEnvironmentId: EnvironmentId.make("env-1"),
         },
       ],
+      serchPrioritySidebar: true,
+      collapsedPrioritySections: ["needsYou", "idle"],
       workingShelfEnabled: false,
       boringSidebarEnabled: true,
       labsWarningAccepted: true,
@@ -160,6 +172,14 @@ describe("decodePreferences", () => {
       usageLimitsShowUsed: true,
     } as const;
     expect(decodePreferences(encodePreferences(preferences))).toEqual(preferences);
+    const horizon = {
+      ...preferences,
+      lightThemeId: "serch-horizon",
+      darkThemeId: "serch-horizon-planet",
+      fontId: "geist-mono",
+      monoFontId: "geist-mono",
+    } as const;
+    expect(decodePreferences(encodePreferences(horizon))).toEqual(horizon);
   });
 });
 

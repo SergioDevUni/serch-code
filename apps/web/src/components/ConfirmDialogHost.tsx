@@ -1,6 +1,7 @@
-import { msg, T, useMessages } from "gt-react";
-import { useSyncExternalStore } from "react";
+import { msg, T, useGT, useMessages } from "gt-react";
+import { useEffect, useSyncExternalStore } from "react";
 
+import { recordingDiscard } from "../speech/recordingDiscard";
 import { confirmDialogsFor } from "../confirmDialog";
 import { useOwnerWindow } from "../lib/ownerWindow";
 import {
@@ -59,6 +60,58 @@ export function resolveConfirmDialogCopy(
 }
 
 export function ConfirmDialogHost() {
+  const gt = useGT();
+  const view = useOwnerWindow();
+  const prompt = useSyncExternalStore(
+    recordingDiscard.subscribe,
+    recordingDiscard.read,
+    recordingDiscard.read,
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- release the shared recording prompt when its popout unmounts
+  useEffect(
+    () => () => {
+      const current = recordingDiscard.read();
+      if (current?.owner === view) current.respond(false);
+    },
+    [view],
+  );
+  const shown = prompt?.owner === view ? prompt : null;
+  return (
+    <>
+      <QueuedConfirmDialog />
+      {shown ? (
+        <AlertDialog
+          key={shown.recordingId}
+          open
+          onOpenChange={(open) => {
+            if (!open) shown.respond(false);
+          }}
+        >
+          <AlertDialogPopup>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {gt`Discard ${{ seconds: shown.elapsedSeconds }} seconds of audio?`}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                <T>Recording continues while you decide.</T>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogClose render={<Button variant="outline" />}>
+                <T>Keep recording</T>
+              </AlertDialogClose>
+              <Button variant="destructive" onClick={() => shown.respond(true)}>
+                <T>Discard</T>
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
+      ) : null}
+    </>
+  );
+}
+
+function QueuedConfirmDialog() {
   const m = useMessages();
   const queue = confirmDialogsFor(useOwnerWindow());
   const state = useSyncExternalStore(queue.subscribe, queue.read, queue.read);

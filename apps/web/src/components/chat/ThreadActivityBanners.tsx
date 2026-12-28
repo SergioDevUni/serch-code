@@ -140,14 +140,18 @@ export function goalNowItem(
     driver: input.driver,
     busy: isWorking,
   });
+  const title =
+    presentation.usage === null
+      ? presentation.title
+      : `${presentation.title} · ${presentation.usage}`;
   return {
     id: `goal:${input.threadId}`,
     icon: <TargetIcon />,
+    expandedTitle: title,
     title: (
       <Popover>
         <PopoverTrigger openOnHover render={<InlineButton />}>
-          {presentation.title}
-          {presentation.usage === null ? null : ` · ${presentation.usage}`}
+          {title}
         </PopoverTrigger>
         <PopoverPopup
           side="top"
@@ -290,8 +294,9 @@ function backgroundWorkNowItem(
       taskId: task.taskId,
       kind: task.kind,
       label:
-        item?.type === "command_execution" && commandDisplayText(item.input) === task.label ? (
-          <span className="font-mono in-data-[slot=popover-popup]:whitespace-pre-wrap">
+        (item?.type === "command_execution" && commandDisplayText(item.input) === task.label) ||
+        (task.kind === "command" && presentation.items.length > 1) ? (
+          <span dir="ltr" className="font-mono in-data-[slot=popover-popup]:whitespace-pre-wrap">
             {task.label}
           </span>
         ) : task.label.includes("\n") ? (
@@ -357,14 +362,24 @@ function backgroundWorkNowItem(
         </Fragment>
       ))
     ),
-    actions: (
-      <>
-        {startedAtMs === null ? null : (
+    actions: input.showStop ? (
+      <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
+        {input.stopping ? <T>Stopping...</T> : <T context="verb, stops background work">Stop</T>}
+      </InlineButton>
+    ) : null,
+    work: {
+      command:
+        !forUser && only?.kind === "command" && input.tasks[0]?.description?.trim()
+          ? { label: only.task.label, waiting: presentation.waiting }
+          : undefined,
+      elapsed:
+        startedAtMs === null ? null : (
           <span
             ref={tickLiveDuration(startedAtMs, resolve, input.locale)}
             className="tabular-nums"
           />
-        )}
+        ),
+      trigger: (
         <BackgroundWorkDetailsTrigger
           environmentId={input.environmentId}
           threadId={input.threadId}
@@ -372,27 +387,18 @@ function backgroundWorkNowItem(
           turnItems={input.turnItems}
           lineLabel={forUser ? undefined : only?.task.label}
         />
-        {input.showStop ? (
-          <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
-            {input.stopping ? (
-              <T>Stopping...</T>
-            ) : (
-              <T context="verb, stops background work">Stop</T>
-            )}
-          </InlineButton>
-        ) : null}
-      </>
-    ),
-    details: (
-      <BackgroundWorkDetailsPanel
-        environmentId={input.environmentId}
-        threadId={input.threadId}
-        tasks={input.tasks}
-        turnItems={input.turnItems}
-        onOpenThread={onOpenThread}
-        lineLabel={forUser ? undefined : only?.task.label}
-      />
-    ),
+      ),
+      details: (
+        <BackgroundWorkDetailsPanel
+          environmentId={input.environmentId}
+          threadId={input.threadId}
+          tasks={input.tasks}
+          turnItems={input.turnItems}
+          onOpenThread={onOpenThread}
+          lineLabel={forUser ? undefined : only?.task.label}
+        />
+      ),
+    },
   };
 }
 
@@ -412,7 +418,7 @@ export function branchMismatchBannerItem(
   const branchTooltip = (
     <SharedTooltipTrigger
       render={
-        <code className="min-w-0 truncate font-medium text-foreground">
+        <code dir="ltr" className="min-w-0 truncate font-medium text-foreground">
           {mismatch.threadBranch}
         </code>
       }

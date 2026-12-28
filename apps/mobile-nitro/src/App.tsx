@@ -23,6 +23,7 @@ import squircleDotIcon from "./ui/icons/pierre/squircle-dot.svg";
 import { installStoreUpdateChecks } from "./features/appStore/storeUpdate.ts";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator.tsx";
 import { WelcomeCoordinator } from "./features/connection/WelcomeCoordinator.tsx";
+import { attentionCountAtom } from "./state/serchAttention.ts";
 import { HomeScreen } from "./features/home/HomeScreen.tsx";
 import { IssuesScreen } from "./features/issues/IssuesScreen.tsx";
 import { HardwareKeyboardCommandProvider } from "./features/keyboard/HardwareKeyboardCommandProvider.tsx";
@@ -249,6 +250,7 @@ function NativeChromeSync() {
 }
 
 function TabsScreen() {
+  const attentionCount = useAtomValue(attentionCountAtom);
   const m = useMessages();
   const visibleTabsKey = useAtomValue(visibleTabsKeyAtom);
   const visibleTabs = (
@@ -302,6 +304,7 @@ function TabsScreen() {
                   component={ChatsTab}
                   options={{
                     title: m(NAVIGATION_TAB_LABELS.threads),
+                    tabBarBadge: attentionCount ? String(attentionCount) : undefined,
                     tabBarIcon: Platform.select({
                       ios: { sfSymbol: "text.bubble" },
                       android: commentIcon,

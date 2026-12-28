@@ -15,12 +15,13 @@ import {
   type LimitPace,
   paceOf,
   paceRemainingPercent,
+  formatUsageWindowRange,
   remainingPercent,
   usageLimitDisplayPercent,
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
 
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -131,6 +132,7 @@ function WindowBar({
   readonly now: number;
 }) {
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const range = formatUsageWindowRange(window, useLocale(), timestampFormat);
   const gt = useGT();
   const m = useMessages();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
@@ -189,6 +191,7 @@ function WindowBar({
                 <T>The line is where even spending would be.</T>
               </span>
             ) : null}
+            {range ? <span className="text-muted-foreground">{range}</span> : null}
             {resetsAt ? (
               <span className="text-muted-foreground">
                 {resetsIn

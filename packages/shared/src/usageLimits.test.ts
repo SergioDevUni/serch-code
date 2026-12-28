@@ -19,6 +19,7 @@ import {
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
+  formatUsageWindowRange,
   usageLimitDisplayPercent,
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
@@ -230,6 +231,24 @@ describe("new thread model fallback", () => {
 });
 
 describe("pace", () => {
+  it("formats local window boundaries and skips unknown durations or resets", () => {
+    const day = { ...window, resetsAt: "2026-09-03T15:00:00.000Z" };
+    expect(formatUsageWindowRange(day, "en-US", "24-hour", "UTC")).toMatch(/10:00.*15:00/);
+    expect(formatUsageWindowRange(day, "en-US", "12-hour", "UTC")).toMatch(/10:00.*AM.*3:00.*PM/);
+    expect(
+      formatUsageWindowRange(
+        { ...day, resetsAt: "2026-09-03T02:00:00.000Z" },
+        "en-US",
+        "locale",
+        "UTC",
+      ),
+    ).toMatch(/Sep 2.*Sep 3/);
+    expect(
+      formatUsageWindowRange({ ...day, windowDurationMins: 1440 }, "en-US", "locale", "UTC"),
+    ).toMatch(/Sep 2.*3/);
+    expect(formatUsageWindowRange({ ...day, resetsAt: "invalid" }, "en-US")).toBeNull();
+    expect(formatUsageWindowRange({ ...day, windowDurationMins: 0 }, "en-US")).toBeNull();
+  });
   it("shows consumed quota and elapsed pace when used display is selected", () => {
     expect(usageLimitDisplayPercent(80, false)).toBe(80);
     expect(usageLimitDisplayPercent(80, true)).toBe(20);

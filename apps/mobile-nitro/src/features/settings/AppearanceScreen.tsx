@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
   getMobileThemePreviewColors,
-  MOBILE_THEME_OPTIONS,
+  NITRO_THEME_OPTIONS,
   type MobileThemeAppearance,
 } from "@t3tools/shared/mobileTheme";
 import { mixThemePreviewBase } from "@t3tools/shared/themePreview";
@@ -75,6 +75,9 @@ interface FontChoice<Id extends string> {
   readonly detail?: string | Msg;
 }
 
+// oxlint-disable-next-line t3code/no-untranslated-copy -- Typeface names retain their spelling across locales.
+const GEIST_MONO = { id: "geist-mono", label: "Geist Mono" } as const;
+
 const FONT_CHOICES: ReadonlyArray<FontChoice<MobileFontId>> = [
   {
     id: "system",
@@ -83,6 +86,7 @@ const FONT_CHOICES: ReadonlyArray<FontChoice<MobileFontId>> = [
     detail: Platform.OS === "ios" ? "SF Pro" : "Roboto",
   },
   { id: "dm-sans", label: msg({ context: "font choice: the DM Sans typeface name" })`DM Sans` },
+  GEIST_MONO,
 ];
 
 const MONO_FONT_CHOICES: ReadonlyArray<FontChoice<MobileMonoFontId>> = [
@@ -98,6 +102,7 @@ const MONO_FONT_CHOICES: ReadonlyArray<FontChoice<MobileMonoFontId>> = [
       context: "font choice detail: the font has terminal prompt icons",
     })`Includes Nerd Font symbols`,
   },
+  GEIST_MONO,
 ];
 
 const fontSizeFormats = new Map<string, Intl.NumberFormat>();
@@ -576,7 +581,7 @@ export function AppearanceScreen() {
   const terminalFontSizeFormat = fontSizeFormat(locale);
   const systemColorsAvailable = isSystemColorsAvailable();
   const systemPalettes = systemColorsAvailable ? readSystemColorPalettes() : null;
-  const availableThemes = MOBILE_THEME_OPTIONS.filter(
+  const availableThemes = NITRO_THEME_OPTIONS.filter(
     (option) => option.id !== "material-you" || systemColorsAvailable,
   );
   const themeRows = Array.from({ length: Math.ceil(availableThemes.length / 2) }, (_, row) =>

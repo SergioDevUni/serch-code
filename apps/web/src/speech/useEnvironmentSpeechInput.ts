@@ -37,6 +37,7 @@ import {
 import { useMessages, msg, useGT } from "gt-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { toastManager } from "../components/ui/toast";
 
@@ -229,6 +230,7 @@ const selectPreview = (activity: VoiceInputSessionActivity) => activity.preview;
 const selectLevel = (activity: VoiceInputSessionActivity) => activity.level;
 
 export function useEnvironmentSpeechInput(input: HookInput) {
+  const view = useOwnerWindow();
   const m = useStableCallback(useMessages());
   const navigate = useNavigate();
   const [rawAudioChoice, setRawAudioChoice] = useRawAudioChoice();
@@ -823,9 +825,15 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       return {
         stop: () => bound()?.stop() ?? Promise.resolve(),
         cancel: () => bound()?.cancel(),
+        requestDiscard: (view: Window) => bound()?.requestDiscard(view),
       };
     }),
+    requestDiscard:
+      owns && session && state.phase === "recording"
+        ? (view: Window) => session.requestDiscard(view)
+        : undefined,
     cancel: useStableCallback(() => {
+      if (owns && session?.state.phase === "recording") return session.requestDiscard(view);
       dropGrantedPress();
       if (!rawAudio) {
         startRequestRef.current += 1;

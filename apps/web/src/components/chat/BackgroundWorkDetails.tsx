@@ -19,12 +19,11 @@ import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useChildThreadInputs, useQuietThreadShell } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
-import { InlineButton } from "../ui/button";
 import { BackgroundWorkStatus } from "./AgentElapsed";
 import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
-import { useThreadNowDisclosure } from "./ThreadNow";
+import { ThreadNowToggle, useThreadNowDisclosure } from "./ThreadNow";
 import { threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { SubagentTurnItemLink } from "./V2LifecycleRow";
 import { WatchedPullRequests } from "./WatchedPullRequests";
@@ -178,7 +177,7 @@ function PendingSubagentRow({
 
 export function BackgroundWorkDetailsTrigger(props: BackgroundWorkCommonProps) {
   const gt = useGT();
-  const { open, setOpen, panelId } = useThreadNowDisclosure();
+  const { open } = useThreadNowDisclosure();
   const streamsOutput = useCommandOutputStreaming(props.environmentId);
   const sections = buildBackgroundSections(
     props.tasks,
@@ -211,17 +210,7 @@ export function BackgroundWorkDetailsTrigger(props: BackgroundWorkCommonProps) {
   }
   const repeatsLine =
     !!only && !only.addsToLine && (!only.outputItemId || only.outputItemId !== outputSeenFor);
-  return (
-    <InlineButton
-      aria-expanded={open}
-      aria-controls={panelId}
-      // Expanding details that only repeat the line is noise, unless the line is cut off or already open.
-      className={!open && repeatsLine ? "hidden in-data-text-cut-off:inline-flex" : undefined}
-      onClick={() => setOpen(!open)}
-    >
-      {open ? <T>Hide</T> : <T>Details</T>}
-    </InlineButton>
-  );
+  return <ThreadNowToggle onlyWhenClipped={repeatsLine} />;
 }
 
 function BackgroundWorkDetailsContent(

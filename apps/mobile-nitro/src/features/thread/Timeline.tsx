@@ -1,3 +1,5 @@
+import { quotePreview, REFERENCE_ACCENTS } from "@t3tools/client-runtime/reference-family";
+import { messageChipColor } from "./threadLinkChips.logic.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -56,7 +58,6 @@ import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { isThreadMoveMessage } from "@t3tools/contracts/orchestratorMcp";
 import {
-  assistantCitationLabel,
   assistantCitationsToPlainText,
   collectAssistantCitations,
 } from "@t3tools/shared/assistantCitations";
@@ -519,44 +520,49 @@ function UserMessageBubbleContent(props: {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const theme = useTheme();
   const bubbleImages = props.bubbleAttachments.filter(isImageAttachment);
+  const quoteColor = props.citations.length
+    ? messageChipColor(theme, REFERENCE_ACCENTS.citation, theme.userBubbleForeground)
+    : theme.userBubbleForeground;
   return (
     <>
       {props.citations.length > 0 ? (
-        <View layout={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {props.citations.map((match) => (
-            <Pressable
-              key={`${match.start}:${match.end}`}
-              onPress={() =>
-                openAssistantCitationSheet({
-                  citation: match.citation,
-                  onOpenThread: (target) => goToCitedMessage(navigation, threadRef, target),
-                })
-              }
-              layout={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                paddingLeft: 8,
-                paddingRight: 8,
-                paddingTop: 4,
-                paddingBottom: 4,
-              }}
-              style={{
-                background: colorWithAlpha(theme.userBubbleForeground, 0x20 / 255),
-                cornerRadius: 10,
-              }}
+        <View layout={{ gap: 6 }}>
+          {props.citations.map(({ citation, start }) => (
+            <View
+              key={start}
+              layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}
             >
-              <Icon name="text.bubble" size={11} color={theme.userBubbleForeground} />
-              <Text
-                fontSize={12}
-                fontWeight="medium"
-                color={theme.userBubbleForeground}
-                numberOfLines={1}
-                iosRenderer="label"
+              <Pressable
+                onPress={() =>
+                  openAssistantCitationSheet({
+                    citation,
+                    onOpenThread: (target) => goToCitedMessage(navigation, threadRef, target),
+                  })
+                }
+                layout={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  maxWidth: "100%",
+                }}
               >
-                {assistantCitationLabel(match.citation)}
-              </Text>
-            </Pressable>
+                <Icon name="text.bubble" size={11} color={quoteColor} />
+                <Text
+                  fontSize={12}
+                  fontWeight="medium"
+                  color={quoteColor}
+                  numberOfLines={1}
+                  iosRenderer="label"
+                >
+                  {quotePreview(citation)}
+                </Text>
+              </Pressable>
+              {citation.comment ? (
+                <Text fontSize={13} color={theme.userBubbleForeground}>
+                  {citation.comment}
+                </Text>
+              ) : null}
+            </View>
           ))}
         </View>
       ) : null}

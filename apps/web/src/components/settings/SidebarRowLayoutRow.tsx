@@ -64,7 +64,8 @@ import { updateClientSettings, useClientSettings } from "../../hooks/useSettings
 import { IssueGlyph } from "../issue/issuePresentation";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import {
-  DEFAULT_SIDEBAR_ROW_LAYOUT,
+  currentSidebarRowDefaults,
+  useSidebarRowDefaults,
   SIDEBAR_ROW_ITEMS,
   type SidebarRowItemForm,
   type SidebarRowItemId,
@@ -110,7 +111,7 @@ import { useSearchableSetting } from "./settingsSearch";
 
 function saveLayout(layout: SidebarRowLayout) {
   updateClientSettings({
-    sidebarRowLayout: storedSidebarRowLayout(layout),
+    sidebarRowLayout: storedSidebarRowLayout(layout, currentSidebarRowDefaults()),
     sidebarRowLayoutSetAt: localSidebarRowLayoutSetAt(),
   });
 }
@@ -124,10 +125,15 @@ function useItemLabel() {
 export function SidebarRowLayoutRow() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
+  const defaults = useSidebarRowDefaults();
   const isDefault = isDefaultSidebarRowLayout(
-    resolveSidebarRowLayout(useClientSettings((settings) => settings.sidebarRowLayout)),
+    resolveSidebarRowLayout(
+      useClientSettings((settings) => settings.sidebarRowLayout),
+      defaults,
+    ),
+    defaults,
   );
-  const reset = () => saveLayout(DEFAULT_SIDEBAR_ROW_LAYOUT);
+  const reset = () => saveLayout(resolveSidebarRowLayout({}, defaults));
   const doneRef = useRef<HTMLButtonElement>(null);
   const sensorRef = useRef<SidebarPointerSensor | null>(null);
   return (
@@ -201,6 +207,7 @@ function SidebarRowLayoutEditor({
   const label = useItemLabel();
   const layout = resolveSidebarRowLayout(
     useClientSettings((settings) => settings.sidebarRowLayout),
+    useSidebarRowDefaults(),
   );
   // Nothing moves while dragging: an insertion mark shows the drop spot, and the layout changes once
   // on drop. Positions are measured when the drag starts so the mark cannot shift its own target.

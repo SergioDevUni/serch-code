@@ -581,6 +581,7 @@ it.each([
 });
 
 it("reopens setup on a running download without abandoning it", async () => {
+  using _languages = vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US"]);
   setup({ destination: "env-a" });
   mocks.modelState = "missing-model";
   mocks.statusModelId = "english";

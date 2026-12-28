@@ -1959,8 +1959,9 @@ export const Composer = memo(function Composer(props: {
           <Pressable
             onPress={() => {
               if (savingEdit) return;
-              dictation.cancel();
-              endQueuedRunEdit(props.threadRef);
+              globalVoiceSession.requestDiscard(composerKey, () =>
+                endQueuedRunEdit(props.threadRef),
+              );
             }}
             layout={{ height: 36, justifyContent: "center", paddingLeft: 8, paddingRight: 8 }}
           >

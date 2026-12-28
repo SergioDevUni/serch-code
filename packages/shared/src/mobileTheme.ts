@@ -1,13 +1,18 @@
 import type { ProjectIconColor } from "@t3tools/contracts/project";
 import {
+  ALL_BUILT_IN_THEMES,
   BUILT_IN_THEMES,
+  isHorizonTheme,
   T3_CHAT_THEME,
   T3_CODE_LIGHT_THEME_COLORS,
   T3_CODE_DARK_THEME_COLORS,
   getThemeColorsForAppearance,
   MOBILE_DEFAULT_THEME_ID,
   MOBILE_THEME_IDS as SHARED_MOBILE_THEME_IDS,
+  SERCH_BUILT_IN_THEMES,
+  SERCH_THEME_IDS,
   type MobileThemeId as SharedMobileThemeId,
+  type SerchThemeId,
   type ThemeAppearance,
   type ThemeColors,
 } from "@t3tools/shared/themePalettes";
@@ -40,6 +45,8 @@ export const PROJECT_ICON_COLORS: Record<ProjectIconColor, string> = {
 export const DEFAULT_MOBILE_THEME_ID = MOBILE_DEFAULT_THEME_ID;
 export const MOBILE_THEME_IDS = [...SHARED_MOBILE_THEME_IDS, "material-you"] as const;
 export type MobileThemeId = SharedMobileThemeId | "material-you";
+export const NITRO_THEME_IDS = [...MOBILE_THEME_IDS, ...SERCH_THEME_IDS] as const;
+export type NitroThemeId = (typeof NITRO_THEME_IDS)[number];
 export type MobileThemeAppearance = ThemeAppearance;
 export type MobileThemeMode = MobileThemeAppearance | "system";
 export type MobileThemeIds = Readonly<Record<MobileThemeAppearance, MobileThemeId>>;
@@ -51,6 +58,14 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
   { id: DEFAULT_MOBILE_THEME_ID, label: "T3 Code" },
   { id: "material-you", label: "Material You" },
   ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id as MobileThemeId, label: theme.label })),
+];
+
+export const NITRO_THEME_OPTIONS: ReadonlyArray<{
+  readonly id: NitroThemeId;
+  readonly label: string;
+}> = [
+  ...MOBILE_THEME_OPTIONS,
+  ...SERCH_BUILT_IN_THEMES.map((theme) => ({ id: theme.id as NitroThemeId, label: theme.label })),
 ];
 
 export type MobileThemeVariable = keyof ReturnType<typeof createMobileThemeVariables>;
@@ -651,18 +666,18 @@ export function createMobileThemeVariables(
 }
 
 export function getMobileThemeColors(
-  themeId: SharedMobileThemeId,
+  themeId: SharedMobileThemeId | SerchThemeId,
   appearance: MobileThemeAppearance,
 ): ThemeColors {
   if (themeId === DEFAULT_MOBILE_THEME_ID) {
     return appearance === "dark" ? T3_CODE_DARK_THEME_COLORS : T3_CODE_LIGHT_THEME_COLORS;
   }
-  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
+  const theme = ALL_BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
   return getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
 }
 
 export function getMobileThemeVariables(
-  themeId: SharedMobileThemeId,
+  themeId: SharedMobileThemeId | SerchThemeId,
   appearance: MobileThemeAppearance,
   overrides: Partial<MobileThemeVariables> | null = null,
 ): MobileThemeVariables {
@@ -676,7 +691,9 @@ export function getMobileThemeVariables(
         ? appearance === "light"
           ? colors.toolbarControl
           : colors.surface
-        : colors.muted;
+        : isHorizonTheme(themeId)
+          ? colors.surfaceRaised
+          : colors.muted;
   const mobileColors =
     themeId === DEFAULT_MOBILE_THEME_ID
       ? {
@@ -705,12 +722,12 @@ export function getMobileThemeVariables(
 }
 
 export function getMobileThemePreviewColors(
-  themeId: MobileThemeId,
+  themeId: NitroThemeId,
   appearance: MobileThemeAppearance,
 ): ThemePreviewColors {
   if (themeId === DEFAULT_MOBILE_THEME_ID || themeId === "material-you")
     return STANDARD_THEME_PREVIEW_COLORS[appearance];
-  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
+  const theme = ALL_BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
   const colors = getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
   return {
     canvas: themeColorToNativeColor(colors.canvas),

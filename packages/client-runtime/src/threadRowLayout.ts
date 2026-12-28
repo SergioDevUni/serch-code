@@ -1,3 +1,4 @@
+import { isHorizonTheme } from "@t3tools/shared/themePalettes";
 import {
   DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
   SIDEBAR_ROW_ITEM_FORMS,
@@ -85,6 +86,19 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
   hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
   keep: ["middle", "bottom"],
 };
+
+const HORIZON_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
+  top: ["title:truncate", "time"],
+  middle: [],
+  bottom: ["projectIcon", "projectName", "environment:wide", "spacer", "agents"],
+  hidden: ["branch:wide", "pullRequest", "terminals", "subagents", "issues"],
+  keep: ["middle", "bottom"],
+};
+
+export function sidebarRowDefaults(themeId: string, client: "web" | "mobile") {
+  if (isHorizonTheme(themeId)) return HORIZON_DEFAULT_STORED_LAYOUT;
+  return client === "mobile" ? MOBILE_DEFAULT_STORED_LAYOUT : DEFAULT_STORED_SIDEBAR_ROW_LAYOUT;
+}
 
 export function resolveSidebarRowLayout(
   stored: StoredSidebarRowLayout,

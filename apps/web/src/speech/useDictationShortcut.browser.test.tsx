@@ -3,6 +3,8 @@ import { createRef, useRef, useState, type RefObject } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../test/render";
+import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
+import { recordingDiscard } from "./recordingDiscard";
 import { ComposerStashMenu } from "../components/chat/ComposerStashMenu";
 import { OwnerWindowContext } from "../lib/ownerWindow";
 import { useDictationSubmissionShortcut } from "./useDictationSubmissionShortcut";
@@ -65,6 +67,37 @@ function actions(available: boolean, mode: typeof settings.mode = "hold") {
     cancel: vi.fn(),
   };
 }
+
+it("keeps recording on dialog Escape and invalidates a prompt when capture ends", async () => {
+  const speech = actions(true);
+  const id = recordingDiscard.begin();
+  using stack = new DisposableStack();
+  stack.defer(() => recordingDiscard.end(id));
+  const requestDiscard = (view: Window) => recordingDiscard.request(id, 10000, view, speech.cancel);
+  await using screen = await render(
+    <>
+      <ConfirmDialogHost />
+      <Probe
+        speech={{ ...speech, state: { ...speech.state, phase: "recording" }, requestDiscard }}
+      />
+    </>,
+  );
+  await userEvent.keyboard("{Escape}");
+  await expect
+    .element(screen.getByRole("alertdialog", { name: "Discard 10 seconds of audio?" }))
+    .toBeInTheDocument();
+  await expect
+    .element(screen.getByText("Recording continues while you decide."))
+    .toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("alertdialog")).not.toBeInTheDocument();
+  expect(speech.cancel).not.toHaveBeenCalled();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("alertdialog")).toBeInTheDocument();
+  await act(() => recordingDiscard.end(id));
+  await expect.element(screen.getByRole("alertdialog")).not.toBeInTheDocument();
+  expect(speech.cancel).not.toHaveBeenCalled();
+});
 
 it("stops on a new press when the OS omitted keyup, but ignores autorepeat", async () => {
   const speech = actions(true);

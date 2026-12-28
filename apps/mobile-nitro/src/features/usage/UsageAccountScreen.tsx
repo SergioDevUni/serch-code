@@ -13,6 +13,7 @@ import {
   collectLimitAccounts,
   collectLimitPools,
   paceRemainingPercent,
+  formatUsageWindowRange,
   remainingPercent,
   usageLimitDisplayPercent,
   type ResetCreditChoice,
@@ -23,7 +24,7 @@ import { type ReactNode, useState } from "react";
 import { useRoute } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
-import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { m as mNow, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import type { UsageRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
@@ -188,6 +189,8 @@ export function UsageAccountScreen() {
     .find((candidate) => candidate.driver === account?.driver)
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
+  const locale = useFormattingLocale();
+  const range = window ? formatUsageWindowRange(window, locale) : null;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
 
@@ -236,11 +239,16 @@ export function UsageAccountScreen() {
                   )
                 : m(msg`${{ remaining: remainingPercent(window) }}% left`)}
             </Text>
+            {range ? (
+              <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
+                {range}
+              </Text>
+            ) : null}
             {window.resetsAt ? (
               <Text fontSize={14} color={theme.secondary}>
                 {m(
                   msg`Resets ${{
-                    time: new Date(window.resetsAt).toLocaleString(undefined, {
+                    time: new Date(window.resetsAt).toLocaleString(locale, {
                       dateStyle: "medium",
                       timeStyle: "short",
                     }),

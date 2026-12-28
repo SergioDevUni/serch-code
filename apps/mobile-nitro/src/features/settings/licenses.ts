@@ -1,3 +1,4 @@
+import ofl from "../../../../../third-party-licenses/spdx/v3.28.0/OFL-1.1.json" with { type: "json" };
 import { foldSearchText } from "@t3tools/shared/path";
 import { msg, type Msg } from "gt-i18n";
 
@@ -169,6 +170,24 @@ export const NITRO_LICENSES: ReadonlyArray<LicenseEntry> = [
       "2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.",
       "3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
     ].join("\n"),
+  },
+  {
+    key: "geist-mono",
+    name: "Geist Mono",
+    version: "1.700",
+    license: "OFL-1.1",
+    source: "https://github.com/vercel/geist-font",
+    noticeText:
+      "Copyright 2024, 2026 The Geist Project Authors (https://github.com/vercel/geist-font)\n\n" +
+      ofl.licenseText,
+  },
+  {
+    key: "horizon-planet",
+    name: "Better T3 (Horizon and Planet artwork)",
+    version: "eb836d7343",
+    license: "MIT",
+    source: "https://github.com/paolo-auletta/better-t3",
+    noticeText: mitNotice("Copyright (c) 2026 T3 Tools Inc."),
   },
   {
     key: "dm-sans",

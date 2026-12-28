@@ -6,6 +6,8 @@ import { type FontAsset, setDefaultTextFonts } from "nitro-ui-renderer";
 import dmSansRegular from "../assets/fonts/DMSans_400Regular.ttf";
 import dmSansMedium from "../assets/fonts/DMSans_500Medium.ttf";
 import dmSansBold from "../assets/fonts/DMSans_700Bold.ttf";
+import geistRegular from "../assets/fonts/GeistMono-Regular.ttf";
+import geistBold from "../assets/fonts/GeistMono-Bold.ttf";
 import mesloRegular from "../assets/fonts/MesloLGS-NF-Regular.ttf";
 import { t3Platform } from "../platform/native.ts";
 import { preferencesAtom } from "../state/preferences.ts";
@@ -35,16 +37,23 @@ const SYSTEM_MONO_NAME = Platform.OS === "ios" ? "ui-monospace" : "monospace";
 
 export const UI_FONT_ASSETS: Readonly<Record<MobileFontId, UiFontAssets>> = {
   system: { regular: undefined, medium: undefined, bold: undefined },
+  "geist-mono": { regular: geistRegular, medium: geistRegular, bold: geistBold },
   "dm-sans": { regular: dmSansRegular, medium: dmSansMedium, bold: dmSansBold },
 };
 
 export const MONO_FONT_ASSETS: Readonly<Record<MobileMonoFontId, FontAsset | undefined>> = {
   system: undefined,
   meslo: mesloRegular,
+  "geist-mono": geistRegular,
 };
 
 export const NATIVE_UI_FONT_NAMES: Readonly<Record<MobileFontId, NativeFontNames>> = {
   system: { regular: SYSTEM_UI_NAME, medium: SYSTEM_UI_NAME, bold: SYSTEM_UI_NAME },
+  "geist-mono": {
+    regular: "GeistMono-Regular",
+    medium: "GeistMono-Regular",
+    bold: "GeistMono-Bold",
+  },
   "dm-sans": {
     regular: "DMSans-Regular",
     medium: "DMSans-Medium",
@@ -54,6 +63,7 @@ export const NATIVE_UI_FONT_NAMES: Readonly<Record<MobileFontId, NativeFontNames
 
 export const NATIVE_MONO_FONT_NAMES: Readonly<Record<MobileMonoFontId, string>> = {
   system: SYSTEM_MONO_NAME,
+  "geist-mono": "GeistMono-Regular",
   meslo: "MesloLGS-NF-Regular",
 };
 
@@ -71,6 +81,10 @@ function registerAssetOnce(asset: FontAsset | undefined): void {
 
 /** Lazily registers bundled custom fonts with CoreText so native markdown/diff/terminal views resolve them. */
 export function ensureFontsRegistered(fontId: MobileFontId, monoFontId: MobileMonoFontId): void {
+  if (fontId === "geist-mono" || monoFontId === "geist-mono") {
+    registerAssetOnce(geistRegular);
+    registerAssetOnce(geistBold);
+  }
   if (fontId === "dm-sans") {
     registerAssetOnce(dmSansRegular);
     registerAssetOnce(dmSansMedium);

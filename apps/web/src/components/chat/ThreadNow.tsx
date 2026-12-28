@@ -1,13 +1,5 @@
-import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
-import {
-  createContext,
-  use,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { ChevronRightIcon, CircleAlertIcon, RefreshCwIcon } from "lucide-react";
+import { createContext, use, useId, useState, type ReactNode } from "react";
 
 import {
   threadErrorText,
@@ -18,7 +10,7 @@ import {
 import { observeResize } from "~/lib/observeResize";
 import { threadSyncLabel } from "../../threadSync";
 import { cn } from "~/lib/utils";
-import { useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 
 interface ThreadNowDisclosureState {
   readonly open: boolean;
@@ -26,7 +18,7 @@ interface ThreadNowDisclosureState {
   readonly panelId: string;
 }
 
-const ThreadNowDisclosureContext = createContext<ThreadNowDisclosureState | null>(null);
+export const ThreadNowDisclosureContext = createContext<ThreadNowDisclosureState | null>(null);
 
 export function useThreadNowDisclosure(): ThreadNowDisclosureState {
   const ctx = use(ThreadNowDisclosureContext);
@@ -40,9 +32,51 @@ export interface ThreadNowItem {
   readonly id: string;
   readonly icon: ReactNode;
   readonly title: ReactNode;
+  readonly expandedTitle?: ReactNode;
   readonly description?: ReactNode;
   readonly actions?: ReactNode;
-  readonly details?: ReactNode;
+  readonly work?: {
+    readonly elapsed: ReactNode;
+    readonly trigger: ReactNode;
+    readonly command: { readonly label: string; readonly waiting: boolean } | undefined;
+    readonly details: ReactNode;
+  };
+}
+
+export function ThreadNowToggle({ onlyWhenClipped = false }: { onlyWhenClipped?: boolean }) {
+  const { open, setOpen, panelId } = useThreadNowDisclosure();
+  return (
+    <button
+      type="button"
+      data-status-toggle=""
+      aria-expanded={open}
+      aria-controls={panelId}
+      className={cn(
+        "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center self-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-11",
+        !open && onlyWhenClipped && "hidden in-data-text-cut-off:inline-flex",
+      )}
+      onClick={() => setOpen(!open)}
+    >
+      <ChevronRightIcon aria-hidden className={cn("size-4", open && "rotate-90")} />
+      <span className="sr-only">{open ? <T>Hide</T> : <T>Details</T>}</span>
+    </button>
+  );
+}
+
+// A label can change while its box stays the same size. Observe just the label, outside the live timer.
+export function observeThreadNowText(text: HTMLSpanElement) {
+  const row = text.closest<HTMLElement>("[data-thread-now-line]");
+  if (!row) return;
+  const measure = () =>
+    row.toggleAttribute("data-text-cut-off", text.scrollWidth > text.clientWidth);
+  measure();
+  const stop = observeResize(text, measure);
+  const observer = new MutationObserver(measure);
+  observer.observe(text, { childList: true, characterData: true, subtree: true });
+  return () => {
+    observer.disconnect();
+    stop();
+  };
 }
 
 /** Matches ThreadStatusLine, so every line at the end of the timeline reads as one family. */
@@ -64,23 +98,14 @@ function ThreadNowLine({
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const textRef = useRef<HTMLSpanElement>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only layout knows whether the text fits, and new text can overflow without a resize; actions that only repeat the text show when it does not fit
-  useLayoutEffect(() => {
-    const text = textRef.current;
-    if (!text) return;
-    const measure = () =>
-      text.parentElement?.toggleAttribute("data-text-cut-off", text.scrollWidth > text.clientWidth);
-    measure();
-    return observeResize(text, measure);
-  });
   return (
     <ThreadNowDisclosureContext value={{ open, setOpen, panelId }}>
       <div className="mx-auto w-full max-w-(--chat-content-max-width)">
         <div
-          className={cn(lineClassName, "items-baseline", open && item.details && "pb-0.5")}
+          className={cn(lineClassName, "items-baseline", open && item.work?.details && "pb-0.5")}
           data-thread-now-line="true"
         >
+          {item.work?.trigger}
           <span
             aria-hidden
             className="flex size-3.5 shrink-0 self-center items-center justify-center"
@@ -91,7 +116,7 @@ function ThreadNowLine({
           <span
             role={announce ? "alert" : undefined}
             dir="auto"
-            ref={textRef}
+            ref={item.work ? observeThreadNowText : undefined}
             className="min-w-0 truncate"
           >
             {item.title}
@@ -104,11 +129,12 @@ function ThreadNowLine({
               </>
             ) : null}
           </span>
+          {item.work?.elapsed}
           {item.actions ? (
             <span className="ms-1.5 flex shrink-0 items-baseline gap-2.5">{item.actions}</span>
           ) : null}
         </div>
-        {item.details}
+        {item.work?.details}
       </div>
     </ThreadNowDisclosureContext>
   );

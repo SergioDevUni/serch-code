@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { mSource, type M } from "gt-i18n";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -15,10 +15,12 @@ import {
   DEFAULT_THREAD_SWIPES,
   getThreadListOrderedSection,
   partitionThreadList,
+  projectPriorityThreadList,
   resolveThreadGroupHeadingAction,
   resolveThreadSwipeButtons,
   threadGroupHeadingsEqual,
   threadListRowsAreEqual,
+  threadNeedsAttention,
   threadTitleActions,
   type ThreadListItem,
 } from "./threadList.ts";
@@ -83,7 +85,129 @@ it("swaps Snooze into full swipe without promoting the second button when snooze
   expect(resolveThreadSwipeButtons(wake, swipes, active!, true, true)).toEqual(wake);
 });
 
+it("counts a settled plan on an idle runtime and clears dated attention after a visit", () => {
+  const earlier = "2026-06-01T23:59:00.000Z";
+  const latestRun = {
+    runId: RunId.make("review"),
+    status: "completed" as const,
+    assistantMessageId: null,
+    requestedAt: earlier,
+    startedAt: earlier,
+    completedAt: NOW,
+  };
+  const seen = {
+    ...active!,
+    runtime: {
+      status: "idle" as const,
+      activeRunId: null,
+      providerInstanceId: active!.providerInstanceId,
+      providerName: null,
+      lastError: null,
+      updatedAt: NOW,
+    },
+    latestRun,
+    lastVisitedAt: NOW,
+    pendingBackgroundTasks: [],
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    pendingSubagentRequest: null,
+    pendingGuestMessageCount: 0,
+  };
+  const plan = { ...seen, interactionMode: "plan" as const, hasActionableProposedPlan: true };
+  expect(threadNeedsAttention(plan, NOW)).toBe(true);
+  expect(
+    threadNeedsAttention(
+      { ...plan, runtime: { ...plan.runtime, activeRunId: latestRun.runId } },
+      NOW,
+    ),
+  ).toBe(false);
+  for (const thread of [
+    seen,
+    {
+      ...seen,
+      latestRun: { ...latestRun, status: "failed" as const, completedAt: null, startedAt: NOW },
+    },
+    { ...seen, latestRun: null, snoozedUntil: NOW },
+  ]) {
+    expect(threadNeedsAttention({ ...thread, lastVisitedAt: earlier }, NOW)).toBe(true);
+    expect(threadNeedsAttention(thread, NOW)).toBe(false);
+  }
+});
+
 describe("buildThreadListItems", () => {
+  it("promotes a pinned group once, counts only its request and replaces a collapsed Working shelf", () => {
+    const base = {
+      ...active!,
+      runtime: null,
+      latestRun: null,
+      hasPendingApprovals: false,
+      hasPendingUserInput: false,
+      pendingGuestMessageCount: 0,
+      pendingSubagentRequest: null,
+      remoteWorking: false,
+      group: null,
+    };
+    const group = { id: "review", name: "Review" };
+    const request = { ...base, id: ThreadId.make("request"), group, hasPendingApprovals: true };
+    const pin = { ...base, id: ThreadId.make("pin"), pinnedAt: NOW, group };
+    const busy = {
+      ...base,
+      title: "Compile desktop",
+      id: ThreadId.make("busy"),
+      remoteWorking: true,
+    };
+    const input = {
+      threads: [base, busy, pin, request],
+      now: NOW,
+      environmentId: null,
+      searchQuery: "",
+      workingShelfEnabled: true,
+      workingShelfExpanded: false,
+    };
+    const before = buildThreadListItems(input);
+    const projection = projectPriorityThreadList(partitionThreadList(input), NOW);
+    expect([...projection.attention]).toEqual([request]);
+    expect(projection.sections[0]?.threads).toEqual([pin, request]);
+    for (const workingShelfEnabled of [false, true]) {
+      const layout = buildThreadListItems({
+        ...input,
+        workingShelfEnabled,
+        serchPrioritySidebar: true,
+      });
+      expect(layout.priorityHeaders).toEqual([
+        { section: "needsYou", index: 0, collapsed: false },
+        { section: "working", index: 3, collapsed: false },
+        { section: "idle", index: 4, collapsed: false },
+      ]);
+      expect(layout.workingShelfHeaderIndex).toBeNull();
+      expect(layout.items.map((item) => item.thread.id)).toEqual([
+        pin.id,
+        request.id,
+        busy.id,
+        base.id,
+      ]);
+      expect(layout.items.filter((item) => item.pinned).map((item) => item.thread.id)).toEqual([
+        pin.id,
+      ]);
+    }
+    const collapsed = {
+      ...input,
+      serchPrioritySidebar: true,
+      collapsedPrioritySections: ["needsYou", "working", "idle"] as const,
+    };
+    const closed = buildThreadListItems(collapsed);
+    expect(closed.items).toEqual([]);
+    expect(closed.groupHeadings).toEqual([]);
+    expect(closed.priorityHeaders).toEqual([
+      { section: "needsYou", index: 0, collapsed: true },
+      { section: "working", index: 0, collapsed: true },
+      { section: "idle", index: 0, collapsed: true },
+    ]);
+    const search = buildThreadListItems({ ...collapsed, searchQuery: "Compile desktop" });
+    expect(search.items.map((row) => row.thread.id)).toEqual([busy.id]);
+    expect(search.priorityHeaders).toBeUndefined();
+    expect(buildThreadListItems({ ...collapsed, serchPrioritySidebar: false })).toEqual(before);
+  });
   it("starts each shelf where its rows begin and keeps the open thread under a collapsed one", () => {
     const threads = [
       { ...settledOther!, settledOverride: "settled" as const },

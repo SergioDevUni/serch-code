@@ -104,6 +104,7 @@ import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { usePrioritySidebar } from "../sidebar/prioritySidebar";
 import { Switch } from "../ui/switch";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -881,6 +882,7 @@ export function GeneralSettingsPanel() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const [priority, setPriority] = usePrioritySidebar();
   const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
     readLastEnabledProjectGroupingMode(),
   );
@@ -1026,16 +1028,36 @@ export function GeneralSettingsPanel() {
           }
         />
         <SettingsRow
+          {...setting("priority-sidebar")}
+          className="[--primary:var(--info-foreground)]"
+          devicePreference
+          description={gt`Replaces project folders and the Working section on this device.`}
+          control={
+            <Switch
+              checked={priority}
+              onCheckedChange={setPriority}
+              aria-label={gt`Priority sidebar`}
+            />
+          }
+        />
+        <SettingsRow
           {...setting("working-shelf")}
           description={
-            <T>
-              Fold working and monitoring threads into a Working section. They return to the top of
-              the inbox when they need you. The boring sidebar in Labs has no Working section.
-            </T>
+            priority ? (
+              <T>
+                Priority sidebar already groups working threads. Turn it off to use this setting.
+              </T>
+            ) : (
+              <T>
+                Fold working and monitoring threads into a Working section. They return to the top
+                of the inbox when they need you. The boring sidebar in Labs has no Working section.
+              </T>
+            )
           }
           resetAction={
+            !priority &&
             settings.sidebarWorkingShelfEnabled !==
-            DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled ? (
+              DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled ? (
               <SettingResetButton
                 ariaLabel={gt`Reset working section to default`}
                 onClick={() =>
@@ -1048,6 +1070,7 @@ export function GeneralSettingsPanel() {
           }
           control={
             <Switch
+              disabled={priority}
               checked={settings.sidebarWorkingShelfEnabled}
               onCheckedChange={(checked) =>
                 updateSettings({ sidebarWorkingShelfEnabled: Boolean(checked) })
@@ -2801,7 +2824,6 @@ export function AboutSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="about" title={gt`App`}>
-        <SerchAboutRow />
         {primaryPolicy ? (
           <SettingsRow
             title={gt`Organization`}
@@ -2821,6 +2843,7 @@ export function AboutSettingsPanel() {
             }
           />
         ) : null}
+        <SerchAboutRow />
         {isElectron || HOSTED_APP_CHANNEL ? (
           <AboutVersionSection />
         ) : (

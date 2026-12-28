@@ -1,3 +1,4 @@
+import { draftQuoteLabel, REFERENCE_ACCENTS } from "@t3tools/client-runtime/reference-family";
 import {
   collectComposerModelMentions,
   type ComposerModelMentionOccurrence,
@@ -5,10 +6,7 @@ import {
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
-import {
-  assistantCitationLabel,
-  collectAssistantCitations,
-} from "@t3tools/shared/assistantCitations";
+import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import {
   collectComposerInlineTokens,
@@ -46,30 +44,41 @@ interface Look {
 }
 
 const PRESENTATIONS = {
-  // Attachments take the text's color: their tiles show them, the words only name them.
-  image: { accent: "", symbol: "photo", icon: "image" },
-  video: { accent: "", symbol: "film", icon: "film" },
-  file: { accent: "", symbol: "doc", icon: null },
-  mention: { accent: "#0096af", symbol: "doc", icon: null },
-  terminal: { accent: "#009f6e", symbol: "terminal", icon: "terminal" },
-  element: { accent: "#b87501", symbol: "cursorarrow.click", icon: "mouse-pointer-click" },
-  "preview-annotation": {
-    accent: "#b87501",
+  image: { accent: REFERENCE_ACCENTS.image, symbol: "photo", icon: "image" },
+  video: { accent: REFERENCE_ACCENTS.video, symbol: "film", icon: "film" },
+  file: { accent: REFERENCE_ACCENTS.file, symbol: "doc", icon: null },
+  mention: { accent: REFERENCE_ACCENTS.mention, symbol: "doc", icon: null },
+  terminal: { accent: REFERENCE_ACCENTS.terminal, symbol: "terminal", icon: "terminal" },
+  element: {
+    accent: REFERENCE_ACCENTS.element,
     symbol: "cursorarrow.click",
     icon: "mouse-pointer-click",
   },
-  "review-comment": { accent: "#8a70dd", symbol: "text.bubble", icon: "message-circle" },
-  citation: { accent: "#8a70dd", symbol: "text.bubble", icon: "message-circle" },
+  "preview-annotation": {
+    accent: REFERENCE_ACCENTS["preview-annotation"],
+    symbol: "cursorarrow.click",
+    icon: "mouse-pointer-click",
+  },
+  "review-comment": {
+    accent: REFERENCE_ACCENTS["review-comment"],
+    symbol: "text.bubble",
+    icon: "message-circle",
+  },
+  citation: { accent: REFERENCE_ACCENTS.citation, symbol: "text.bubble", icon: "message-circle" },
   "pull-request": {
     accent: "#7079e4",
     symbol: "arrow.triangle.pull",
     icon: "git-pull-request-arrow",
   },
-  skill: { accent: "#b261be", symbol: "cube", icon: "skill" },
-  thread: { accent: "#009c96", symbol: "bubble.left.and.bubble.right", icon: "messages-square" },
-  environment: { accent: "#3f9a4f", symbol: "server.rack", icon: "server" },
+  skill: { accent: REFERENCE_ACCENTS.skill, symbol: "cube", icon: "skill" },
+  thread: {
+    accent: REFERENCE_ACCENTS.thread,
+    symbol: "bubble.left.and.bubble.right",
+    icon: "messages-square",
+  },
+  environment: { accent: REFERENCE_ACCENTS.environment, symbol: "server.rack", icon: "server" },
   secret: { accent: "#009f6e", symbol: "lock", icon: "lock" },
-  response: { accent: "#7f8793", symbol: "", icon: null },
+  response: { accent: REFERENCE_ACCENTS.citation, symbol: "", icon: null },
 } as const satisfies Record<string, Look>;
 
 const PULL_REQUEST_PRESENTATIONS = {
@@ -257,13 +266,13 @@ export function composerChips(input: ComposerChipInputs): {
     }),
     ...models.map((mention) =>
       chip(mention, input.modelLabels.get(mention.source) ?? mention.model, {
-        accent: "",
+        accent: REFERENCE_ACCENTS.model,
         symbol: "cpu",
         icon: "bot",
       }),
     ),
     ...citations.map((citation) =>
-      chip(citation, assistantCitationLabel(citation.citation), PRESENTATIONS.citation),
+      chip(citation, draftQuoteLabel(citation.citation), PRESENTATIONS.citation),
     ),
     ...secrets.map((secret) => chip(secret, secret.name, PRESENTATIONS.secret)),
   ].sort((left, right) => left.start - right.start);

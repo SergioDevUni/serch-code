@@ -53,6 +53,7 @@ import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
+import { SidebarBadgeHost } from "./sidebar/prioritySidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
@@ -354,6 +355,77 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
     title: `Thread ${index}`,
   });
 }
+
+it("prioritizes attention without double-counting the open thread or duplicating Working", async () => {
+  using stack = new DisposableStack();
+  const activeProject = project("active");
+  const collapsedKey = "serch-code:collapsed-priority-sections";
+  const saved = localStorage.getItem(collapsedKey);
+  localStorage.removeItem(collapsedKey);
+  stack.defer(() => {
+    if (saved === null) localStorage.removeItem(collapsedKey);
+    else localStorage.setItem(collapsedKey, saved);
+  });
+  const key = "serch-code:priority-sidebar";
+  const previous = localStorage.getItem(key);
+  localStorage.setItem(key, "true");
+  stack.defer(() => {
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, previous);
+  });
+  const threads = [
+    { ...threadShell(activeProject.id, 0), hasPendingApprovals: true },
+    {
+      ...threadShell(activeProject.id, 1),
+      hasPendingUserInput: true,
+      pinnedAt: "2026-01-01T00:00:00.000Z",
+    },
+    { ...threadShell(activeProject.id, 2), remoteWorking: true },
+    threadShell(activeProject.id, 3),
+    { ...threadShell(activeProject.id, 4), pinnedAt: "2026-01-01T00:00:00.000Z" },
+  ];
+  vi.mocked(useProjects).mockReturnValue([activeProject]);
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  vi.mocked(useThreadRouteTarget).mockReturnValue({
+    kind: "server",
+    threadRef: scopeThreadRef(activeProject.environmentId, threads[0]!.id),
+  });
+  stack.defer(() => vi.mocked(useProjects).mockReset());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockReset());
+  stack.defer(() => vi.mocked(useThreadRouteTarget).mockReset());
+  const badge = document.createElement("span");
+  await using screen = await render(
+    <SidebarProvider>
+      <SidebarBadgeHost value={badge}>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarBadgeHost>
+    </SidebarProvider>,
+  );
+  await expect.element(screen.getByRole("heading", { name: "Needs you" })).toBeInTheDocument();
+  expect([...document.querySelectorAll("li h2")].map((node) => node.textContent)).toEqual([
+    "Needs you",
+    "Pinned",
+    "Working",
+    "Idle",
+  ]);
+  expect(badge.textContent).toMatch(/attention 1$/);
+  expect(screen.getByRole("button", { name: /^Working\s*1$/ }).query()).toBeNull();
+  await expect.element(screen.getByText("Thread 2").first()).toBeInTheDocument();
+  const needs = screen.getByRole("button", { name: "Needs you", exact: true });
+  const working = screen.getByRole("button", { name: "Working", exact: true });
+  await needs.click();
+  await expect.element(needs).toHaveAttribute("aria-expanded", "false");
+  await expect.element(screen.getByText("Thread 1")).not.toBeInTheDocument();
+  expect(badge.textContent).toMatch(/attention 1$/);
+  await working.click();
+  await expect.element(screen.getByText("Thread 2")).not.toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem(collapsedKey)!)).toEqual(["needsYou", "working"]);
+  await needs.click();
+  await expect.element(screen.getByText("Thread 1").first()).toBeInTheDocument();
+  await expect.element(working).toHaveAttribute("aria-expanded", "false");
+  await working.click();
+  await expect.element(screen.getByText("Thread 2").first()).toBeInTheDocument();
+});
 
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads

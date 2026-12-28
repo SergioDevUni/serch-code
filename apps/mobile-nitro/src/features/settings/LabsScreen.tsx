@@ -65,6 +65,7 @@ export function LabsScreen() {
   const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
   const noticeDismissed = useAtomValue(preferencesAtom, (prefs) => prefs.labsWarningAccepted);
   const groupTint = useAtomValue(preferencesAtom, (prefs) => prefs.sidebarThreadGroupTint);
+  const priority = useAtomValue(preferencesAtom, (prefs) => prefs.serchPrioritySidebar);
   const boringSidebarEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.boringSidebarEnabled);
   const environments = useConnectedEnvironments();
   const threadGroups = environments.filter(
@@ -90,6 +91,7 @@ export function LabsScreen() {
       >
         <ToggleRow
           title={m(msg("Boring sidebar (group by project)"))}
+          disabled={priority}
           value={boringSidebarEnabled}
           onChange={(value) => void savePreferences({ boringSidebarEnabled: value })}
         />

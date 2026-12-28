@@ -67,7 +67,7 @@ import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session"
 import { readLinkedThreadOpen } from "../../state/linkedThreadView";
 import { threadTitlesRead } from "../../state/orchestration";
 import { linkedThreadRouteParams } from "../../linkedThreadSurface";
-import { threadEnvironment } from "../../state/threads";
+import { childThreadApprovalsAtom, threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
 import { useChildThreadInputs, readThreadShell, waitForThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
@@ -594,9 +594,20 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   };
   const onOpenRelatedThreadStable = useStableCallback(onOpenRelatedThread);
   const childThreadInputs = useChildThreadInputs(activeThreadRef);
+  const approvalCards = useAtomValue(childThreadApprovalsAtom(activeThreadRef));
+  const covered = approvalCards.length
+    ? new Set(approvalCards.map(({ thread }) => scopedThreadKey(thread)))
+    : null;
   const childInputNow = childInputNowItem(
     {
-      childThreadInputs,
+      // Keep the navigation fallback until the parent can render the child's decision controls.
+      childThreadInputs: covered
+        ? childThreadInputs.filter(
+            (child) =>
+              !child.hasPendingApprovals ||
+              !covered.has(scopedThreadKey(scopeThreadRef(child.environmentId, child.id))),
+          )
+        : childThreadInputs,
       parentAwaitingUser: Boolean(
         activePendingApproval || activePendingUserInput || activeThreadShell?.hasPendingUserInput,
       ),

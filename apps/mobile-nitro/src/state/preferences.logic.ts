@@ -1,5 +1,7 @@
 import {
   DEFAULT_THREAD_SWIPES,
+  CollapsedPrioritySections,
+  isSerchPrioritySection,
   ThreadSwipePreferences,
 } from "@t3tools/client-runtime/state/thread-list";
 import { ModelOptionMemory } from "@t3tools/client-runtime/model-option-memory";
@@ -18,7 +20,7 @@ import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
 import { SidebarProjectGroupingMode, ToolCallVisibility } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { MOBILE_THEME_IDS, type MobileThemeId } from "@t3tools/shared/mobileTheme";
+import { NITRO_THEME_IDS, type NitroThemeId } from "@t3tools/shared/mobileTheme";
 
 import { NAVIGATION_TAB_ORDER, type NavigationTab } from "../navigation/navigationTabs.ts";
 
@@ -155,13 +157,13 @@ export const ThemePreference = Schema.Literals(["auto", "light", "dark"]);
 export type ThemePreference = typeof ThemePreference.Type;
 
 /** apps/mobile's color themes, including Android Material You. */
-export const ThemeId = Schema.Literals(MOBILE_THEME_IDS);
-export type ThemeId = MobileThemeId;
+export const ThemeId = Schema.Literals(NITRO_THEME_IDS);
+export type ThemeId = NitroThemeId;
 
-export const MobileFontId = Schema.Literals(["system", "dm-sans"]);
+export const MobileFontId = Schema.Literals(["system", "dm-sans", "geist-mono"]);
 export type MobileFontId = typeof MobileFontId.Type;
 
-export const MobileMonoFontId = Schema.Literals(["system", "meslo"]);
+export const MobileMonoFontId = Schema.Literals(["system", "meslo", "geist-mono"]);
 export type MobileMonoFontId = typeof MobileMonoFontId.Type;
 
 export function resolveMobileFontId(
@@ -266,6 +268,8 @@ const Preferences = Schema.Struct({
   pullRequestSavedViews: Schema.Array(PullRequestSavedView),
   issueSavedViews: Schema.Array(IssueSavedView),
   sidebarThreadGroupTint: Schema.Boolean,
+  serchPrioritySidebar: Schema.Boolean,
+  collapsedPrioritySections: CollapsedPrioritySections,
   workingShelfEnabled: Schema.Boolean,
   boringSidebarEnabled: Schema.Boolean,
   /** Set once the Labs page's experimental-features notice is dismissed. */
@@ -344,6 +348,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pullRequestSavedViews: [],
   issueSavedViews: [],
   sidebarThreadGroupTint: false,
+  serchPrioritySidebar: false,
+  collapsedPrioritySections: [],
   workingShelfEnabled: true,
   boringSidebarEnabled: false,
   labsWarningAccepted: false,
@@ -526,6 +532,13 @@ export function decodePreferences(raw: string | undefined): Preferences {
     sidebarThreadGroupTint: boolOr(
       record.sidebarThreadGroupTint,
       DEFAULT_PREFERENCES.sidebarThreadGroupTint,
+    ),
+    collapsedPrioritySections: decodeUniqueKeys(record.collapsedPrioritySections, []).filter(
+      isSerchPrioritySection,
+    ),
+    serchPrioritySidebar: boolOr(
+      record.serchPrioritySidebar,
+      DEFAULT_PREFERENCES.serchPrioritySidebar,
     ),
     workingShelfEnabled: boolOr(
       record.workingShelfEnabled,

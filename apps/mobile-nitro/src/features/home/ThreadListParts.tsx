@@ -52,14 +52,17 @@ const SIDEBAR_EDGE_INSET = 18.5;
 export const SHELF_MIN_HEIGHT = 32;
 
 /** apps/mobile's ThreadListShelfHeader: a label, the shelf's count, and a disclosure chevron. */
-export function ShelfHeader(props: {
-  readonly kind: keyof typeof SHELF_LABELS;
-  readonly count: number;
-  readonly expanded: boolean;
-  readonly onToggle: () => void;
-  /** On the split view's drawer surface, where apps/mobile uses the drawer's own roles. */
-  readonly sidebarPane?: boolean;
-}) {
+export function ShelfHeader(
+  props: (
+    | { readonly kind: keyof typeof SHELF_LABELS; readonly count: number }
+    | { readonly label: string }
+  ) & {
+    readonly expanded: boolean;
+    readonly onToggle: () => void;
+    /** On the split view's drawer surface, where apps/mobile uses the drawer's own roles. */
+    readonly sidebarPane?: boolean;
+  },
+) {
   const theme = useTheme();
   const m = useMessages();
   const color = props.sidebarPane === true ? theme.drawerForegroundMuted : theme.muted;
@@ -70,7 +73,7 @@ export function ShelfHeader(props: {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        minHeight: SHELF_MIN_HEIGHT,
+        minHeight: "label" in props ? GROUP_HEADER_MIN_HEIGHT : SHELF_MIN_HEIGHT,
         paddingLeft: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
         paddingRight: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
       }}
@@ -83,11 +86,13 @@ export function ShelfHeader(props: {
         iosRenderer="core-text"
         layout={{ flex: 1 }}
       >
-        {m(SHELF_LABELS[props.kind])}
+        {"label" in props ? props.label : m(SHELF_LABELS[props.kind])}
       </Text>
-      <Text fontSize={13} color={color}>
-        {String(props.count)}
-      </Text>
+      {"count" in props ? (
+        <Text fontSize={13} color={color}>
+          {String(props.count)}
+        </Text>
+      ) : null}
       <Icon name={props.expanded ? "chevron.down" : "chevron.right"} size={12} color={color} />
     </Pressable>
   );

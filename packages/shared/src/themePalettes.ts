@@ -1,5 +1,7 @@
 export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
 
+export const SERCH_THEME_IDS = ["serch-horizon", "serch-horizon-planet"] as const;
+
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
 
 export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
@@ -10,6 +12,7 @@ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
   "light",
   "dark",
   ...BUILT_IN_THEME_IDS,
+  ...SERCH_THEME_IDS,
   "t3-chat-dark",
   "t3-grove",
   "t3-ocean",
@@ -24,6 +27,7 @@ export const UNPUBLISHABLE_THEME_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export type BuiltInThemeId = (typeof BUILT_IN_THEME_IDS)[number];
+export type SerchThemeId = (typeof SERCH_THEME_IDS)[number];
 export type MobileThemeId = (typeof MOBILE_THEME_IDS)[number];
 export type ThemeAppearance = "light" | "dark";
 
@@ -736,12 +740,163 @@ export const IRIS_THEME: ThemeDefinition = {
   sidebarArtwork: true,
 };
 
+// Palette and Planet artwork adapted from paolo-auletta/better-t3 at eb836d7343 (MIT).
+const HORIZON_LIGHT_COLORS: ThemeColors = {
+  canvas: "#fafafb",
+  chrome: "#f3f3f5",
+  toolbar: "#fafafb",
+  toolbarForeground: "#1b1c1f",
+  toolbarBorder: "#dedee0",
+  toolbarControl: "#e6e7e9",
+  toolbarControlForeground: "#050506",
+  toolbarControlHover: "#ededef",
+  surface: "#fafafb",
+  surfaceRaised: "#ffffff",
+  surfaceOverlay: "#ffffff",
+  text: "#1b1c1f",
+  textMuted: "#66686d",
+  border: "#dadbde",
+  input: "#c4c5c8",
+  focus: "#88898d",
+  accent: "#1d1e21",
+  accentForeground: "#fafafb",
+  secondary: "#e6e7e9",
+  secondaryForeground: "#050506",
+  muted: "#f1f1f3",
+  mutedForeground: "#66686d",
+  placeholder: "#7d7f84",
+  secondaryLabel: "#66686d",
+  iconMuted: "#74767b",
+  error: "#cf4038",
+  errorForeground: "#b5322b",
+  errorSurface: "#fceceb",
+  warning: "#b07a10",
+  warningForeground: "#8a5d06",
+  warningSurface: "#fbf3df",
+  update: "#e6e7e9",
+  updateForeground: "#1d1e21",
+  updateSurface: "#f1f1f3",
+  accentSurface: "#d6d7d9",
+  accentSurfaceForeground: "#050506",
+  messageSurface: "#eeeef0",
+  messageForeground: "#050506",
+  messageAction: "#e6e7e9",
+  messageActionForeground: "#1d1e21",
+  messageActionHover: "#dadbde",
+  codeBackground: "#f4f4f6",
+  codeForeground: "#2b2c30",
+  searchMatchBackground: "#e6e7e9",
+  searchMatchForeground: "#1d1e21",
+  searchMatchActiveBackground: "#c9cbcf",
+  searchMatchActiveForeground: "#0c0d0f",
+  sidebar: "#f3f3f5",
+  sidebarForeground: "#1f2023",
+  sidebarMutedForeground: "#66686d",
+  sidebarControlSurface: "#fafafb",
+  sidebarRowHover: "#e8e8eb",
+  sidebarRowActive: "#dfdfe3",
+  sidebarRowSelected: "#e1e1e5",
+  sidebarBorder: "#dfe0e2",
+  terminalBackground: "#fafafb",
+  terminalForeground: "#2b2c30",
+  terminalCursor: "#1d1e21",
+  terminalSelection: "#dcdde0",
+  terminalScrollbar: "#ededef",
+  terminalScrollbarHover: "#d2d4d7",
+};
+
+const HORIZON_DARK_COLORS: ThemeColors = {
+  canvas: "#0c0d0f",
+  chrome: "#08090a",
+  toolbar: "#0c0d0f",
+  toolbarForeground: "#f0f0f1",
+  toolbarBorder: "#27282a",
+  toolbarControl: "#2f3131",
+  toolbarControlForeground: "#f0f0f1",
+  toolbarControlHover: "#232427",
+  surface: "#0c0d0f",
+  surfaceRaised: "#16171a",
+  surfaceOverlay: "#1a1b1e",
+  text: "#f0f0f1",
+  textMuted: "#96989c",
+  border: "#2a2b2e",
+  input: "#414246",
+  focus: "#6d6f72",
+  accent: "#e1e2e4",
+  accentForeground: "#0c0d0f",
+  secondary: "#2f3134",
+  secondaryForeground: "#f0f0f1",
+  muted: "#16171a",
+  mutedForeground: "#96989c",
+  placeholder: "#7c7e82",
+  secondaryLabel: "#96989c",
+  iconMuted: "#85878b",
+  error: "#e5726b",
+  errorForeground: "#f08a83",
+  errorSurface: "#2a1615",
+  warning: "#e8c46a",
+  warningForeground: "#e8c46a",
+  warningSurface: "#2a2414",
+  update: "#2f3134",
+  updateForeground: "#e1e2e4",
+  updateSurface: "#1a1b1e",
+  accentSurface: "#404145",
+  accentSurfaceForeground: "#f8f8f9",
+  messageSurface: "#1d1e21",
+  messageForeground: "#f3f4f5",
+  messageAction: "#2f3134",
+  messageActionForeground: "#e1e2e4",
+  messageActionHover: "#3a3c40",
+  codeBackground: "#121316",
+  codeForeground: "#d4d5d8",
+  searchMatchBackground: "#2f3134",
+  searchMatchForeground: "#e1e2e4",
+  searchMatchActiveBackground: "#4a4c50",
+  searchMatchActiveForeground: "#fafbfc",
+  sidebar: "#08090a",
+  sidebarForeground: "#dadadd",
+  sidebarMutedForeground: "#8f9195",
+  sidebarControlSurface: "#16171a",
+  sidebarRowHover: "#1c1d20",
+  sidebarRowActive: "#242528",
+  sidebarRowSelected: "#222326",
+  sidebarBorder: "#212225",
+  terminalBackground: "#0c0d0f",
+  terminalForeground: "#d4d5d8",
+  terminalCursor: "#e1e2e4",
+  terminalSelection: "#2f3134",
+  terminalScrollbar: "#16171a",
+  terminalScrollbarHover: "#2f3134",
+};
+
+export function isHorizonTheme(id: string | undefined): boolean {
+  return id === "serch-horizon" || id === "serch-horizon-planet";
+}
+
+const HORIZON_THEME: ThemeDefinition = {
+  id: "serch-horizon",
+  label: "Horizon",
+  appearance: "light",
+  colors: HORIZON_LIGHT_COLORS,
+  variants: { dark: HORIZON_DARK_COLORS },
+};
+
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+];
+
+export const SERCH_BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
+  HORIZON_THEME,
+  { ...HORIZON_THEME, id: "serch-horizon-planet", label: "Horizon Planet" },
+];
+
+export const ALL_BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
+  ...BUILT_IN_THEMES,
+  ...SERCH_BUILT_IN_THEMES,
 ];
 
 export function getThemeColorsForAppearance(

@@ -154,6 +154,7 @@ export function ChoiceRow(props: {
 
 /** A row with a switch. `null` reads as mixed or unknown. */
 export function ToggleRow(props: {
+  readonly trackColor?: string;
   readonly title: string;
   readonly description?: string;
   readonly value: boolean | null;
@@ -171,6 +172,7 @@ export function ToggleRow(props: {
         <Switch
           inRow
           value={on}
+          {...(props.trackColor ? { trackColor: props.trackColor } : {})}
           disabled={disabled}
           accessibilityTitle={props.title}
           onChange={props.onChange}

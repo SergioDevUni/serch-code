@@ -90,6 +90,7 @@ import {
 import { Platform } from "nitro-ui-core";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import {
+  Image,
   ListDataSource,
   List,
   type ListItem,
@@ -98,6 +99,8 @@ import {
   View,
 } from "nitro-ui-renderer";
 
+import horizonPlanetPortrait from "../../assets/horizon-planet-portrait.webp";
+import horizonPlanet from "../../assets/horizon-planet.webp";
 import { type MessageResolver, m as mNow, useLocale, useMessages } from "../../i18n/messages.ts";
 import { useIsFocused } from "../../lib/screenState.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
@@ -168,7 +171,7 @@ import { ThreadTerminalScreen } from "../terminal/ThreadTerminalScreen.tsx";
 import { useThreadTerminalMenu } from "../terminal/useThreadTerminalMenu.ts";
 import { ChildThreadApprovals } from "./ChildThreadApprovals.tsx";
 import { Composer, insertComposerCitation, useComposerQuoteLocked } from "./Composer.tsx";
-import { useThreadContentInsets, useTimelineEmbedWidth } from "./embedWidth.ts";
+import { useScreenSize, useThreadContentInsets, useTimelineEmbedWidth } from "./embedWidth.ts";
 import { GitOverviewScreen } from "./git/GitOverviewScreen.tsx";
 import { useThreadGitMenu } from "./git/useThreadGitMenu.ts";
 import { useThreadTitleMenu } from "./useThreadTitleMenu.ts";
@@ -466,6 +469,23 @@ function useSyncingMessages(threadRef: ScopedThreadRef, hasDetail: boolean) {
     return () => clearTimeout(timer);
   }, [checkingIn]);
   return checkingIn && shown;
+}
+
+function HorizonPlanetBackground({ opacity }: { readonly opacity: number }) {
+  const { width, height } = useScreenSize();
+  if (width <= 0 || height <= 0) return null;
+
+  // The centered crop preserves the original cover scale only while the pane fits its width.
+  const usePortrait = width / height <= 2048 / 3200;
+  return (
+    <Image
+      image={usePortrait ? horizonPlanetPortrait : horizonPlanet}
+      androidEnableHardwareBitmap
+      resizeMode="cover"
+      layout={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }}
+      style={{ opacity }}
+    />
+  );
 }
 
 export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspectorPreviewProps }) {
@@ -1443,6 +1463,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                 },
               })}
         />
+        {theme.themeId === "serch-horizon-planet" ? (
+          <HorizonPlanetBackground opacity={theme.appearance === "dark" ? 0.32 : 0.06} />
+        ) : null}
         <ThreadTimelinePane
           threadRef={threadRef}
           guestShare={guestShare}

@@ -1,3 +1,4 @@
+import { recordingDiscard } from "./recordingDiscard";
 import {
   postProcessEnvironmentTranscript,
   VoiceInputController,
@@ -125,6 +126,7 @@ function cleanupContext({ text, selection }: DraftInput): DraftInput {
  * recording belongs to the target that started it, not to whichever editor is mounted now.
  */
 export class VoiceInputSession {
+  private recordingId = 0;
   readonly key: SessionKey;
   private readonly controller: VoiceInputController;
   private target: VoiceInputTarget | null = null;
@@ -304,6 +306,9 @@ export class VoiceInputSession {
       },
       onStateChange: (state) => {
         if (this.disposed) return;
+        if (state.phase === "recording" && this.snapshot.state.phase !== "recording")
+          this.recordingId = recordingDiscard.begin();
+        if (state.phase !== "recording") recordingDiscard.end(this.recordingId);
         const recordingStartedAt =
           state.phase !== "recording" ? null : (this.snapshot.recordingStartedAt ?? Date.now());
         this.publish({
@@ -410,6 +415,12 @@ export class VoiceInputSession {
     return this.controller.stop();
   }
 
+  requestDiscard(view: Window) {
+    const started = this.snapshot.recordingStartedAt;
+    if (started === null) return this.cancel();
+    recordingDiscard.request(this.recordingId, Date.now() - started, view, () => this.cancel());
+  }
+
   cancel(): void {
     this.pendingSubmission = null;
     this.controller.cancel();
@@ -428,6 +439,7 @@ export class VoiceInputSession {
   }
 
   dispose(): void {
+    recordingDiscard.end(this.recordingId);
     this.disposed = true;
     this.pendingSubmission = null;
     this.controller.dispose();

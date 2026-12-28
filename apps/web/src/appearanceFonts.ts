@@ -10,6 +10,7 @@ import {
   MIN_PROMPT_FONT_SIZE,
 } from "@t3tools/contracts/settings";
 
+export const BUNDLED_FONT_FAMILY = "Geist Mono";
 export const DEFAULT_SANS_FONT_STACK =
   '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
 
@@ -153,6 +154,7 @@ function probeWidth(fontList: string, text = FONT_PROBE_TEXT): number | null {
 
 /** Probes canvas metrics because document.fonts.check() accepts uninstalled families. */
 export function isFontFamilyAvailable(family: string): boolean {
+  if (family === BUNDLED_FONT_FAMILY) return true;
   const families = cssFontFamilies(family);
   if (families === null) return false;
   if (/^(system-ui|sans-serif|serif|monospace|ui-monospace)$/i.test(families)) return true;
@@ -186,6 +188,7 @@ function areFontAdvancesMonospace(advances: readonly number[]): boolean {
 }
 
 export function isMonospaceFamily(family: string): boolean {
+  if (family === BUNDLED_FONT_FAMILY) return true;
   const families = cssFontFamilies(family);
   if (families === null) return true;
   try {

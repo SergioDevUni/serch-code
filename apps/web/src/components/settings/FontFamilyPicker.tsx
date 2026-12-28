@@ -5,6 +5,7 @@ import { T, useGT } from "gt-react";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  BUNDLED_FONT_FAMILY,
   displayFontFamily,
   isMonospaceFamily,
   queryInstalledFontFamilies,
@@ -136,7 +137,8 @@ export function FontFamilyPicker({
     if (matches(defaultFamily) || matches(defaultLabel)) {
       result.push(DEFAULT_FONT_VALUE);
     }
-    result.push(...families.filter(matches));
+    if (matches(BUNDLED_FONT_FAMILY)) result.push(BUNDLED_FONT_FAMILY);
+    result.push(...families.filter((family) => family !== BUNDLED_FONT_FAMILY && matches(family)));
     return result;
   })();
 

@@ -1878,16 +1878,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     </div>
   );
   const titleLineItems = renderLine("middle", tokensFor("middle"));
-  // Matches the rendered height so content-visibility reserves the right space before a row paints.
-  // A growing title is hinted at one line: a card that has not painted yet can be one line short.
-  // Summed in px at the 16px default, then set in rem so the card grows with the interface font
-  // size like its contents do.
-  const cardHeight = `${sidebarCardHeightRem({
-    middleFolds,
-    bottomFolds,
-    titleLine,
-    reservesWrappedTitle: titleWraps && !titleGrows,
-  })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
   if (variant !== "card") {
@@ -2181,6 +2171,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     );
   }
 
+  // A growing title is hinted at one line until the card has painted.
+  const baseCardHeight = `${sidebarCardHeightRem({
+    middleFolds,
+    bottomFolds,
+    titleLine,
+    reservesWrappedTitle: titleWraps && !titleGrows,
+  })}rem`;
+  const twoLineTitleFirst = titleLine === "top" && !titleWraps && middleFolds && !bottomFolds;
+  const cardHeight = twoLineTitleFirst
+    ? `var(--sidebar-two-line-title-first-height, ${baseCardHeight})`
+    : baseCardHeight;
   return (
     <li
       data-thread-item={threadKey}
@@ -2191,10 +2192,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
+        // Skipped rows remember their last painted size across theme and breakpoint changes.
+        twoLineTitleFirst && "box-content h-(--sidebar-card-height)",
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}
-      style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
+      style={
+        {
+          ...sortableRootProps.style,
+          "--sidebar-card-height": cardHeight,
+          containIntrinsicSize: "auto var(--sidebar-card-height)",
+        } as CSSProperties
+      }
     >
       <ThreadHoverCardTrigger
         card={detailsTooltip}
@@ -2228,7 +2237,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
-          style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
+          data-two-line-title-first={twoLineTitleFirst || undefined}
         >
           <div
             className={cn(

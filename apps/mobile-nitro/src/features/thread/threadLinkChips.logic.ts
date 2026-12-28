@@ -1,3 +1,4 @@
+import { REFERENCE_ACCENTS } from "@t3tools/client-runtime/reference-family";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { normalizeMarkdownLinkDestination } from "@t3tools/shared/markdownLinks";
@@ -16,7 +17,7 @@ import { type MarkdownLinkEntry, markdownLinkUrls } from "../markdown/markdownDo
 import type { MarkdownStyleVariant } from "../markdown/markdownStyle.ts";
 
 /** apps/mobile's "thread" chip accent (lib/composerChipPresentation.ts). */
-export const THREAD_CHIP_ACCENT = "#009c96";
+export const THREAD_CHIP_ACCENT = REFERENCE_ACCENTS.thread;
 
 /** apps/mobile draws the linked thread's project favicon, else this glyph; the module bundles the glyph only. */
 export const THREAD_CHIP_ICON = "context-chip-icons/messages-square.png";

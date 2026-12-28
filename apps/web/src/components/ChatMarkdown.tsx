@@ -1661,9 +1661,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       before !== undefined && CITATION_LEADS_BLOCK.test(text.slice(0, before));
     const endsBlock = () => after !== undefined && CITATION_ENDS_BLOCK.test(text.slice(after));
     if (citation) {
-      return (
-        <AssistantCitationEmbed citation={citation} leading={leadsBlock()} trailing={endsBlock()} />
-      );
+      return <AssistantCitationEmbed citation={citation} leading={leadsBlock()} />;
     }
     const threadLink = href ? parseChatThreadLinkHref(href, environmentId) : null;
     if (threadLink) {
