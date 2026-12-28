@@ -1,3 +1,4 @@
+import { WorkDots } from "../WorkDots";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -892,6 +893,7 @@ type SidebarThreadRowProps = {
   /** Outline rows: the group's color, drawn behind the row. */
   groupTint?: ProjectIconColor | undefined;
   layout: SidebarRowLayout;
+  priorityState?: "normal" | "attention" | undefined;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
@@ -1322,7 +1324,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           : shouldRecede
             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
-    shouldRecede &&
+    !props.priorityState &&
+      shouldRecede &&
       (status === "preparing" || status === "working") &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
@@ -1364,9 +1367,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </span>
     ) : null;
 
+  const priorityLabel = props.priorityState
+    ? (topStatus?.label ??
+      (props.priorityState === "attention"
+        ? gt`Needs you`
+        : props.isPinned
+          ? gt`Pinned`
+          : gt`Idle`))
+    : null;
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
-    statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
+    statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? priorityLabel),
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
   });
@@ -1656,8 +1667,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </SharedTooltipTrigger>
     ) : null;
   // The status takes the time's place, wherever the layout puts the time.
+  const priorityPin = props.priorityState === "normal" && !topStatus && showPin;
+  const priorityMark =
+    priorityLabel && !priorityPin ? (
+      <span
+        role="img"
+        aria-label={priorityLabel}
+        className={cn("inline-flex items-center", topStatus?.className ?? "text-muted-foreground")}
+      >
+        {topStatus?.icon === "working" ? (
+          <WorkDots pattern={status === "preparing" ? "edit" : "run"} />
+        ) : (
+          <TopStatusIcon
+            icon={topStatus?.icon ?? (props.priorityState === "attention" ? "action" : "done")}
+          />
+        )}
+      </span>
+    ) : null;
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
+  ) : priorityMark ? (
+    priorityMark
   ) : topStatus ? (
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
@@ -1954,6 +1984,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               role="button"
               tabIndex={0}
               data-sidebar-row={threadKey}
+              data-priority-row={props.priorityState}
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
               aria-current={accessibility.current}
@@ -2057,6 +2088,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
+                  ) : props.priorityState ? (
+                    priorityMark
                   ) : (inFolder || isWokeStatus) && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
@@ -2179,9 +2212,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const twoLineTitleFirst = titleLine === "top" && !titleWraps && middleFolds && !bottomFolds;
-  const cardHeight = twoLineTitleFirst
-    ? `var(--sidebar-two-line-title-first-height, ${baseCardHeight})`
-    : baseCardHeight;
+  const cardHeight = props.priorityState
+    ? "60px"
+    : twoLineTitleFirst
+      ? `var(--sidebar-two-line-title-first-height, ${baseCardHeight})`
+      : baseCardHeight;
   return (
     <li
       data-thread-item={threadKey}
@@ -2214,6 +2249,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             role="button"
             tabIndex={0}
             data-sidebar-row={threadKey}
+            data-priority-row={props.priorityState}
             data-sidebar-parent={props.navigationParent}
             aria-label={accessibility.label}
             aria-current={accessibility.current}
@@ -2257,9 +2293,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the
                   label for the wider row controls. */}
-              {pinIndicator}
+              {priorityPin ? null : pinIndicator}
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
+              {priorityPin ? pinIndicator : null}
             </div>
             {sortable?.isDragging ? (
               dragDestination
@@ -2287,7 +2324,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 >
                   {statusInSlot && statusNode !== null ? (
                     statusNode
-                  ) : timeInStatusSlot ? (
+                  ) : timeInStatusSlot && !priorityPin ? (
                     <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
                   ) : null}
                 </span>

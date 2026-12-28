@@ -374,7 +374,14 @@ it("prioritizes attention without double-counting the open thread or duplicating
     else localStorage.setItem(key, previous);
   });
   const threads = [
-    { ...threadShell(activeProject.id, 0), hasPendingApprovals: true },
+    {
+      ...threadShell(activeProject.id, 0),
+      group: { id: "review", name: "Review" },
+      hasPendingApprovals: true,
+    },
+    { ...threadShell(activeProject.id, 5), group: { id: "review", name: "Review" } },
+    { ...threadShell(activeProject.id, 6), group: { id: "team", name: "Team" } },
+    { ...threadShell(activeProject.id, 7), group: { id: "team", name: "Team" } },
     {
       ...threadShell(activeProject.id, 1),
       hasPendingUserInput: true,
@@ -405,14 +412,35 @@ it("prioritizes attention without double-counting the open thread or duplicating
   expect([...document.querySelectorAll("li h2")].map((node) => node.textContent)).toEqual([
     "Needs you",
     "Pinned",
+    "Groups",
     "Working",
     "Idle",
   ]);
   expect(badge.textContent).toMatch(/attention 1$/);
   expect(screen.getByRole("button", { name: /^Working\s*1$/ }).query()).toBeNull();
   await expect.element(screen.getByText("Thread 2").first()).toBeInTheDocument();
+  const approval = screen.getByText("Thread 0").first().element().closest("[data-sidebar-row]");
+  expect(approval?.getAttribute("data-priority-row")).toBe("attention");
+  expect(approval?.getAttribute("aria-label")).toContain("Approval");
+  expect(
+    screen
+      .getByText("Thread 5")
+      .first()
+      .element()
+      .closest("[data-sidebar-row]")
+      ?.getAttribute("data-priority-row"),
+  ).toBe("normal");
+  expect(document.querySelectorAll('[data-sidebar-row] [data-work-dots="active"]')).toHaveLength(1);
   const needs = screen.getByRole("button", { name: "Needs you", exact: true });
   const working = screen.getByRole("button", { name: "Working", exact: true });
+  const groupToggle = () =>
+    screen.container.querySelector<HTMLButtonElement>(
+      'button[data-sidebar-row="group:active:review"]',
+    )!;
+  await userEvent.click(groupToggle());
+  await expect.element(groupToggle()).toHaveAttribute("aria-expanded", "false");
+  expect(groupToggle().textContent).toContain("Needs you");
+  await userEvent.click(groupToggle());
   await needs.click();
   await expect.element(needs).toHaveAttribute("aria-expanded", "false");
   await expect.element(screen.getByText("Thread 1")).not.toBeInTheDocument();

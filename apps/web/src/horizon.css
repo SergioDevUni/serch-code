@@ -76,3 +76,27 @@
     background-color: transparent;
   }
 }
+
+[data-priority-row] {
+  --work-dot-low: 0.65;
+  &[data-testid="sidebar-row-outline"] {
+    height: 60px;
+  }
+  [data-two-line-title-first] {
+    padding-block: 11px;
+  }
+  [data-work-dots] {
+    width: 16px;
+    height: 16px;
+    color: light-dark(#007693, #5cdbf6);
+    & > span:not([data-lit]) {
+      opacity: 0.055;
+    }
+  }
+}
+[data-priority-row="attention"][data-testid="sidebar-row-outline"] {
+  box-shadow: inset 3px 0 var(--warning-foreground);
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--warning-foreground) 9%, transparent) 0 100%
+  );
+}

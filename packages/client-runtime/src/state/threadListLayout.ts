@@ -711,6 +711,7 @@ export function threadGroupHeadingsEqual(a: ThreadListGroupHeading, b: ThreadLis
  * the shelf when `threads` shows part of it.
  */
 function layoutThreadGroupSection(input: {
+  readonly priorityAttention: ReadonlySet<EnvironmentThreadShell> | undefined;
   readonly groupIcons: ReturnType<typeof threadGroupIcons>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly loaded?: ReadonlyArray<EnvironmentThreadShell>;
@@ -761,7 +762,11 @@ function layoutThreadGroupSection(input: {
           partial: (loadedGroups?.get(group.id)?.length ?? 0) > members.length,
           collapsed,
           active: selected !== undefined,
-          dot: collapsed ? resolveProjectFolderDot(members) : null,
+          dot: collapsed
+            ? members.some((t) => input.priorityAttention?.has(t))
+              ? "attention"
+              : resolveProjectFolderDot(members)
+            : null,
           pullRequestCount: threadGroupPullRequestCount(members),
           sharedWakeAt:
             section === "snoozed" && members.every((member) => member.snoozedUntil === wake)
@@ -778,6 +783,7 @@ function layoutThreadGroupSection(input: {
 }
 
 export interface ThreadListItem {
+  readonly priorityAttention?: true;
   readonly outline?: ThreadGroupRow | undefined;
   /** The last row its group's heading lists. */
   readonly groupEnd?: boolean;
@@ -991,6 +997,7 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
         previous.key === item.key &&
         previous.item.thread === item.item.thread &&
         groupRowsEqual(previous.item.outline, item.item.outline) &&
+        previous.item.priorityAttention === item.item.priorityAttention &&
         previous.item.groupEnd === item.item.groupEnd &&
         previous.item.groupActive === item.item.groupActive &&
         previous.item.variant === item.item.variant &&
@@ -1426,6 +1433,7 @@ export function buildThreadListItems(input: {
       loaded === null || shape.variant === "folder"
         ? { threads: listed, outlines: null, headings: [], ends: null, activeIds: null }
         : layoutThreadGroupSection({
+            priorityAttention: priority?.attention,
             threads: listed,
             groupIcons,
             loaded,
@@ -1439,6 +1447,7 @@ export function buildThreadListItems(input: {
       items.push({
         thread,
         outline: grouped.outlines?.get(thread),
+        ...(priority?.attention.has(thread) ? { priorityAttention: true } : {}),
         ...(grouped.ends?.has(thread) ? { groupEnd: true } : {}),
         ...(thread.group && grouped.activeIds?.has(thread.group.id) ? { groupActive: true } : {}),
         ...shape,

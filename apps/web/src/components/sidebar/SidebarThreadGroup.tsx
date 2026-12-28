@@ -245,6 +245,7 @@ export function useSidebarOutlines(input: {
 
 export function SidebarThreadGroup(props: {
   outline: Outline;
+  priorityAttention?: boolean;
   canEdit: boolean;
   canSettle: boolean;
   canPin: boolean;
@@ -440,7 +441,9 @@ export function SidebarThreadGroup(props: {
             menuOpen && "not-any-pointer-coarse:opacity-0",
           )}
         >
-          {status ? (
+          {props.priorityAttention ? (
+            <span className="text-warning-foreground">{gt`Needs you`}</span>
+          ) : status ? (
             <>
               <TopStatusIcon
                 icon={status.icon}

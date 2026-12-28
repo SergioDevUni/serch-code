@@ -75,6 +75,7 @@ import {
 import { createThreadRowProviderInstanceResolver } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
   sidebarRowDefaults,
+  PRIORITY_ROW_LAYOUT,
   resolveSidebarRowLayout,
   withoutSidebarRowItem,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -1305,10 +1306,12 @@ function ChatsContent() {
   const threadRowLayout = useMemo(
     () =>
       withoutSidebarRowItem(
-        resolveSidebarRowLayout(preferences.threadRowLayout, defaults),
+        priority
+          ? PRIORITY_ROW_LAYOUT
+          : resolveSidebarRowLayout(preferences.threadRowLayout, defaults),
         "terminals",
       ),
-    [preferences.threadRowLayout, defaults],
+    [priority, preferences.threadRowLayout, defaults],
   );
   const syncingEnvironmentIds = useAtomValueWhileVisible(staleThreadRowEnvironmentIdsAtom, focused);
   const contextFor = useCallback(
@@ -1343,6 +1346,13 @@ function ChatsContent() {
         titleRegenerationSupported:
           listEnvironments.titleRegenerationEnvironmentIds.has(environmentId),
         priority,
+        priorityLabel: priority
+          ? item.item.priorityAttention
+            ? priorityLabels.needsYou
+            : pinned
+              ? priorityLabels.pinned
+              : priorityLabels.idle
+          : undefined,
         reorderSupported: priority
           ? false
           : pinned
@@ -1375,6 +1385,7 @@ function ChatsContent() {
       settlementEnvironmentIds,
       snoozeEnvironmentIds,
       priority,
+      priorityLabels,
       pinReorderEnvironmentIds,
       activeReorderDisabled,
       activeReorderEnvironmentIds,

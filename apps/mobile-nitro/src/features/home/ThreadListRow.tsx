@@ -1,3 +1,4 @@
+import { WorkDots } from "../../ui/WorkDots.tsx";
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
@@ -397,6 +398,7 @@ export interface ThreadRowContext {
   readonly autoSettleOptOutSupported: boolean;
   readonly titleRegenerationSupported: boolean;
   readonly priority?: boolean;
+  readonly priorityLabel?: string | undefined;
   readonly reorderSupported: boolean;
   readonly searchMatch: EnvironmentThreadSearchMatch | undefined;
   readonly searchQuery: string;
@@ -729,6 +731,7 @@ type CardContext = Pick<
   | "searchQuery"
   | "titleQuery"
   | "rowLayout"
+  | "priorityLabel"
   | "selected"
   | "syncing"
 > & { readonly multiSelected?: boolean };
@@ -844,12 +847,20 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
   const hostPressure = live?.hostPressure ?? null;
   const project = context.project;
   const tone = props.tone ?? themeRowStyles(theme).screenTone;
+  const priority = context.priorityLabel !== undefined;
+  const statusLabel = card.showsWoke
+    ? m(msg({ context: "thread came back from snooze" })`Woke`)
+    : card.entry
+      ? m(card.entry.label)
+      : context.priorityLabel;
   const statusColor =
     tone.status ?? (card.showsWoke ? theme.working : (card.entry?.color(theme) ?? tone.time));
   return (
     <ThreadRowLines
       layout={
-        outline ? threadGroupRowLayout(outline.differences, context.rowLayout) : context.rowLayout
+        outline && !priority
+          ? threadGroupRowLayout(outline.differences, context.rowLayout)
+          : context.rowLayout
       }
       projectIconReplacement={props.projectIconReplacement}
       content={{
@@ -892,32 +903,44 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         timeLabel: props.timeLabel,
       }}
       status={
-        card.showsWoke || card.entry !== undefined ? (
+        priority || card.showsWoke || card.entry !== undefined ? (
           <Pressable
+            accessibilityTitle={statusLabel}
             isUserInteractionEnabled={card.showsWoke && live !== undefined}
             onPress={() => {
               if (card.showsWoke) live?.onAcknowledgeWoke();
             }}
             layout={ROW_CENTER_LAYOUT}
           >
-            <Icon
-              name={card.showsWoke ? "alarm.fill" : card.entry!.icon}
-              size={13}
-              color={statusColor}
-              opacity={fadeOpacity}
-            />
-            <Text
-              fontSize={13}
-              fontWeight="bold"
-              color={statusColor}
-              layout={MARGIN_LEFT_4_LAYOUT}
-              style={fadeStyle}
-            >
-              {card.showsWoke
-                ? m(msg({ context: "thread came back from snooze" })`Woke`)
-                : m(card.entry!.label)}
-            </Text>
-            {card.showsTimer ? (
+            {priority && (card.status === "working" || card.status === "preparing") ? (
+              <WorkDots
+                color={theme.working}
+                pattern={card.status === "preparing" ? "edit" : "run"}
+              />
+            ) : (
+              <Icon
+                name={
+                  card.showsWoke
+                    ? "alarm.fill"
+                    : (card.entry?.icon ?? (props.pinned ? "pin" : "checkmark.circle.fill"))
+                }
+                size={13}
+                color={statusColor}
+                opacity={fadeOpacity}
+              />
+            )}
+            {priority ? null : (
+              <Text
+                fontSize={13}
+                fontWeight="bold"
+                color={statusColor}
+                layout={MARGIN_LEFT_4_LAYOUT}
+                style={fadeStyle}
+              >
+                {statusLabel}
+              </Text>
+            )}
+            {card.showsTimer && !priority ? (
               <View layout={MARGIN_LEFT_4_LAYOUT}>
                 <Duration
                   environmentId={thread.environmentId}
@@ -931,12 +954,12 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         ) : undefined
       }
       topTrailing={
-        props.hasQueuedMessages || props.pinned || hostPressure !== null ? (
+        props.hasQueuedMessages || (props.pinned && !priority) || hostPressure !== null ? (
           <>
             {props.hasQueuedMessages ? (
               <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
-            {props.pinned ? (
+            {props.pinned && !priority ? (
               <Icon name="pin" size={11} color={tone.muted} opacity={fadeOpacity} />
             ) : null}
             {hostPressure === null ? null : (
@@ -1855,16 +1878,26 @@ function ThreadListRowView(props: ThreadRowData) {
       </View>
     );
 
+  const contentLayout =
+    context.priority && variant === "card"
+      ? {
+          ...cardLayout,
+          minHeight: 60,
+          paddingTop: 6,
+          paddingBottom: 6,
+          justifyContent: "center" as const,
+        }
+      : cardLayout;
   const bodyWithSelection =
     selectionMode && cardLayout && !replacesProjectIcon ? (
-      <View layout={cardLayout} style={syncStyle}>
+      <View layout={contentLayout!} style={syncStyle}>
         <View layout={SELECTION_WRAP_LAYOUT}>
           <View layout={SELECTION_CHECKBOX_WRAP_LAYOUT}>{selectionCheckbox}</View>
           <View layout={FLEX_ONE_LAYOUT}>{body}</View>
         </View>
       </View>
     ) : cardLayout ? (
-      <View layout={cardLayout} style={syncStyle}>
+      <View layout={contentLayout!} style={syncStyle}>
         {body}
       </View>
     ) : (
@@ -1893,6 +1926,12 @@ function ThreadListRowView(props: ThreadRowData) {
           active={item.item.groupActive === true}
           sidebarPane={sidebarPane}
           theme={theme}
+        />
+      ) : null}
+      {grouped && item.item.priorityAttention ? (
+        <View
+          layout={{ position: "absolute", left: 1, top: 5, bottom: 5, width: 3 }}
+          style={{ background: theme.warningForeground, cornerRadius: 1.5 }}
         />
       ) : null}
       {bodyWithSelection}

@@ -168,6 +168,27 @@ describe("buildThreadListItems", () => {
     const projection = projectPriorityThreadList(partitionThreadList(input), NOW);
     expect([...projection.attention]).toEqual([request]);
     expect(projection.sections[0]?.threads).toEqual([pin, request]);
+    const solo = { ...pin, id: ThreadId.make("solo"), group: null };
+    const member = { ...request, hasPendingApprovals: false, remoteWorking: true };
+    const grouped = buildThreadListItems({
+      ...input,
+      threads: [base, busy, pin, member, solo],
+      serchPrioritySidebar: true,
+    });
+    expect(grouped.priorityHeaders?.map((header) => header.section)).toEqual([
+      "pinned",
+      "groups",
+      "working",
+      "idle",
+    ]);
+    expect(grouped.items.map((item) => item.thread.id)).toEqual([
+      solo.id,
+      pin.id,
+      member.id,
+      busy.id,
+      base.id,
+    ]);
+    expect(grouped.groupHeadings).toHaveLength(1);
     for (const workingShelfEnabled of [false, true]) {
       const layout = buildThreadListItems({
         ...input,

@@ -204,7 +204,11 @@ import {
   resolveThreadRouteTarget,
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
-import { resolveSidebarRowLayout, useSidebarRowDefaults } from "./sidebar/sidebarRowLayout";
+import {
+  PRIORITY_ROW_LAYOUT,
+  resolveSidebarRowLayout,
+  useSidebarRowDefaults,
+} from "./sidebar/sidebarRowLayout";
 import { cn } from "~/lib/utils";
 import {
   buildDraftActionMenuItems,
@@ -1415,7 +1419,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const stayOnRouteThread = (threadKey: string) =>
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
-  const rowLayout = resolveSidebarRowLayout(storedRowLayout, useSidebarRowDefaults());
+  const defaults = useSidebarRowDefaults();
+  const rowLayout = priorityEnabled
+    ? PRIORITY_ROW_LAYOUT
+    : resolveSidebarRowLayout(storedRowLayout, defaults);
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
@@ -4177,6 +4184,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           thread={thread}
                           variant={rowVariant}
+                          priorityState={
+                            priority && isCard
+                              ? priority.attention.has(thread)
+                                ? "attention"
+                                : "normal"
+                              : undefined
+                          }
                           lastInGroup={
                             outline?.collapsed === true || outline?.members.at(-1) === thread
                           }
@@ -4297,6 +4311,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       ? {
                           needsYou: gt`Needs you`,
                           pinned: gt`Pinned`,
+                          groups: gt`Groups`,
                           working: gt`Working`,
                           idle: gt`Idle`,
                         }
@@ -4334,6 +4349,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
+                            priorityAttention={
+                              !!priority &&
+                              outline.collapsed &&
+                              outline.members.some((t) => priority.attention.has(t))
+                            }
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                             canEdit={canOperateThreads(outline.members)}
                             canSettle={canOperateThreads(outline.members, true)}

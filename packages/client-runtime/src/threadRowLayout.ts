@@ -95,6 +95,8 @@ const HORIZON_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
   keep: ["middle", "bottom"],
 };
 
+export const PRIORITY_ROW_LAYOUT = resolveSidebarRowLayout({}, HORIZON_DEFAULT_STORED_LAYOUT);
+
 export function sidebarRowDefaults(themeId: string, client: "web" | "mobile") {
   if (isHorizonTheme(themeId)) return HORIZON_DEFAULT_STORED_LAYOUT;
   return client === "mobile" ? MOBILE_DEFAULT_STORED_LAYOUT : DEFAULT_STORED_SIDEBAR_ROW_LAYOUT;
