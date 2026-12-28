@@ -8,7 +8,8 @@ import * as Atom from "effect/reactivity/Atom";
 import { brandProviderInstanceEntries, deriveProviderInstanceEntries } from "~/providerInstances";
 import { serverEnvironment } from "~/state/server";
 import { ContextChipPopover } from "../contextChipParts";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { cn } from "~/lib/utils";
+import { ProviderInstanceIcon, providerTextColor as logoAccent } from "./ProviderInstanceIcon";
 import { getDisplayModelName } from "./providerIconUtils";
 
 interface ModelMentionPresentation {
@@ -93,6 +94,7 @@ export function ModelMentionChip(props: {
     ),
   );
   if (!presentation) return props.source;
+  const accent = logoAccent(presentation.driverKind);
   return (
     <ContextChipPopover
       kind="model"
@@ -103,7 +105,7 @@ export function ModelMentionChip(props: {
           acpRegistryAgentId={presentation.acpRegistryAgentId}
           acpRegistryIconUrl={presentation.acpRegistryIconUrl}
           className="z-auto"
-          iconClassName="size-[1em]"
+          iconClassName={cn("size-[1em]", accent.className)}
         />
       }
       label={presentation.label}
