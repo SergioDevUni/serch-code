@@ -86,7 +86,7 @@ import {
 } from "../../state/use-orchestration-command";
 import {
   backgroundWorkNowItems,
-  childInputNowItem,
+  useChildInputNowItem,
   goalNowItem,
   runStopNowItem,
 } from "./ThreadActivityBanners";
@@ -598,8 +598,9 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const covered = approvalCards.length
     ? new Set(approvalCards.map(({ thread }) => scopedThreadKey(thread)))
     : null;
-  const childInputNow = childInputNowItem(
+  const childInputNow = useChildInputNowItem(
     {
+      environmentId,
       // Keep the navigation fallback until the parent can render the child's decision controls.
       childThreadInputs: covered
         ? childThreadInputs.filter(

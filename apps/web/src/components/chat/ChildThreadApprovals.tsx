@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { useChildThreadTrigger, type OpenChildThread } from "../../hooks/useSideThreadTrigger";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
 import {
@@ -23,10 +23,10 @@ import { PushHooksApprovalDetails } from "./PushHooksApprovalDetails";
 
 function ChildApproval({
   entry,
-  onOpenThread,
+  trigger,
 }: {
   entry: ChildThreadApproval;
-  onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
+  trigger: ReturnType<typeof useChildThreadTrigger>;
 }) {
   const canRespond = useEnvironmentScope(entry.thread.environmentId, AuthOrchestrationOperateScope);
   const respond = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
@@ -36,7 +36,7 @@ function ChildApproval({
   const [error, setError] = useState<string | null>(null);
   const { approval } = entry;
   const childLink = (
-    <InlineButton onClick={() => onOpenThread(entry.thread.threadId, entry.thread.environmentId)}>
+    <InlineButton {...trigger(entry.thread.threadId, entry.thread.environmentId)}>
       {entry.title}
     </InlineButton>
   );
@@ -113,8 +113,9 @@ export function ChildThreadApprovals({
   onOpenThread,
 }: {
   threadRef: ScopedThreadRef | null;
-  onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
+  onOpenThread: OpenChildThread;
 }) {
+  const trigger = useChildThreadTrigger(threadRef?.environmentId, onOpenThread);
   const approvals = useAtomValue(childThreadApprovalsAtom(threadRef));
   if (approvals.length === 0) return null;
   return (
@@ -127,7 +128,7 @@ export function ChildThreadApprovals({
             entry.approval.requestId,
           ])}
           entry={entry}
-          onOpenThread={onOpenThread}
+          trigger={trigger}
         />
       ))}
     </div>

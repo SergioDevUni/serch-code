@@ -2,6 +2,7 @@ import {
   type SideThreadOpenIntent,
   sideThreadOpenIntentOf,
 } from "@t3tools/client-runtime/side-thread";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { createContext, use, type KeyboardEvent, type MouseEvent } from "react";
 
@@ -67,4 +68,15 @@ export function useSideThreadTrigger() {
       },
     };
   };
+}
+export type OpenChildThread = (
+  threadId: ThreadId,
+  environmentId: EnvironmentId,
+  intent: SideThreadOpenIntent,
+) => void;
+
+export function useChildThreadTrigger(host: EnvironmentId | undefined, open: OpenChildThread) {
+  const trigger = useSideThreadTrigger();
+  return (threadId: ThreadId, environmentId: EnvironmentId) =>
+    trigger((intent) => open(threadId, environmentId, intent), { panel: host === environmentId });
 }

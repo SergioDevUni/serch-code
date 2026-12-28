@@ -49,6 +49,7 @@ vi.mock(import("../../state/threads"), async (importOriginal) => {
   };
 });
 
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { render } from "../../../test/render";
 import { useThreadLifecycle } from "./useThreadLifecycle";
 import { projectThreadStatus, ThreadStatusPill } from "./ThreadStatusPill";
@@ -113,6 +114,7 @@ it("keeps only uncovered child requests in the status when the parent shows a de
 });
 
 it.each([
+  { remote: false, approval: false, link: "Open question" },
   { remote: true, approval: false, link: "Open question" },
   { remote: true, approval: true, link: "Open approval" },
 ])("opens the child in its environment ($remote, $link)", async ({ remote, approval, link }) => {
@@ -137,7 +139,25 @@ it.each([
     />,
     { router: "/environment:test/parent" },
   );
-  await screen.getByRole("button", { name: link, exact: true }).click();
+  const action = screen.getByRole("button", { name: link, exact: true });
+  if (!remote) {
+    const before = useRightPanelStore.getState();
+    try {
+      const route = screen.router?.state.location.pathname;
+      await action.click();
+      await screen.getByRole("button", { name: "Child", exact: true }).click();
+      expect(
+        selectThreadRightPanelState(
+          useRightPanelStore.getState().byThreadKey,
+          parent.activeThreadRef,
+        ).surfaces.map((s) => s.id),
+      ).toEqual(["thread:child"]);
+      expect(screen.router?.state.location.pathname).toBe(route);
+      await action.click({ button: "middle" });
+    } finally {
+      useRightPanelStore.setState(before);
+    }
+  } else await action.click();
   await vi.waitFor(() =>
     expect(screen.router?.state.location.pathname).toBe(
       `/${encodeURIComponent(childEnvironmentId)}/child`,

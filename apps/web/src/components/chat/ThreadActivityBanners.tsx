@@ -6,10 +6,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import {
-  sideThreadOpenIntentOf,
-  type SideThreadOpenIntent,
-} from "@t3tools/client-runtime/side-thread";
+import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import {
   compactBackgroundWorkLabels,
   presentPendingBackgroundWork,
@@ -32,7 +29,7 @@ import {
 import { Fragment } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 import { tickLiveDuration } from "~/lib/tickTextContent";
-import { isMacPlatform } from "~/lib/utils";
+import { useChildThreadTrigger, type OpenChildThread } from "../../hooks/useSideThreadTrigger";
 import { BackgroundWorkDetailsPanel, BackgroundWorkDetailsTrigger } from "./BackgroundWorkDetails";
 import { WorkDots } from "../WorkDots";
 import { UserExclamationIcon } from "../UserExclamationIcon";
@@ -55,20 +52,18 @@ export function extensionStatusBannerItem(
 }
 
 /** Subagents and side chats waiting on the user, unless the parent is itself waiting on them. */
-export function childInputNowItem(
+export function useChildInputNowItem(
   input: {
     readonly childThreadInputs: ReadonlyArray<EnvironmentThreadShell>;
     readonly parentAwaitingUser: boolean;
     // A task delegated to a linked environment lives there, not where the parent runs.
-    readonly onOpenThread: (
-      threadId: ThreadId,
-      environmentId: EnvironmentId,
-      intent?: SideThreadOpenIntent,
-    ) => void;
+    readonly environmentId: EnvironmentId;
+    readonly onOpenThread: OpenChildThread;
   },
   resolve: MessageResolver = mSource,
 ): (ThreadNowItem & { readonly waitingLabel: string }) | null {
   const { childThreadInputs, onOpenThread } = input;
+  const trigger = useChildThreadTrigger(input.environmentId, onOpenThread);
   const first = childThreadInputs[0];
   if (!first || input.parentAwaitingUser) return null;
   return {
@@ -87,16 +82,7 @@ export function childInputNowItem(
       <Fragment key={child.id}>
         {index > 0 ? " " : null}
         <span className="whitespace-nowrap">
-          <InlineButton
-            tone="muted"
-            onClick={(event) =>
-              onOpenThread(
-                child.id,
-                child.environmentId,
-                sideThreadOpenIntentOf(event, isMacPlatform(navigator.platform)),
-              )
-            }
-          >
+          <InlineButton tone="muted" {...trigger(child.id, child.environmentId)}>
             {child.title}
           </InlineButton>
           {index < childThreadInputs.length - 1 ? "," : null}
@@ -104,15 +90,7 @@ export function childInputNowItem(
       </Fragment>
     )),
     actions: (
-      <InlineButton
-        onClick={(event) =>
-          onOpenThread(
-            first.id,
-            first.environmentId,
-            sideThreadOpenIntentOf(event, isMacPlatform(navigator.platform)),
-          )
-        }
-      >
+      <InlineButton {...trigger(first.id, first.environmentId)}>
         {first.hasPendingApprovals ? <T>Open approval</T> : <T>Open question</T>}
       </InlineButton>
     ),

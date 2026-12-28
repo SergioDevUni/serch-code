@@ -46,6 +46,24 @@ function setup() {
   return thread;
 }
 
+it("opens the approval child through the same primary and alternate intents as its timeline row", async () => {
+  const thread = setup();
+  const open = vi.fn();
+  await using screen = await render(
+    <ChildThreadApprovals
+      threadRef={{ ...thread, threadId: ThreadId.make("parent") }}
+      onOpenThread={open}
+    />,
+  );
+  const link = screen.getByRole("button", { name: "Compile task" });
+  await link.click();
+  await link.click({ button: "middle" });
+  expect(open.mock.calls).toEqual([
+    [thread.threadId, thread.environmentId, "primary"],
+    [thread.threadId, thread.environmentId, "alternate"],
+  ]);
+});
+
 it("shows a failed decision and clears the error when the user retries", async () => {
   const thread = setup();
   await using screen = await render(
