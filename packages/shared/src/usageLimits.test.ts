@@ -14,6 +14,9 @@ import {
   withUsageLimitsCommands,
   collectHttpQuotaSources,
   collectLimitAccounts,
+  choosePrimaryUsageLimit,
+  usageLimitUrgency,
+  sortUsageLimitAccounts,
   collectLimitPools,
   elapsedShare,
   exhaustedUsageWindow,
@@ -601,6 +604,9 @@ describe("pools", () => {
       "env-a:codex",
       "env-a:hub:claude.json",
     ]);
+    expect(
+      collectLimitAccounts(withOther(unreadable), { includeUnavailable: true }).at(-1)?.key,
+    ).toBe("env-a:team");
   });
 
   it.each([
@@ -1030,6 +1036,37 @@ describe("pooled account columns", () => {
     sourceLabel: "Hub",
     redeem: null,
     limits: { checkedAt: "2026-09-03T11:00:00.000Z", windows },
+  });
+
+  it("uses unrounded percentages at each urgency boundary", () => {
+    expect(
+      [100, 99.6, 90.4, 90, 70, 69.6].map((usedPercent) =>
+        usageLimitUrgency({ ...window, usedPercent }),
+      ),
+    ).toEqual(["exhausted", "critical", "critical", "low", "low", "healthy"]);
+  });
+
+  it("ranks accounts by the most urgent window, then duration, without reordering the report", () => {
+    const exhausted = { ...weekly, usedPercent: 100 };
+    const accounts = [
+      account("missing", []),
+      account("healthy", [{ ...window, usedPercent: 69 }]),
+      account("long", [{ ...weekly, usedPercent: 90 }]),
+      account("short", [{ ...window, usedPercent: 70 }]),
+      account("critical", [{ ...window, usedPercent: 91 }]),
+      account("empty", [window, exhausted]),
+    ];
+    expect(choosePrimaryUsageLimit([window, exhausted])).toBe(exhausted);
+    expect(choosePrimaryUsageLimit([])).toBeUndefined();
+    expect(sortUsageLimitAccounts(accounts).map((row) => row.key)).toEqual([
+      "empty",
+      "critical",
+      "short",
+      "long",
+      "healthy",
+      "missing",
+    ]);
+    expect(accounts[0]?.key).toBe("missing");
   });
 
   // regression: #20349 sessions stay visible while the weekly quota is exhausted

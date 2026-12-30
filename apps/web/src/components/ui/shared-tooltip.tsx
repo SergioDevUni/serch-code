@@ -379,15 +379,18 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
   });
 
   const activeAnchor = state?.open ? state.anchor : null;
+  const structured = state?.variant === "summary";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- links the active trigger DOM element to the shared tooltip popup via aria-describedby
   useEffect(() => {
     if (!activeAnchor) return;
-    setAriaDescribedBy(activeAnchor, popupId, true);
+    if (structured) activeAnchor.setAttribute("aria-details", popupId);
+    else setAriaDescribedBy(activeAnchor, popupId, true);
     return () => {
-      setAriaDescribedBy(activeAnchor, popupId, false);
+      if (structured) activeAnchor.removeAttribute("aria-details");
+      else setAriaDescribedBy(activeAnchor, popupId, false);
       api.stopSafePolygon();
     };
-  }, [activeAnchor, api, popupId]);
+  }, [activeAnchor, api, popupId, structured]);
 
   return (
     <SharedTooltipContext value={api}>

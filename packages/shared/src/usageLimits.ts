@@ -433,12 +433,25 @@ export function collectHttpQuotaSources(presentations: Parameters<typeof collect
   }));
 }
 
-export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
+export function collectLimitAccounts(
+  presentations: LimitPresentations,
+  { includeUnavailable = false }: { includeUnavailable?: boolean } = {},
+): readonly LimitAccount[] {
   const accounts = new Map<string, LimitAccount>();
+  const unavailable = new Map<string, LimitAccount>();
+  const show = (limits: ServerProviderUsageLimits) =>
+    includeUnavailable
+      ? limits.unavailable?.reason !== "unsupported"
+      : limitsNotice(limits) === null;
   const creditSources = new Map<string, LimitAccount>();
   const hubRedeems = new Map<string, LimitAccount>();
   const planSources = new Map<string, LimitAccount>();
   const merge = (key: string, next: LimitAccount) => {
+    // A failed probe must never replace a usable report for the same account on another host.
+    if (includeUnavailable && limitsNotice(next.limits) !== null) {
+      unavailable.set(key, { ...next, limits: { ...next.limits, windows: [] } });
+      return;
+    }
     // Prefer hub redemption to clear its routing cooldown too; displayed balance still follows the freshest read.
     const previousHub = hubRedeems.get(key);
     if (
@@ -512,7 +525,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   for (const [environmentId, presentation] of presentations) {
     const label = presentation.entry.target.label;
     for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
-      if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
+      if (!provider.usageLimits || !show(provider.usageLimits)) continue;
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
@@ -535,7 +548,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         ? `${presentation.entry.target.label} · ${source.label}`
         : source.label;
       for (const account of source.accounts) {
-        if (limitsNotice(account.usageLimits) !== null) continue;
+        if (!show(account.usageLimits)) continue;
         const resolved = resolveKey(account);
         // A resolved account already has an identity; its public key must stay distinct from others'.
         const hub = resolved ? `${environmentId}:${source.id}` : hubIdentity(environmentId, source);
@@ -563,6 +576,9 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         });
       }
     }
+  }
+  for (const [key, account] of unavailable) {
+    if (!accounts.has(key)) accounts.set(key, account);
   }
   return [...accounts.values()];
 }
@@ -1016,6 +1032,48 @@ export function collectLimitNotices(
 
 export function remainingPercent(window: ServerProviderUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
+}
+
+export function accountInitials(email: string): string {
+  const [local = "", domain = ""] = email.split("@");
+  return `${local[0] ?? ""}${domain[0] ?? ""}`.toUpperCase() || "?";
+}
+
+export function usageLimitUrgency(window: ServerProviderUsageWindow) {
+  const left = 100 - window.usedPercent;
+  if (left <= 0) return "exhausted";
+  if (left < 10) return "critical";
+  if (left <= 30) return "low";
+  return "healthy";
+}
+
+const urgencyOrder = { exhausted: 0, critical: 1, low: 2, healthy: 3 };
+
+function compareLimits(a: ServerProviderUsageWindow, b: ServerProviderUsageWindow) {
+  return (
+    urgencyOrder[usageLimitUrgency(a)] - urgencyOrder[usageLimitUrgency(b)] ||
+    (a.windowDurationMins ?? Number.MAX_SAFE_INTEGER) -
+      (b.windowDurationMins ?? Number.MAX_SAFE_INTEGER)
+  );
+}
+
+export function choosePrimaryUsageLimit(windows: readonly ServerProviderUsageWindow[]) {
+  let primary: ServerProviderUsageWindow | undefined;
+  for (const window of windows) {
+    if (!primary || compareLimits(window, primary) < 0) primary = window;
+  }
+  return primary;
+}
+
+export function sortUsageLimitAccounts<T extends LimitAccount>(accounts: readonly T[]) {
+  return accounts
+    .map((account) => ({ account, primary: choosePrimaryUsageLimit(account.limits.windows) }))
+    .sort((a, b) =>
+      a.primary && b.primary
+        ? compareLimits(a.primary, b.primary)
+        : Number(!a.primary) - Number(!b.primary),
+    )
+    .map(({ account }) => account);
 }
 
 export function usageLimitDisplayPercent(remaining: number, showUsed: boolean): number {

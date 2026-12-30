@@ -19,7 +19,7 @@
       background-color: var(--app-theme-sidebar);
     }
 
-    [data-slot="sidebar-inset"] {
+    [data-slot="sidebar-wrapper"]:not([data-workspace-frame="flat"]) [data-slot="sidebar-inset"] {
       height: calc(100dvh - 12px);
       margin-block: 6px;
       margin-inline-end: 6px;
@@ -28,8 +28,13 @@
       overflow: clip;
     }
 
-    [data-sidebar-state="collapsed"] [data-slot="sidebar-inset"] {
+    [data-sidebar-state="collapsed"]:not([data-workspace-frame="flat"])
+      [data-slot="sidebar-inset"] {
       margin-inline-start: 6px;
+    }
+
+    [data-workspace-frame="flat"][data-sidebar-state="expanded"] [data-slot="sidebar-inset"] {
+      border-inline-start: 1px solid var(--horizon-line);
     }
 
     [data-two-line-title-first] {

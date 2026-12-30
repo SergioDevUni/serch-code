@@ -66,6 +66,7 @@ function SheetPopup({
   className,
   children,
   showCloseButton = true,
+  bottomDrawer = false,
   keepMounted = false,
   transitionDurationMs,
   side = "right",
@@ -74,6 +75,7 @@ function SheetPopup({
   ...props
 }: SheetPrimitive.Popup.Props & {
   showCloseButton?: boolean;
+  bottomDrawer?: boolean;
   keepMounted?: boolean;
   transitionDurationMs?: number;
   side?: "right" | "left" | "top" | "bottom";
@@ -92,7 +94,9 @@ function SheetPopup({
         className={
           instant
             ? "transition-none! data-ending-style:opacity-100! data-starting-style:opacity-100!"
-            : undefined
+            : bottomDrawer
+              ? "motion-reduce:transition-none"
+              : undefined
         }
         style={transitionStyle}
       />
@@ -110,6 +114,9 @@ function SheetPopup({
               "col-start-2 w-[calc(100%-(--spacing(12)))] max-w-md border-s data-ending-style:translate-x-8 data-starting-style:translate-x-8",
             variant === "inset" &&
               "before:hidden sm:rounded-2xl sm:border sm:before:rounded-[calc(var(--radius-2xl)-1px)] sm:**:data-[slot=sheet-footer]:rounded-b-[calc(var(--radius-2xl)-1px)]",
+            side === "bottom" &&
+              bottomDrawer &&
+              "mx-auto max-w-md rounded-t-2xl pb-[env(safe-area-inset-bottom)] ease-fluid before:rounded-[inherit] motion-reduce:transition-none",
             instant &&
               "transition-none! will-change-auto! data-ending-style:translate-x-0! data-starting-style:translate-x-0! data-ending-style:translate-y-0! data-starting-style:translate-y-0! data-ending-style:opacity-100! data-starting-style:opacity-100!",
             className,

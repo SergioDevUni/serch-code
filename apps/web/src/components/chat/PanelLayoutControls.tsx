@@ -2,6 +2,7 @@ import {
   PanelBottomIcon,
   PanelRightIcon,
   SquareMenuIcon,
+  SquareTerminalIcon,
   Maximize2Icon,
   Minimize2Icon,
 } from "lucide-react";
@@ -10,6 +11,7 @@ import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { cn } from "~/lib/utils";
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { useWorkspaceFlatFrame } from "../../hooks/useWorkspaceFlatFrame";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
@@ -64,6 +66,8 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   const gt = useGT();
   const ownerDocument = useOwnerWindow().document;
   const closeFromPanelByPointer = useRef(false);
+  const { flat } = useWorkspaceFlatFrame();
+  const iconSize = flat ? "size-4.5" : "size-4";
   const threadPanelToggle = (
     <Toggle
       className="relative shrink-0 [-webkit-app-region:no-drag]"
@@ -73,7 +77,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       variant="ghost"
       size="sm"
     >
-      <SquareMenuIcon className="size-4" />
+      <SquareMenuIcon className={iconSize} />
     </Toggle>
   );
   const threadPanelControl = (
@@ -123,7 +127,11 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
             size="sm"
             disabled={!terminalAvailable}
           >
-            <PanelBottomIcon className="size-4" />
+            {flat ? (
+              <SquareTerminalIcon className={iconSize} />
+            ) : (
+              <PanelBottomIcon className={iconSize} />
+            )}
           </Toggle>
         </SharedTooltipTrigger>
       ) : null}
@@ -163,7 +171,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
             size="sm"
             disabled={!rightPanelAvailable}
           >
-            <PanelRightIcon className="size-4" />
+            <PanelRightIcon className={iconSize} />
           </Toggle>
         </SharedTooltipTrigger>
       ) : null}

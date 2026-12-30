@@ -19,7 +19,7 @@ const COLLISION_PADDING = 5;
 
 const TooltipProvider = TooltipPrimitive.Provider;
 
-export type TooltipVariant = "default" | "glass" | "code" | "path";
+export type TooltipVariant = "default" | "glass" | "code" | "path" | "summary";
 
 type TooltipActionsRef = RefObject<TooltipPrimitive.Root.Actions | null>;
 
@@ -211,7 +211,10 @@ function TooltipPopup({
   return (
     // Read through the trigger's aria-describedby. Hiding only the popup would leave this
     // container at the end of the page as an empty "clickable" in NVDA.
-    <TooltipPrimitive.Portal container={usePortalContainer()} aria-hidden="true">
+    <TooltipPrimitive.Portal
+      container={usePortalContainer()}
+      aria-hidden={variant === "summary" ? undefined : true}
+    >
       <TooltipPositioner
         align={align}
         collisionAvoidance={collisionAvoidance}
@@ -231,6 +234,8 @@ function TooltipPopup({
             variant === "code" || variant === "path"
               ? "wrap-anywhere text-left font-mono text-[11px] leading-relaxed"
               : "max-w-80 wrap-anywhere whitespace-normal leading-snug",
+            variant === "summary" &&
+              "w-82.5 max-w-(--available-width) overflow-clip rounded-xl text-[13px] duration-150 ease-micro before:rounded-[inherit] data-ending-style:scale-96 data-ending-style:duration-100 data-starting-style:scale-96 motion-reduce:transition-none",
             variant === "code" && "max-w-120",
             variant === "path" &&
               "max-w-[min(30rem,var(--available-width))] data-open:pointer-events-auto",
@@ -241,7 +246,8 @@ function TooltipPopup({
         >
           <div
             className={cn(
-              "min-w-0 px-2 py-1",
+              "min-w-0",
+              variant === "summary" ? "w-full" : "px-2 py-1",
               !props.dir && variant !== "code" && "[unicode-bidi:plaintext]",
             )}
             data-slot="tooltip-viewport"

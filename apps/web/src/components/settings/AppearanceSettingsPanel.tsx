@@ -23,6 +23,8 @@ import {
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
+import { useWorkspaceFlatFrame } from "../../hooks/useWorkspaceFlatFrame";
+import { Button } from "../ui/button";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
@@ -95,6 +97,7 @@ const EFFORT_DISPLAY_LABELS: Record<EffortDisplay, string | Msg> = {
 
 export function AppearanceSettingsPanel() {
   const searchableSetting = useSearchableSetting();
+  const frame = useWorkspaceFlatFrame();
   const {
     appearanceMode,
     refreshTheme,
@@ -176,6 +179,28 @@ export function AppearanceSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="appearance-interface" title={gt`Interface`}>
+        <SettingsRow
+          {...searchableSetting("workspace-frame-flat")}
+          devicePreference
+          description={gt`Extend the conversation to the window edges on this device.`}
+          control={
+            <div className="flex items-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!frame.hasOverride}
+                onClick={() => frame.setOverride(null)}
+              >
+                {gt`Reset`}
+              </Button>
+              <Switch
+                aria-label={gt`Flat workspace frame`}
+                checked={frame.flat}
+                onCheckedChange={(checked) => frame.setOverride(checked)}
+              />
+            </div>
+          }
+        />
         <SettingsRow
           {...searchableSetting("setting-appearance-contrast")}
           description={gt`Adjust the contrast of colors and borders across the interface.`}
