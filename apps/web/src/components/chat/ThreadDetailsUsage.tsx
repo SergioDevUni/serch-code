@@ -776,7 +776,7 @@ export function UsageRow({
                     : "text-foreground/80",
           )}
         >
-          {value}
+          {stacked ? <bdi dir="ltr">{value}</bdi> : value}
         </span>
       </TooltipTrigger>
       {/* Rows sit 8px inside the card; clear its edge instead of overlapping it. */}
