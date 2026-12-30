@@ -30,6 +30,8 @@ import {
   makeAntigravityStderrHandler,
   makeAntigravityStdoutTransform,
 } from "../antigravityAuthSupport.ts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { configureAntigravityRoles } from "./AntigravityOrchestrator.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
   acpPermissionDisposition,
@@ -332,9 +334,24 @@ export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpM
       "getConfigOptions" | "setConfigOption"
     >;
     readonly model: string | null | undefined;
+    readonly planner?:
+      | {
+          readonly selection: ModelSelection;
+          readonly catalog: EffectAcpSchema.SessionModelState["availableModels"] | undefined;
+        }
+      | undefined;
     readonly defaultModel?: string | undefined;
     readonly mapError: (cause: EffectAcpErrors.AcpError) => E;
   }): Effect.fn.Return<string | undefined, E> {
+    if (input.planner) {
+      // One-shot helpers only run the planner, even when the chat uses separate roles.
+      const role = yield* configureAntigravityRoles(
+        input.runtime,
+        input.planner.selection,
+        input.planner.catalog,
+      ).pipe(Effect.mapError(input.mapError));
+      return typeof role === "string" ? role : role.model;
+    }
     const configOptions = yield* input.runtime.getConfigOptions;
     const modelConfig = configOptions.find((option) => option.id === "model");
     const current = modelConfig?.type === "select" ? modelConfig.currentValue : undefined;

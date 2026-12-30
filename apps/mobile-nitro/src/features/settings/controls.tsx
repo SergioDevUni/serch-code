@@ -154,15 +154,15 @@ export function ChoiceRow(props: {
 
 /** A row with a switch. `null` reads as mixed or unknown. */
 export function ToggleRow(props: {
-  readonly trackColor?: string;
   readonly title: string;
   readonly description?: string;
-  readonly value: boolean | null;
+  readonly value: boolean | null | { readonly readOnly: boolean };
   readonly disabled?: boolean;
+  readonly trackColor?: string;
   readonly onChange: (value: boolean) => void;
 }) {
-  const on = props.value === true;
-  const disabled = props.disabled === true || props.value === null;
+  const on = typeof props.value === "object" ? props.value?.readOnly === true : props.value;
+  const disabled = props.disabled === true || typeof props.value !== "boolean";
   const body = (
     <RowBody
       title={props.title}

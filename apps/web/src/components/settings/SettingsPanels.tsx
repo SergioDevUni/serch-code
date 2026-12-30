@@ -876,6 +876,55 @@ function AutoSettleDaysInput({
   );
 }
 
+function WorkingShelfSetting({
+  priority,
+  description,
+}: {
+  priority: boolean;
+  description: React.ReactNode;
+}) {
+  const gt = useGT();
+  const setting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...setting("working-shelf")}
+      description={
+        priority ? (
+          <T>Priority sidebar already groups working threads. Turn it off to use this setting.</T>
+        ) : (
+          description
+        )
+      }
+      resetAction={
+        !priority &&
+        settings.sidebarWorkingShelfEnabled !==
+          DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset working section to default`}
+            onClick={() =>
+              updateSettings({
+                sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <Switch
+          disabled={priority}
+          checked={settings.sidebarWorkingShelfEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ sidebarWorkingShelfEnabled: Boolean(checked) })
+          }
+          aria-label={gt`Working section`}
+        />
+      }
+    />
+  );
+}
+
 export function GeneralSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
@@ -1040,43 +1089,13 @@ export function GeneralSettingsPanel() {
             />
           }
         />
-        <SettingsRow
-          {...setting("working-shelf")}
+        <WorkingShelfSetting
+          priority={priority}
           description={
-            priority ? (
-              <T>
-                Priority sidebar already groups working threads. Turn it off to use this setting.
-              </T>
-            ) : (
-              <T>
-                Fold working and monitoring threads into a Working section. They return to the top
-                of the inbox when they need you. The boring sidebar in Labs has no Working section.
-              </T>
-            )
-          }
-          resetAction={
-            !priority &&
-            settings.sidebarWorkingShelfEnabled !==
-              DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled ? (
-              <SettingResetButton
-                ariaLabel={gt`Reset working section to default`}
-                onClick={() =>
-                  updateSettings({
-                    sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Switch
-              disabled={priority}
-              checked={settings.sidebarWorkingShelfEnabled}
-              onCheckedChange={(checked) =>
-                updateSettings({ sidebarWorkingShelfEnabled: Boolean(checked) })
-              }
-              aria-label={gt`Working section`}
-            />
+            <T>
+              Fold working and monitoring threads into a Working section. They return to the top of
+              the inbox when they need you. The boring sidebar in Labs has no Working section.
+            </T>
           }
         />
       </SettingsSection>

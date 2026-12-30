@@ -35,7 +35,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import * as Atom from "effect/reactivity/Atom";
-import { canCopyTranscriptPath } from "@t3tools/client-runtime/thread-reference";
+import { canCopyTranscriptPath } from "@t3tools/client-runtime/state/thread-provider-instance";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentProjects } from "./projects";
 import { useEnvironmentQuery } from "./query";

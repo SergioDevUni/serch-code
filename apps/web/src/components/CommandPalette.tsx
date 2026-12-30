@@ -126,8 +126,8 @@ import {
   copyPromptLink,
   promptLinkRepositoryOf,
 } from "./promptLinks/copyPromptLink";
-import { usePrioritySidebar } from "./sidebar/prioritySidebar";
 import { updateClientSettings, useClientSettings } from "../hooks/useSettings";
+import { usePrioritySidebar } from "./sidebar/prioritySidebar";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
 import { desktopLocalBackendId } from "../connection/desktopLocal";

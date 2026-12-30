@@ -4349,11 +4349,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
-                            priorityAttention={
-                              priority && outline.collapsed
-                                ? outline.members.filter((t) => priority.attention.has(t))
-                                : undefined
-                            }
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                             canEdit={canOperateThreads(outline.members)}
                             canSettle={canOperateThreads(outline.members, true)}
@@ -4363,6 +4358,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 serverConfigs.has(member.environmentId),
                               ) &&
                               canOperateThreads(pinTargets)
+                            }
+                            priorityAttention={
+                              priority && outline.collapsed
+                                ? outline.members.filter((t) => priority.attention.has(t))
+                                : undefined
                             }
                             onPin={pinThreadGroup}
                             contextDrag={isContextDrag}

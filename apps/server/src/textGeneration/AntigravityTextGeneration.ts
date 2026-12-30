@@ -1,6 +1,5 @@
-import { TextGenerationError } from "@t3tools/contracts/git";
 import { ANTIGRAVITY_ORCHESTRATOR } from "@t3tools/contracts/model";
-import { configureAntigravityRoles } from "../provider/acp/AntigravityOrchestrator.ts";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -218,35 +217,29 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
                 detail: "Antigravity returned an invalid text helper session ID.",
               });
             }
+            const orchestrating = input.modelSelection.model === ANTIGRAVITY_ORCHESTRATOR;
             yield* runtime.setMode("default");
-            if (input.modelSelection.model === ANTIGRAVITY_ORCHESTRATOR) {
-              // Titles and other one-shot helpers only need the planner.
-              yield* configureAntigravityRoles(
-                runtime,
-                input.modelSelection,
-                started.sessionSetupResult.models?.availableModels,
-              ).pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new TextGenerationError({
-                      operation,
-                      detail: "Could not select the Antigravity planner.",
-                      cause,
-                    }),
-                ),
-              );
-            } else
-              yield* applyAntigravityAcpModelSelection({
-                runtime,
-                model: input.modelSelection.model,
-                defaultModel: yield* options.defaultModel ?? Effect.undefined,
-                mapError: (cause) =>
-                  new TextGenerationError({
-                    operation,
-                    detail: "Could not select the Antigravity model for text generation.",
-                    cause,
-                  }),
-              });
+            yield* applyAntigravityAcpModelSelection({
+              runtime,
+              model: input.modelSelection.model,
+              planner: orchestrating
+                ? {
+                    selection: input.modelSelection,
+                    catalog: started.sessionSetupResult.models?.availableModels,
+                  }
+                : undefined,
+              defaultModel: orchestrating
+                ? undefined
+                : yield* options.defaultModel ?? Effect.undefined,
+              mapError: (cause) =>
+                new TextGenerationError({
+                  operation,
+                  detail: orchestrating
+                    ? "Could not select the Antigravity planner."
+                    : "Could not select the Antigravity model for text generation.",
+                  cause,
+                }),
+            });
             const savedOptions = input.modelSelection.options;
             if (savedOptions?.length) {
               const thinking = antigravityThinkingConfig(yield* runtime.getConfigOptions);

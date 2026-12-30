@@ -1402,6 +1402,22 @@ const make = Effect.gen(function* () {
       working: 0,
       caughtUp: Promise.resolve(),
     };
+    observePageConsole(page, (level, text, hasArgs) => {
+      pushBounded(tab.consoleEntries, {
+        level,
+        text: ServerBrowserPage.consoleText(text, hasArgs).slice(0, 2_000),
+        timestamp: new Date().toISOString(),
+      });
+    });
+    // Playwright reports what a page throws and never catches here, not as a console message.
+    page.on("pageerror", (error) => {
+      pushBounded(tab.consoleEntries, {
+        level: "error",
+        text: `Uncaught ${String(error)}`.slice(0, 2_000),
+        timestamp: new Date().toISOString(),
+        source: "exception",
+      });
+    });
     if (!desktop)
       cdp.on("Fetch.authRequired", (event) =>
         requestAuth(tab, event.requestId, event.authChallenge),
@@ -1446,6 +1462,18 @@ const make = Effect.gen(function* () {
       });
       await cdp.send("Page.enable");
     }
+    // Playwright's `request.frame()` throws for a request issued before its frame exists, and a
+    // throw from a page listener is uncaught, so such a request is not a main-frame navigation.
+    const isMainFrameNavigation = (request: {
+      isNavigationRequest(): boolean;
+      frame(): unknown;
+    }) => {
+      try {
+        return request.isNavigationRequest() && request.frame() === page.mainFrame();
+      } catch {
+        return false;
+      }
+    };
     const navigationGenerations = new WeakMap<object, number>();
     const navigation: PageNetworkObserver["navigation"] = (request) => {
       if (appLinkUrl(request.url()) !== null) {
@@ -1545,30 +1573,14 @@ const make = Effect.gen(function* () {
       tab.loadError = { url, code, description };
       report(tab, { _tag: "LoadFailed", url, title: "", code, description });
     };
-    const response: PageNetworkObserver["response"] = (url, method, status) => {
+    const requests = { navigation, failed, isMainFrameNavigation };
+    observePageNetwork(page, requests, (url, method, status) => {
       pushBounded(tab.networkEntries, {
         url: ServerBrowserPage.withoutDataPayload(url),
         method,
         status,
         failed: false,
         timestamp: new Date().toISOString(),
-      });
-    };
-    observePageNetwork(page, { navigation, failed, response });
-    observePageConsole(page, (level, text, hasArgs) => {
-      pushBounded(tab.consoleEntries, {
-        level,
-        text: ServerBrowserPage.consoleText(text, hasArgs).slice(0, 2_000),
-        timestamp: new Date().toISOString(),
-      });
-    });
-    // Playwright reports what a page throws and never catches here, not as a console message.
-    page.on("pageerror", (error) => {
-      pushBounded(tab.consoleEntries, {
-        level: "error",
-        text: `Uncaught ${String(error)}`.slice(0, 2_000),
-        timestamp: new Date().toISOString(),
-        source: "exception",
       });
     });
     page.on("dialog", (dialog) => {

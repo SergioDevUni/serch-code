@@ -62,11 +62,12 @@ function useConnectedEnvironments(): ReadonlyArray<LabsEnvironment> {
 /** apps/mobile's Labs page: per-machine betas, each machine's own setting deciding. */
 export function LabsScreen() {
   const m = useMessages();
-  const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
-  const noticeDismissed = useAtomValue(preferencesAtom, (prefs) => prefs.labsWarningAccepted);
   const groupTint = useAtomValue(preferencesAtom, (prefs) => prefs.sidebarThreadGroupTint);
   const priority = useAtomValue(preferencesAtom, (prefs) => prefs.serchPrioritySidebar);
-  const boringSidebarEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.boringSidebarEnabled);
+  const folders = useAtomValue(preferencesAtom, (prefs) => prefs.boringSidebarEnabled);
+  const boringSidebarEnabled = priority ? { readOnly: folders } : folders;
+  const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
+  const noticeDismissed = useAtomValue(preferencesAtom, (prefs) => prefs.labsWarningAccepted);
   const environments = useConnectedEnvironments();
   const threadGroups = environments.filter(
     (entry) => entry.config.environment.capabilities.threadGroups,
@@ -91,7 +92,6 @@ export function LabsScreen() {
       >
         <ToggleRow
           title={m(msg("Boring sidebar (group by project)"))}
-          disabled={priority}
           value={boringSidebarEnabled}
           onChange={(value) => void savePreferences({ boringSidebarEnabled: value })}
         />

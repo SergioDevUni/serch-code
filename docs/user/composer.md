@@ -174,9 +174,10 @@ Type `:skill-name` to use the same skill picker as a text expander on web, deskt
 - Provider commands must start the message. `/model` and `$` skills work on any line.
 - `/fork` opens a new thread with the conversation through the last completed agent reply.
 - `/compact` reduces context usage when supported by the provider.
+- Expand **Session usage** in **Thread details** to see input, output and cache hits by turn. The session total counts repeated input across turns. Right-click the card to hide or restore sections.
 - `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider).
 - After adding or changing skills, plugins, or MCP servers, run **Restart agent session** from the command palette so your next message picks up the new config.
-- Open **Thread details** to see **Context window** and **Session usage**. Expand **Usage by turn** for input, output and cache hits. The session total counts repeated input across turns. Context shows how much fits in the current request. Right-click the card to hide or restore either section. For automatic idle compaction on Claude, see [compact long conversations](./providers-claude.md#compact-long-conversations).
+- Turn on **Settings → Appearance → Thread details → Context window** to view reported context usage. For automatic idle compaction on Claude, see [compact long conversations](./providers-claude.md#compact-long-conversations).
 
 ## Goals
 

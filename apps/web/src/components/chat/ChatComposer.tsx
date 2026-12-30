@@ -5174,27 +5174,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       more={index === 0 ? requestMore : null}
                     />
                   ))}
-                  {pendingUserInputs.length > 0 ? (
-                    <FileLinkOpenerContext value={openFileLinkFromChat}>
-                      <ComposerPendingUserInputPanel
-                        more={visibleApprovals.length === 0 ? requestMore : null}
-                        pendingUserInputs={pendingUserInputs}
-                        cwd={gitCwd ?? undefined}
-                        threadRef={routeThreadRef}
-                        disabled={!canOperateThread}
-                        respondingRequestIds={
-                          activePendingIsResponding && activePendingUserInput
-                            ? [...respondingRequestIds, activePendingUserInput.requestId]
-                            : respondingRequestIds
-                        }
-                        answers={activePendingDraftAnswers}
-                        questionIndex={activePendingQuestionIndex}
-                        onToggleOption={onSelectActivePendingUserInputOption}
-                        onAdvance={onAdvanceActivePendingUserInput}
-                        onDismiss={onDismissActivePendingUserInput}
-                      />
-                    </FileLinkOpenerContext>
-                  ) : null}
+                  <FileLinkOpenerContext value={openFileLinkFromChat}>
+                    <ComposerPendingUserInputPanel
+                      pendingUserInputs={pendingUserInputs}
+                      cwd={gitCwd ?? undefined}
+                      threadRef={routeThreadRef}
+                      disabled={!canOperateThread}
+                      respondingRequestIds={
+                        activePendingIsResponding && activePendingUserInput
+                          ? [...respondingRequestIds, activePendingUserInput.requestId]
+                          : respondingRequestIds
+                      }
+                      answers={activePendingDraftAnswers}
+                      questionIndex={activePendingQuestionIndex}
+                      onToggleOption={onSelectActivePendingUserInputOption}
+                      onAdvance={onAdvanceActivePendingUserInput}
+                      onDismiss={onDismissActivePendingUserInput}
+                      more={visibleApprovals.length === 0 ? requestMore : null}
+                    />
+                  </FileLinkOpenerContext>
                 </div>
               ) : null}
             </>,

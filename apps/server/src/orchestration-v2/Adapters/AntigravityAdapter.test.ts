@@ -290,12 +290,14 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-"
       writeMembers(workerId, wakeMode),
     ]).pipe(Effect.asVoid);
 
-  const appendStep = (type: number, status: number, payload: string) =>
+  const appendStep = (type: number, status: number, payload: string | Uint8Array) =>
     Effect.sync(() => {
       const db = new NodeSqlite.DatabaseSync(dbPath);
       try {
+        // Legacy logs have no format column. Its presence forces protobuf decoding.
+        const format = typeof payload === "string" ? "" : "step_format INTEGER DEFAULT 0,";
         db.exec(
-          "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB)",
+          `CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, ${format} step_payload BLOB)`,
         );
         db.prepare("INSERT INTO steps (step_type, status, step_payload) VALUES (?, ?, ?)").run(
           type,
@@ -308,11 +310,7 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-"
     });
   const writePlannerStep = (
     index: number,
-    options?: {
-      readonly status?: number;
-      readonly withToolCall?: boolean;
-      readonly blank?: boolean;
-    },
+    options?: { readonly status?: number; readonly withToolCall?: boolean },
   ) =>
     Effect.sync(() => {
       const varint = (v: number) => {
@@ -333,7 +331,7 @@ const makeAgyProfile = Effect.fn("makeAgyProfile")(function* (prefix = "t3-agy-"
             field(1, Buffer.from("Running tool.")),
             field(7, field(1, Buffer.from("call_1"))),
           ])
-        : field(1, Buffer.from(options?.blank ? "  " : "Recovered reply."));
+        : field(1, Buffer.from("Recovered reply."));
       const db = new NodeSqlite.DatabaseSync(dbPath);
       try {
         db.exec(
@@ -854,7 +852,16 @@ describe("Antigravity Orchestrator", () => {
           onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
             const index = ctrl.prompts().length;
             const blank = index === 1 || index === 3;
-            yield* profile.writePlannerStep(index, { blank });
+            if (blank) {
+              // Planner step 20, text field 1, containing two spaces.
+              yield* profile.appendStep(
+                15,
+                3,
+                Buffer.from([0xa2, 0x01, 0x04, 0x0a, 0x02, 0x20, 0x20]),
+              );
+            } else {
+              yield* profile.writePlannerStep(index);
+            }
             yield* ctrl.emitSessionUpdate(u.msg(blank ? "  " : "Recovered reply."));
             yield* ctrl.emitSessionUpdate(AGY_USAGE);
             return END_TURN;

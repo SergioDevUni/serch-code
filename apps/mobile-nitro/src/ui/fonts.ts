@@ -81,10 +81,6 @@ function registerAssetOnce(asset: FontAsset | undefined): void {
 
 /** Lazily registers bundled custom fonts with CoreText so native markdown/diff/terminal views resolve them. */
 export function ensureFontsRegistered(fontId: MobileFontId, monoFontId: MobileMonoFontId): void {
-  if (fontId === "geist-mono" || monoFontId === "geist-mono") {
-    registerAssetOnce(geistRegular);
-    registerAssetOnce(geistBold);
-  }
   if (fontId === "dm-sans") {
     registerAssetOnce(dmSansRegular);
     registerAssetOnce(dmSansMedium);
@@ -118,6 +114,10 @@ export const appearanceTypographyAtom = Atom.make((get): AppearanceTypography =>
   const monoFontId = preferences.monoFontId;
   ensureFontsRegistered(fontId, monoFontId);
   const key = `${appearance.baseFontSize}:${appearance.codeFontSize}:${appearance.terminalFontSize}:${appearance.isCodeFontSizeCustom ? 1 : 0}${appearance.isTerminalFontSizeCustom ? 1 : 0}:${appearance.codeWordBreak ? 1 : 0}:${fontId}:${monoFontId}`;
+  if (fontId === "geist-mono" || monoFontId === "geist-mono") {
+    registerAssetOnce(geistRegular);
+    registerAssetOnce(geistBold);
+  }
   return {
     appearance,
     fontId,

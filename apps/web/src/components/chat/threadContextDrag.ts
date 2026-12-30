@@ -171,7 +171,7 @@ export function dropThreadContext(
   return true;
 }
 
-export function composerDropTarget(form: HTMLElement | null) {
+function composerDropTarget(form: HTMLElement | null) {
   return form?.closest<HTMLElement>("[data-chat-workspace-drop-target]") ?? form;
 }
 

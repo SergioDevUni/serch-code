@@ -1,3 +1,4 @@
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
@@ -76,4 +77,15 @@ export function providerInstanceNameLabel(props: {
     resolveOfficialAcpRegistryIconUrl(props.iconUrl) === null
     ? props.displayName
     : null;
+}
+
+export function canCopyTranscriptPath(
+  thread: Pick<EnvironmentThreadShell, "activeProviderThreadId" | "runtime" | "providerInstanceId">,
+  config: ServerConfig | null | undefined,
+): boolean {
+  const drivers = config?.environment.capabilities.threadTranscriptDrivers;
+  if (!config || !thread.activeProviderThreadId || !drivers?.length) return false;
+  const id = thread.runtime?.providerInstanceId ?? thread.providerInstanceId;
+  const provider = config.providers.find((item) => item.instanceId === id);
+  return provider !== undefined && drivers.includes(provider.driver);
 }

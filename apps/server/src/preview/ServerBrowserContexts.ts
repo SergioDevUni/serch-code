@@ -169,7 +169,18 @@ const networkObserversFor = (context: NetworkContext) => {
   return observers;
 };
 
-export const observePageNetwork = (page: Page, observer: PageNetworkObserver) => {
+export const observePageNetwork = (
+  page: Page,
+  {
+    navigation,
+    failed,
+    isMainFrameNavigation,
+  }: Pick<PageNetworkObserver, "navigation" | "failed"> & {
+    isMainFrameNavigation(request: { isNavigationRequest(): boolean; frame(): unknown }): boolean;
+  },
+  response: PageNetworkObserver["response"],
+) => {
+  const observer = { navigation, failed, response };
   if (page.isClosed()) return;
   const impl = implOf<NetworkPage>(page);
   const observers =
@@ -183,18 +194,10 @@ export const observePageNetwork = (page: Page, observer: PageNetworkObserver) =>
     return;
   }
 
-  const mainNavigation = (request: { isNavigationRequest(): boolean; frame(): unknown }) => {
-    try {
-      return request.isNavigationRequest() && request.frame() === page.mainFrame();
-    } catch {
-      // The public client can report a request before its frame exists.
-      return false;
-    }
-  };
   page.on("request", (request) => {
-    if (mainNavigation(request)) observer.navigation(request);
+    if (isMainFrameNavigation(request)) observer.navigation(request);
   });
-  page.on("requestfailed", (request) => observer.failed(request, mainNavigation(request)));
+  page.on("requestfailed", (request) => observer.failed(request, isMainFrameNavigation(request)));
   page.on("response", (response) =>
     observer.response(response.url(), response.request().method(), response.status()),
   );

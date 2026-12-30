@@ -266,10 +266,10 @@ const Preferences = Schema.Struct({
   pullRequestMergeMethod: Schema.NullOr(PullRequestMergeMethod),
   pullRequestNewestFirst: Schema.Boolean,
   pullRequestSavedViews: Schema.Array(PullRequestSavedView),
-  issueSavedViews: Schema.Array(IssueSavedView),
-  sidebarThreadGroupTint: Schema.Boolean,
   serchPrioritySidebar: Schema.Boolean,
   collapsedPrioritySections: CollapsedPrioritySections,
+  issueSavedViews: Schema.Array(IssueSavedView),
+  sidebarThreadGroupTint: Schema.Boolean,
   workingShelfEnabled: Schema.Boolean,
   boringSidebarEnabled: Schema.Boolean,
   /** Set once the Labs page's experimental-features notice is dismissed. */
@@ -346,10 +346,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pullRequestMergeMethod: null,
   pullRequestNewestFirst: true,
   pullRequestSavedViews: [],
-  issueSavedViews: [],
-  sidebarThreadGroupTint: false,
   serchPrioritySidebar: false,
   collapsedPrioritySections: [],
+  issueSavedViews: [],
+  sidebarThreadGroupTint: false,
   workingShelfEnabled: true,
   boringSidebarEnabled: false,
   labsWarningAccepted: false,
@@ -525,6 +525,13 @@ export function decodePreferences(raw: string | undefined): Preferences {
       Array.isArray(record.pullRequestSavedViews) && record.pullRequestSavedViews.length > 0
         ? record.pullRequestSavedViews.filter(cachedSchemaIs(PullRequestSavedView))
         : DEFAULT_PREFERENCES.pullRequestSavedViews,
+    collapsedPrioritySections: decodeUniqueKeys(record.collapsedPrioritySections, []).filter(
+      isSerchPrioritySection,
+    ),
+    serchPrioritySidebar: boolOr(
+      record.serchPrioritySidebar,
+      DEFAULT_PREFERENCES.serchPrioritySidebar,
+    ),
     issueSavedViews:
       Array.isArray(record.issueSavedViews) && record.issueSavedViews.length > 0
         ? record.issueSavedViews.filter(cachedSchemaIs(IssueSavedView))
@@ -532,13 +539,6 @@ export function decodePreferences(raw: string | undefined): Preferences {
     sidebarThreadGroupTint: boolOr(
       record.sidebarThreadGroupTint,
       DEFAULT_PREFERENCES.sidebarThreadGroupTint,
-    ),
-    collapsedPrioritySections: decodeUniqueKeys(record.collapsedPrioritySections, []).filter(
-      isSerchPrioritySection,
-    ),
-    serchPrioritySidebar: boolOr(
-      record.serchPrioritySidebar,
-      DEFAULT_PREFERENCES.serchPrioritySidebar,
     ),
     workingShelfEnabled: boolOr(
       record.workingShelfEnabled,
