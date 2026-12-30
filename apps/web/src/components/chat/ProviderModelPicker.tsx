@@ -137,6 +137,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
    */
   effortColumn?: ReactNode;
   footer?: ReactNode;
+  onBrowse?: ((id: ProviderInstanceId | "favorites") => void) | undefined;
 }) {
   const composerFloatingLayerProps = useComposerMenuProps();
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
@@ -316,6 +317,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const picker = (
     <ModelPickerContent
       searchInputRef={searchInputRef}
+      onBrowse={props.onBrowse}
       environmentId={props.environmentId}
       workspaceCwd={props.workspaceCwd ?? null}
       activeInstanceId={activeInstanceId}

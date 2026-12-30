@@ -24,7 +24,7 @@ export function TimelineImageButton({
   });
   const [attempt, retry] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
-  const drag = useRef<{ x: number; y: number; id: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; id: number; bounds: DOMRect } | null>(null);
   const box = useRef<HTMLSpanElement>(null);
   const ignoreClick = useRef(false);
   if (status === "failed")
@@ -58,13 +58,18 @@ export function TimelineImageButton({
       onPointerDown={(e) => {
         ignoreClick.current = false;
         if (e.pointerType !== "mouse" || e.button !== 0 || status !== "ready") return;
-        drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        drag.current = {
+          x: e.clientX,
+          y: e.clientY,
+          id: e.pointerId,
+          bounds: e.currentTarget.getBoundingClientRect(),
+        };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
         const start = drag.current;
         if (!box.current || start?.id !== e.pointerId) return;
-        const parent = e.currentTarget.getBoundingClientRect();
+        const parent = start.bounds;
         Object.assign(box.current.style, {
           display: "block",
           left: `${Math.min(start.x, e.clientX) - parent.left}px`,

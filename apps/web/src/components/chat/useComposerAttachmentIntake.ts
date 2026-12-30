@@ -33,6 +33,7 @@ import {
   composerFileAttachmentMimeType,
   composerFilesHaveSameBytes,
   composerImageSourceKey,
+  composerImageDedupKey,
   readComposerImageBytes,
   normalizeComposerImageFileMimeType,
   rememberComposerImageSource,
@@ -185,6 +186,7 @@ export function useComposerAttachmentIntake(input: {
       readonly source?: ChatFileAttachment["source"];
       readonly selection?: { start: number; end: number };
       readonly skipImageInlineChip?: boolean;
+      readonly reuseImage?: boolean;
       readonly focus?: boolean;
       /** Opened by a caller whose own preparation (a recording, a file read) came first. */
       readonly addition?: AttachmentAddition;
@@ -611,6 +613,17 @@ export function useComposerAttachmentIntake(input: {
       changeQuestionAttachmentPreparation(questionAttachmentTarget, -stillPreparingIds.size);
     const storedImages = nextImages.filter((image) => storedImageIds.has(image.id));
     stagedCount += storedImages.length;
+    if (
+      options?.reuseImage &&
+      !movedThread &&
+      storedImages.length === 0 &&
+      nextImages.length === 1 &&
+      nextImages[0]
+    ) {
+      const key = composerImageDedupKey(nextImages[0]);
+      if (composerImagesRef.current.some((image) => composerImageDedupKey(image) === key))
+        stagedCount++;
+    }
     // The draft may be gone by now; revoking a URL the store already revoked is harmless.
     for (const image of nextImages) {
       if (!storedImageIds.has(image.id)) URL.revokeObjectURL(image.previewUrl);

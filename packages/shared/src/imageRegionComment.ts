@@ -18,7 +18,7 @@ function valid(region: ImageRegion) {
   const { x, y, width, height, imageWidth, imageHeight } = region;
   return (
     [region.threadId, region.messageId, region.attachmentId].every(
-      (id) => id.length > 0 && id.length <= 256 && !/\p{Cc}/u.test(id),
+      (id) => id.length > 0 && id.length <= 256 && id.isWellFormed() && !/\p{Cc}/u.test(id),
     ) &&
     [x, y, width, height, imageWidth, imageHeight].every(Number.isSafeInteger) &&
     x >= 0 &&

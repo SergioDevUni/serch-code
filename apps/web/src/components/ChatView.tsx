@@ -3819,6 +3819,7 @@ export default function ChatView(props: ChatViewProps) {
         const staging = composerRef.current?.attachFilesToThread(routeThreadRef, [file], {
           focus: false,
           reservedDraftKey: draftKey,
+          ...(comment ? { reuseImage: true } : {}),
         });
         if (staging) {
           staged = await staging;
@@ -3827,9 +3828,16 @@ export default function ChatView(props: ChatViewProps) {
             staged &&
             currentRouteThreadKeyRef.current === routeThreadKey &&
             composerRef.current?.getAttachmentTargetKey() === draftKey &&
-            composerRef.current.insertTextAtEnd(comment.text, { ensureLeadingBoundary: true })
+            composerRef.current.insertTextAtEnd(comment.text, {
+              ensureLeadingBoundary: true,
+              reservedDraftKey: draftKey,
+            })
           )
             comment.done();
+          else if (comment && currentRouteThreadKeyRef.current === routeThreadKey) {
+            staged = false;
+            throw new Error(gt`Unable to add to chat`);
+          }
           return;
         }
         toastManager.add({

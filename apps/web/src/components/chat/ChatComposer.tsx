@@ -437,7 +437,11 @@ export interface ChatComposerHandle {
   attachFilesToThread: (
     threadRef: ScopedThreadRef,
     files: File[],
-    options?: { readonly focus?: boolean; readonly reservedDraftKey?: string },
+    options?: {
+      readonly focus?: boolean;
+      readonly reservedDraftKey?: string;
+      readonly reuseImage?: boolean;
+    },
   ) => Promise<boolean> | null;
   getAttachmentTargetKey: () => string;
   /** The largest such file `threadRef`'s composer stages, or why it can't; null for another thread. */
@@ -460,7 +464,11 @@ export interface ChatComposerHandle {
   hasPendingAttachments: () => boolean;
   insertTextAtEnd: (
     text: string,
-    options?: { ensureLeadingBoundary?: boolean; clipboardPaste?: PastedComposerClipboard },
+    options?: {
+      ensureLeadingBoundary?: boolean;
+      clipboardPaste?: PastedComposerClipboard;
+      reservedDraftKey?: string;
+    },
   ) => boolean;
   pasteTextAtEnd: (
     clipboardData: DataTransfer,

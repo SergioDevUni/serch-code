@@ -3,6 +3,7 @@ import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
+import { useState } from "react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
@@ -184,6 +185,8 @@ export function ComposerControlsBar(props: {
         },
       ]
     : [];
+  const [browsing, setBrowsing] = useState<ProviderInstanceId | "favorites">("favorites");
+  if (!modelPickerOpen && browsing !== "favorites") setBrowsing("favorites");
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
@@ -226,14 +229,12 @@ export function ComposerControlsBar(props: {
         pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
       }
       effortColumn={<ComposerEffortColumn traits={traitsInput} />}
+      onBrowse={setBrowsing}
       footer={
         <ComposerPickerFooter
           provider={providerInstanceEntries.find(
             (entry) =>
-              entry.instanceId ===
-              (providerCatalogPending
-                ? (activeThreadModelSelection?.instanceId ?? selectedInstanceId)
-                : selectedInstanceId),
+              entry.instanceId === (browsing === "favorites" ? selectedInstanceId : browsing),
           )}
           traits={traitsInput}
           runtimeMode={compatibleRuntimeMode}

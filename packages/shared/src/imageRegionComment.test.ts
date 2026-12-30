@@ -56,6 +56,7 @@ it("leaves unrelated coordinates and damaged markers alone", () => {
     value.replace("v1", "v2"),
     value.replace("38", "-5"),
     value.replace("msg", "%"),
+    value.replace("msg", "\ud800"),
     value.replace("61", "0"),
   ]) {
     expect(replaceImageRegions(invalid, () => "bad")).toBe(invalid);

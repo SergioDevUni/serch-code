@@ -466,7 +466,7 @@ export function ThreadDetailsContext({
           <button
             type="button"
             data-compact-action
-            className="pointer-events-none absolute end-2.5 bottom-0 inline-flex h-4 cursor-pointer items-center text-xs font-medium text-info-foreground opacity-0 transition-opacity duration-150 ease-out group-focus-within/context:pointer-events-auto group-focus-within/context:opacity-100 group-hover/context:pointer-events-auto group-hover/context:opacity-100 hover:underline focus-visible:outline-ring motion-reduce:transition-none pointer-coarse:h-7"
+            className="pointer-events-none absolute end-2.5 -bottom-0.5 inline-flex h-4 cursor-pointer items-center text-xs font-medium text-info-foreground opacity-0 transition-opacity duration-150 ease-(--ease-micro) group-focus-within/context:pointer-events-auto group-focus-within/context:opacity-100 group-hover/context:pointer-events-auto group-hover/context:opacity-100 hover:underline focus-visible:outline-ring motion-reduce:transition-none after:absolute after:-inset-x-1 after:-bottom-1 after:top-0"
             onClick={onCompact}
           >{gt({ context: "verb, compact history before sending" })`Compact`}</button>
         ) : null}
@@ -727,7 +727,7 @@ export function UsageRow({
             className={cn(
               "relative rounded-full forced-colors:outline",
               stacked &&
-                "origin-left transition-transform duration-150 ease-out group-focus-within/context:scale-x-[var(--context-scale,1)] group-hover/context:scale-x-[var(--context-scale,1)] motion-reduce:transition-none rtl:origin-right",
+                "origin-left transition-transform duration-150 ease-(--ease-micro) group-focus-within/context:scale-x-[var(--context-scale,1)] group-hover/context:scale-x-[var(--context-scale,1)] motion-reduce:transition-none rtl:origin-right",
               stacked
                 ? "col-span-2 row-start-2 h-1 bg-context-track"
                 : "h-[3px] bg-muted-foreground/30 dark:bg-muted-foreground/20",

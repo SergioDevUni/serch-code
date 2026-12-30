@@ -129,7 +129,7 @@ export function ImageRegionCommentOverlay({
   const { readAttachmentFile, canReadMedia } = useMediaActions(media);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; bounds: DOMRect } | null>(null);
   const [rect, setRect] = useState<PixelRect>(
     initial ?? {
       x: Math.floor(width / 4),
@@ -145,7 +145,7 @@ export function ImageRegionCommentOverlay({
   const move = (e: PointerEvent<HTMLElement>) => {
     const anchor = drag.current;
     if (!anchor || anchor.id !== e.pointerId) return null;
-    const end = point(e);
+    const end = pixelPoint(e.clientX, e.clientY, anchor.bounds, size);
     const next = {
       x: Math.min(width - 1, anchor.x, end.x),
       y: Math.min(height - 1, anchor.y, end.y),
@@ -202,7 +202,11 @@ export function ImageRegionCommentOverlay({
                 y: corner === "start" ? rect.y + rect.height : rect.y,
               }
             : point(e);
-          drag.current = { id: e.pointerId, ...anchor };
+          drag.current = {
+            id: e.pointerId,
+            ...anchor,
+            bounds: e.currentTarget.getBoundingClientRect(),
+          };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={move}
@@ -249,7 +253,7 @@ export function ImageRegionCommentOverlay({
             imageHeight: height,
           });
           void onAttach(readAttachmentFile, {
-            text: `${marker}\n${comment.trim()}`,
+            text: `${marker} (${width} × ${height})\n${comment.trim()}`,
             done: onDone,
           }).finally(() => setBusy(false));
         }}
