@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  choosePrimaryUsageLimit,
   accountInitials,
   collectLimitAccounts,
   remainingPercent,
@@ -13,10 +14,13 @@ import { useGT, useMessages } from "gt-react";
 import { ChartNoAxesColumnIcon } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
 
+import type { ProviderInstanceEntry } from "../../providerInstances";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useSheetDragDismiss } from "../../hooks/useSheetDragDismiss";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { environmentPresentations } from "../../state/presentation";
+import { Button } from "../ui/button";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { ScrollArea } from "../ui/scroll-area";
@@ -48,7 +52,10 @@ function SubscriptionAccount({
   account,
   now,
 }: {
-  account: ReturnType<typeof labelAccounts>[number];
+  account: Pick<
+    ReturnType<typeof labelAccounts>[number],
+    "provider" | "driver" | "name" | "limits"
+  >;
   now: number;
 }) {
   const gt = useGT();
@@ -246,5 +253,73 @@ export function SubscriptionLimitsPopover({ onClick }: { onClick: () => void }) 
         </SheetPopup>
       </Sheet>
     </>
+  );
+}
+export function PickerLimits({ provider }: { provider: ProviderInstanceEntry }) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const limits = provider.snapshot.usageLimits;
+  const primary = choosePrimaryUsageLimit(limits?.windows ?? []);
+  if (!primary || !limits) return null;
+  const left = remainingPercent(primary) || (primary.usedPercent < 100 ? "<1" : 0);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        openOnHover
+        onFocus={(event) => {
+          if (event.currentTarget.matches(":focus-visible")) setOpen(true);
+        }}
+        className="ms-auto"
+        render={<Button variant="ghost" size="sm" />}
+        aria-label={`${provider.displayName} · ${primary.label} · ${gt`${{ left }}% left`}`}
+      >
+        <ProviderInstanceIcon
+          driverKind={provider.driverKind}
+          displayName={provider.displayName}
+          showBadge={false}
+          className="size-4"
+          iconClassName="size-4"
+        />
+        <span className="hidden max-w-16 truncate text-muted-foreground sm:block">
+          {primary.label}
+        </span>
+        <span
+          aria-hidden
+          className="hidden h-1 w-16 overflow-hidden rounded-full bg-foreground/15 sm:block"
+        >
+          <span
+            className="block h-full rounded-full bg-current"
+            style={{ width: `${Math.max(0, 100 - primary.usedPercent)}%` }}
+          />
+        </span>
+        <span
+          data-urgency={usageLimitUrgency(primary)}
+          className="whitespace-nowrap font-medium data-[urgency=low]:text-warning-foreground data-[urgency=critical]:text-destructive-foreground data-[urgency=exhausted]:text-destructive-foreground"
+        >{gt`${{ left }}% left`}</span>
+      </PopoverTrigger>
+      <PopoverPopup side="top" width="md" padding="compact" initialFocus={false} finalFocus={false}>
+        {open && (
+          <PickerLimitDetails
+            account={{
+              driver: provider.driverKind,
+              provider: provider.displayName,
+              name: "",
+              limits,
+            }}
+          />
+        )}
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+function PickerLimitDetails({
+  account,
+}: Pick<Parameters<typeof SubscriptionAccount>[0], "account">) {
+  const now = Date.parse(`${useNowMinute()}:00Z`);
+  return (
+    <ul className="max-h-64 overflow-y-auto text-xs">
+      <SubscriptionAccount account={account} now={now} />
+    </ul>
   );
 }

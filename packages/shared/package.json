@@ -9,6 +9,7 @@
     "./formatBytes": "./src/formatBytes.ts",
     "./messageTimestamp": "./src/messageTimestamp.ts",
     "./markdownFileIcon": "./src/markdownFileIcon.ts",
+    "./imageRegionComment": "./src/imageRegionComment.ts",
     "./png": "./src/png.ts",
     "./pullRequestAnchor": "./src/pullRequestAnchor.ts",
     "./pullRequestArtifact": "./src/pullRequestArtifact.ts",

@@ -1,3 +1,11 @@
+import { ImageRegionPill } from "./ImageRegionCommentOverlay";
+import {
+  imageRegionLabel,
+  replaceImageRegions,
+  type ImageRegion,
+} from "@t3tools/shared/imageRegionComment";
+import { toComposerContextId } from "@t3tools/shared/composerContextReferences";
+import { TimelineImageButton } from "./TimelineImageButton";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
@@ -796,6 +804,9 @@ function UserTimelineRow({
   const chippedAttachmentIds = new Set(
     attachmentReferences.map((reference) => reference.attachmentId),
   );
+  const origin = ctx.threadRef
+    ? { threadId: ctx.threadRef.threadId, messageId: row.message.id }
+    : undefined;
   const regularImages = userImages.filter((image) => !isAnnotationScreenshot(image));
   const unchippedFiles = otherUserFiles.filter((file) => !chippedAttachmentIds.has(file.id));
   // Images or videos sent without words show as media, not as a bubble around them.
@@ -987,7 +998,13 @@ function UserTimelineRow({
           annotationImage={annotationImage}
           attachment={attachment}
           onExpandImage={(image) => {
-            const preview = buildExpandedImagePreview(userImages, image.id, copySnapshot);
+            const preview = buildExpandedImagePreview(
+              userImages,
+              image.id,
+              copySnapshot,
+              undefined,
+              origin,
+            );
             if (preview) onImageExpand(preview);
           }}
           onOpenFile={onFileOpen}
@@ -1058,13 +1075,21 @@ function UserTimelineRow({
             )}
           >
             {image.previewUrl ? (
-              <button
-                type="button"
-                className="block h-full w-full cursor-zoom-in"
-                aria-label={gt`Preview ${{ label: image.name }}`}
-                onClick={() => {
-                  const preview = buildExpandedImagePreview(regularImages, image.id, copySnapshot);
+              <TimelineImageButton
+                key={image.previewUrl}
+                name={image.name}
+                attachmentId={image.id}
+                onExpand={(selection) => {
+                  const preview = buildExpandedImagePreview(
+                    regularImages,
+                    image.id,
+                    copySnapshot,
+                    undefined,
+                    origin,
+                  );
                   if (!preview) return;
+                  const selected = preview.images[preview.index];
+                  if (selected?.regionSource && selection) selected.selection = selection;
                   ctx.onImageExpand(preview);
                 }}
               >
@@ -1091,7 +1116,7 @@ function UserTimelineRow({
                     )}
                   />
                 )}
-              </button>
+              </TimelineImageButton>
             ) : (
               <div
                 className={cn(
@@ -1615,15 +1640,30 @@ const UserMessageBody = memo(function UserMessageBody(props: {
     return null;
   }
   // Only the display copy uses context links. The actual prompt keeps its full file references.
-  const { text, secrets } = linkPastedSecretReferences(props.text);
+  const regions: ImageRegion[] = [];
+  const display = replaceImageRegions(props.text, (region) => {
+    if (!ctx.threadRef || region.threadId !== ctx.threadRef.threadId)
+      return imageRegionLabel(region);
+    return formatComposerContextReference({
+      kind: "image-region",
+      contextId: toComposerContextId(String(regions.push(region) - 1)),
+      label: imageRegionLabel(region),
+    });
+  });
+  const { text, secrets } = linkPastedSecretReferences(display);
   const renderReference = (reference: ChatMarkdownContextReference) => {
+    if (reference.kind === "image-region" && ctx.threadRef) {
+      const region = regions[Number(reference.contextId)];
+      if (region && reference.label === imageRegionLabel(region))
+        return <ImageRegionPill threadRef={ctx.threadRef} region={region} />;
+    }
     if (reference.kind === "secret") {
       const secret = secrets[Number(reference.contextId)];
       if (secret) {
         return (
           <SavedSecretChip
             name={secret.name}
-            copyMarkdown={props.text.slice(secret.start, secret.end)}
+            copyMarkdown={display.slice(secret.start, secret.end)}
           />
         );
       }
@@ -1640,7 +1680,9 @@ const UserMessageBody = memo(function UserMessageBody(props: {
       lineBreaks
       parseRawHtml={false}
       extensions={USER_MESSAGE_MARKDOWN}
-      renderContextReference={secrets.length ? renderReference : props.renderContextReference}
+      renderContextReference={
+        secrets.length || regions.length ? renderReference : props.renderContextReference
+      }
       headingLevelOffset={MESSAGE_HEADING_LEVEL}
     />
   );

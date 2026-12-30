@@ -13,6 +13,20 @@ import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
+export function revealModelName(row: Element | null) {
+  const name = row?.querySelector<HTMLElement>("[data-model-name]");
+  if (
+    !name ||
+    name.ownerDocument.defaultView?.matchMedia(
+      "(pointer: coarse), (prefers-reduced-motion: reduce)",
+    ).matches
+  )
+    return;
+  const dx = Math.min(0, name.clientWidth - name.scrollWidth);
+  name.style.setProperty("--model-offset", `${dx}px`);
+  name.style.setProperty("--model-duration", `${Math.min(6, Math.max(0.8, -dx / 42))}s`);
+}
+
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;
   slug: string;
@@ -47,6 +61,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
 
   const row = (
     <ComboboxItem
+      onPointerEnter={(event) => revealModelName(event.currentTarget)}
+      onFocus={(event) => revealModelName(event.currentTarget)}
       hideIndicator
       selectedFill={false}
       index={props.index}
@@ -82,7 +98,14 @@ export const ModelListRow = memo(function ModelListRow(props: {
               name.title = name.scrollWidth > name.clientWidth ? getDisplayModelName(model) : "";
             }}
           >
-            {getDisplayModelName(model)}
+            <span
+              key={props.name}
+              data-model-name
+              style={{ transitionDuration: "var(--model-duration,0s)" }}
+              className="block whitespace-nowrap group-hover:translate-x-[var(--model-offset,0px)] group-focus-within:translate-x-[var(--model-offset,0px)] group-data-highlighted:translate-x-[var(--model-offset,0px)] transition-transform delay-500 ease-linear motion-reduce:line-clamp-2 motion-reduce:whitespace-normal motion-reduce:transition-none pointer-coarse:line-clamp-2 pointer-coarse:whitespace-normal"
+            >
+              {getDisplayModelName(model)}
+            </span>
             {/* The logo is decorative, so name the provider for screen readers. */}
             <span className="sr-only">, {props.providerDisplayName}</span>
           </div>

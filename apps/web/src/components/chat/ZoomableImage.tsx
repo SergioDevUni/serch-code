@@ -62,6 +62,7 @@ export function ZoomableImage({
   mimeType,
   onError,
   overlay,
+  commenting,
   ref,
 }: {
   src: string;
@@ -70,6 +71,7 @@ export function ZoomableImage({
   onError: () => void;
   /** Covers the image at its fitted size; zoom and pan are off while it is shown. */
   overlay?: ReactNode;
+  commenting?: boolean;
   ref?: Ref<ZoomableImageHandle>;
 }) {
   const gt = useGT();
@@ -100,7 +102,7 @@ export function ZoomableImage({
   const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   // In short windows, move the image down to make room for the toolbar without shrinking it as much.
-  const toolbarSpace = overlay && viewerSize.width < 768 ? 128 : 0;
+  const toolbarSpace = commenting ? 164 : overlay && viewerSize.width < 768 ? 128 : 0;
   const availableHeight = viewerSize.height - 160 - toolbarSpace;
   const toolbarOffset = Math.min(toolbarSpace, Math.max(0, 100 - availableHeight));
   const fittedHeight = Math.min(viewerSize.height * 0.86, availableHeight + toolbarOffset);
@@ -190,7 +192,10 @@ export function ZoomableImage({
   };
 
   return (
-    <div className={cn("min-w-0", overlay && "relative")} style={{ marginTop: toolbarOffset }}>
+    <div
+      className={cn("min-w-0", overlay && "relative")}
+      style={{ marginTop: toolbarOffset, marginBottom: commenting ? 164 : undefined }}
+    >
       <div
         ref={attachViewport}
         role="region"

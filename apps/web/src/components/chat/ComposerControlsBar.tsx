@@ -228,6 +228,13 @@ export function ComposerControlsBar(props: {
       effortColumn={<ComposerEffortColumn traits={traitsInput} />}
       footer={
         <ComposerPickerFooter
+          provider={providerInstanceEntries.find(
+            (entry) =>
+              entry.instanceId ===
+              (providerCatalogPending
+                ? (activeThreadModelSelection?.instanceId ?? selectedInstanceId)
+                : selectedInstanceId),
+          )}
           traits={traitsInput}
           runtimeMode={compatibleRuntimeMode}
           runtimeModeOptions={compatibleRuntimeModeOptions}

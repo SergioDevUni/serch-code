@@ -8,7 +8,7 @@ import { T3Wordmark } from "../T3Wordmark";
 import {
   BotIcon,
   BrainIcon,
-  CheckIcon,
+  CircleCheckIcon,
   CircleAlertIcon,
   EyeIcon,
   GlobeIcon,
@@ -17,11 +17,11 @@ import {
   SearchIcon,
   SmartphoneIcon,
   SquarePenIcon,
-  TerminalIcon,
+  SquareTerminalIcon,
   HammerIcon,
   WrenchIcon,
   Code2Icon,
-  XIcon,
+  CircleXIcon,
   ZapIcon,
 } from "lucide-react";
 import { useAssetUrlState } from "../../assets/assetUrls";
@@ -226,7 +226,9 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
     case "t3-code":
       return <T3Wordmark className={className} aria-hidden />;
     case "check":
-      return <CheckIcon className={className} aria-hidden />;
+      return (
+        <CircleCheckIcon className={cn(className, "motion-safe:animate-check-draw")} aria-hidden />
+      );
     case "list-todo":
       return <ListTodoIcon className={className} aria-hidden />;
     case "circle-alert":
@@ -244,11 +246,11 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
     case "square-pen":
       return <SquarePenIcon className={className} aria-hidden />;
     case "terminal":
-      return <TerminalIcon className={className} aria-hidden />;
+      return <SquareTerminalIcon className={className} aria-hidden />;
     case "wrench":
       return <WrenchIcon className={className} aria-hidden />;
     case "x":
-      return <XIcon className={className} aria-hidden />;
+      return <CircleXIcon className={className} aria-hidden />;
     case "zap":
       return <ZapIcon className={className} aria-hidden />;
   }

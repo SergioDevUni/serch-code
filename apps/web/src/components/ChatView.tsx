@@ -3800,54 +3800,64 @@ export default function ChatView(props: ChatViewProps) {
     supportsAttachmentUploads &&
     !isProviderSubagent &&
     activeThreadRef !== null;
-  const onAttachPreviewFile = useStableCallback(async (readFile: () => Promise<File>) => {
-    const composer = composerRef.current;
-    if (!canAttachPreviewFile || !composer?.acceptsNewAttachments) return;
-    const draftKey = composer.getAttachmentTargetKey();
-    // Claims the clicked draft so it cannot be sent or stashed while the file is read.
-    pendingDraftWork.begin(draftKey);
-    let staged = false;
-    const attach = async () => {
-      const file = await readFile();
-      if (
-        currentRouteThreadKeyRef.current !== routeThreadKey ||
-        composerRef.current?.getAttachmentTargetKey() !== draftKey ||
-        !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-      )
-        return;
-      const staging = composerRef.current?.attachFilesToThread(routeThreadRef, [file], {
-        focus: false,
-        reservedDraftKey: draftKey,
-      });
-      if (staging) {
-        staged = await staging;
-        return;
-      }
-      toastManager.add({
-        type: "error",
-        title: gt`Unable to add to chat`,
-        description: gt`The chat isn't ready to accept input right now.`,
-      });
-    };
-    // A .finally() call, since the React Compiler cannot compile try/finally.
-    await attach()
-      .catch((error: unknown) => {
+  const onAttachPreviewFile = useStableCallback(
+    async (readFile: () => Promise<File>, comment?: { text: string; done: () => void }) => {
+      const composer = composerRef.current;
+      if (!canAttachPreviewFile || !composer?.acceptsNewAttachments) return;
+      const draftKey = composer.getAttachmentTargetKey();
+      // Claims the clicked draft so it cannot be sent or stashed while the file is read.
+      pendingDraftWork.begin(draftKey);
+      let staged = false;
+      const attach = async () => {
+        const file = await readFile();
         if (
           currentRouteThreadKeyRef.current !== routeThreadKey ||
-          composerRef.current?.getAttachmentTargetKey() !== draftKey
+          composerRef.current?.getAttachmentTargetKey() !== draftKey ||
+          !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
         )
           return;
+        const staging = composerRef.current?.attachFilesToThread(routeThreadRef, [file], {
+          focus: false,
+          reservedDraftKey: draftKey,
+        });
+        if (staging) {
+          staged = await staging;
+          if (
+            comment &&
+            staged &&
+            currentRouteThreadKeyRef.current === routeThreadKey &&
+            composerRef.current?.getAttachmentTargetKey() === draftKey &&
+            composerRef.current.insertTextAtEnd(comment.text, { ensureLeadingBoundary: true })
+          )
+            comment.done();
+          return;
+        }
         toastManager.add({
           type: "error",
           title: gt`Unable to add to chat`,
-          description: thrownErrorMessage(error, messages) ?? gt`The attachment is unavailable.`,
+          description: gt`The chat isn't ready to accept input right now.`,
         });
-      })
-      .finally(() => {
-        if (!staged) invalidatePendingSubmit(draftKey);
-        pendingDraftWork.end(draftKey);
-      });
-  });
+      };
+      // A .finally() call, since the React Compiler cannot compile try/finally.
+      await attach()
+        .catch((error: unknown) => {
+          if (
+            currentRouteThreadKeyRef.current !== routeThreadKey ||
+            composerRef.current?.getAttachmentTargetKey() !== draftKey
+          )
+            return;
+          toastManager.add({
+            type: "error",
+            title: gt`Unable to add to chat`,
+            description: thrownErrorMessage(error, messages) ?? gt`The attachment is unavailable.`,
+          });
+        })
+        .finally(() => {
+          if (!staged) invalidatePendingSubmit(draftKey);
+          pendingDraftWork.end(draftKey);
+        });
+    },
+  );
   const steerShortcuts = effectiveShortcutsForCommand(keybindings, "thread.steerQueuedMessage", {
     context: { terminalFocus: false },
   });
@@ -5055,6 +5065,7 @@ export default function ChatView(props: ChatViewProps) {
       )}
       <ThreadVisitWatermark threadRef={routeThreadRef} />
       <ExpandedImageDialogHost
+        onComment={canAttachPreviewFile ? onAttachPreviewFile : undefined}
         threadKey={routeThreadKey}
         onAttachFile={canAttachPreviewFile ? onAttachPreviewFile : undefined}
       />

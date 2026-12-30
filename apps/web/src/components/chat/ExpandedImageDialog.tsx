@@ -1,3 +1,9 @@
+import {
+  ImageRegionCommentOverlay,
+  RegionPulse,
+  type AttachImageComment,
+} from "./ImageRegionCommentOverlay";
+import { CrosshairIcon } from "lucide-react";
 import { memo, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { useGT } from "gt-react";
@@ -49,6 +55,7 @@ interface ExpandedImageDialogProps {
   preview: ExpandedImagePreview;
   onClose: () => void;
   onAttachFile?: AttachPreviewFile | undefined;
+  onComment?: AttachImageComment | undefined;
 }
 
 function AttachPreviewFileButton(props: {
@@ -134,8 +141,19 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   preview,
   onClose,
   onAttachFile,
+  onComment,
 }: ExpandedImageDialogProps) {
   const gt = useGT();
+  const [commenting, setCommenting] = useState(
+    Boolean(preview.images[preview.index]?.selection && onComment),
+  );
+  const [pulsing, setPulsing] = useState(Boolean(preview.images[preview.index]?.highlight));
+  const commentButton = useRef<HTMLButtonElement>(null);
+  const endComment = () => {
+    setCommenting(false);
+    commentButton.current?.focus({ preventScroll: true });
+  };
+  useCloseOnBack(commenting, endComment);
   const [imageOffset, setImageOffset] = useState(0);
   const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
   const [accessibilityDetailsSrc, setAccessibilityDetailsSrc] = useState<string | null>(null);
@@ -226,12 +244,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       if (editStatus.dirty) return;
       exitEdit();
     }
+    setCommenting(false);
+    setPulsing(false);
     setImageOffset((current) => current + direction);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || isContextMenuOpen() || event.target instanceof HTMLVideoElement)
       return;
+    if (commenting) return;
     if (!editing && zoomableImageRef.current?.pan(event.key)) {
       event.preventDefault();
       event.stopPropagation();
@@ -275,6 +296,11 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         // Escape belongs to an open context menu first.
         if (eventDetails.reason === "escape-key" && isContextMenuOpen()) {
           eventDetails.cancel();
+          return;
+        }
+        if (commenting) {
+          eventDetails.cancel();
+          if (eventDetails.reason === "escape-key") endComment();
           return;
         }
         // While drawing, Escape cancels the drawing and nothing else closes the preview.
@@ -380,6 +406,27 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                 <SnapShotContentsButton source={item.source} expanded />
               ) : null}
               {item.onCopySnapshot && <SnapShotCopyButton onCopy={item.onCopySnapshot} expanded />}
+              {item.regionSource && onComment && (
+                <SharedTooltipTrigger
+                  label={gt`Comment on image`}
+                  render={
+                    <Button
+                      ref={commentButton}
+                      size="icon"
+                      variant="media-action"
+                      aria-label={gt`Comment on image`}
+                      aria-pressed={commenting}
+                      disabled={showingAccessibilityDetails || imageUnavailable}
+                      onClick={() => {
+                        setPulsing(false);
+                        setCommenting(!commenting);
+                      }}
+                    />
+                  }
+                >
+                  <CrosshairIcon className="size-4" />
+                </SharedTooltipTrigger>
+              )}
               {onAttachFile ? (
                 <AttachPreviewFileButton
                   source={actionsSource}
@@ -445,11 +492,24 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                 mimeType={itemMimeType(item)}
                 onError={() => {
                   setFailedImageSrc(item.src);
+                  setCommenting(false);
                   setEditing(false);
                   setEditStatus({ dirty: false, saving: false });
                 }}
+                commenting={commenting}
                 overlay={
-                  editTarget ? (
+                  commenting && item.regionSource && onComment ? (
+                    <ImageRegionCommentOverlay
+                      source={item.regionSource}
+                      media={actionsSource}
+                      initial={item.selection}
+                      onCancel={endComment}
+                      onDone={close}
+                      onAttach={onComment}
+                    />
+                  ) : pulsing && item.highlight ? (
+                    <RegionPulse region={item.highlight} onDone={() => setPulsing(false)} />
+                  ) : editTarget ? (
                     <ImageAnnotationOverlay
                       target={editTarget}
                       onStatusChange={setEditStatus}
@@ -528,9 +588,11 @@ registerChatOverlay((shown) => {
 export function ExpandedImageDialogHost({
   threadKey,
   onAttachFile,
+  onComment,
 }: {
   readonly threadKey: string;
   readonly onAttachFile?: AttachPreviewFile | undefined;
+  onComment?: AttachImageComment | undefined;
 }) {
   const state = useAtomValue(expandedImagePreviewAtom);
   if (state?.threadKey !== threadKey) return null;
@@ -540,6 +602,7 @@ export function ExpandedImageDialogHost({
       key={expandedImageKey(preview)}
       preview={preview}
       onClose={closeExpandedImagePreview}
+      onComment={fromTimeline ? onComment : undefined}
       onAttachFile={fromTimeline ? onAttachFile : undefined}
     />
   );

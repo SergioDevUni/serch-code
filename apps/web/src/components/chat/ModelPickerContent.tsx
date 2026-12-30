@@ -27,7 +27,7 @@ import {
   type RefObject,
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
-import { ModelListRow } from "./ModelListRow";
+import { ModelListRow, revealModelName } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
@@ -1027,6 +1027,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           onItemHighlighted={(modelKey, eventDetails) => {
             highlightedModelKeyRef.current = typeof modelKey === "string" ? modelKey : null;
             if (eventDetails.reason === "keyboard" && eventDetails.index >= 0) {
+              const input = searchInputRef.current;
+              input?.ownerDocument.defaultView?.requestAnimationFrame(() => {
+                if (input.isConnected)
+                  revealModelName(
+                    input.ownerDocument.getElementById(
+                      input.getAttribute("aria-activedescendant") ?? "",
+                    ),
+                  );
+              });
               void modelListRef.current?.scrollIndexIntoView?.({
                 index: eventDetails.index,
                 animated: false,

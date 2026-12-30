@@ -1,3 +1,4 @@
+import type { ImageRegionSource, ImageRegion, PixelRect } from "@t3tools/shared/imageRegionComment";
 import type { AssetCreateUrlResult, AssetResource } from "@t3tools/contracts/assets";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SnapShotSource } from "@t3tools/contracts/chatAttachment";
@@ -22,6 +23,9 @@ import { isHeicImageFile } from "../../lib/imageCompression";
 import type { EditedImage, ImageAnnotationTarget } from "./ImageAnnotationOverlay";
 
 export interface ExpandedImageItem {
+  regionSource?: ImageRegionSource;
+  highlight?: ImageRegion;
+  selection?: PixelRect;
   src: string | null;
   name: string;
   mimeType?: string;
@@ -172,6 +176,7 @@ export function buildExpandedImagePreview(
   selectedImageId: string,
   onCopySnapshot?: (id: string) => Promise<void>,
   onSaveImageEdit?: (id: string, file: File) => Promise<EditedImage | null>,
+  origin?: Omit<ImageRegionSource, "attachmentId">,
 ): ExpandedImagePreview | null {
   const selected = images.find((image) => image.id === selectedImageId);
   if (selected?.type === "file" && selected.file && isVideoAttachment(selected)) {
@@ -217,6 +222,9 @@ export function buildExpandedImagePreview(
   }
   return {
     images: previewableImages.map((image) => ({
+      ...(origin && !/^(?:blob|data):/.test(image.src)
+        ? { regionSource: { ...origin, attachmentId: image.id } }
+        : {}),
       src: image.src,
       name: image.name,
       mimeType: image.mimeType,
