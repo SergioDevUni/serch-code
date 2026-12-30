@@ -114,6 +114,7 @@ export type VoiceInputPersistentDraft = {
 };
 
 type HookInput = {
+  readonly testModel?: { id: string; environmentId: EnvironmentId } | undefined;
   /** Model support gates starting a recording. The same draft can still finish it after a switch. */
   readonly acceptsAudio?: boolean;
   readonly attachAudio?:
@@ -423,6 +424,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
           current.input.projectId ?? null,
         ).settings.speechProjectCustomWords,
         clientSettings: getClientSettings(),
+        testModelId: current.input.testModel?.id,
         cleanup: current.input.cleanup !== false,
         cleanupPrepared: current.cleanupPrepared,
         partialText: current.input.readsActivity !== false,
@@ -615,6 +617,15 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   const start = useStableCallback(async () => {
     if (latestRef.current.input.disabled || (session && voiceInputBlocksSubmission(session.state)))
       return;
+    if (
+      input.testModel &&
+      (onDevice ||
+        cloudProvider ||
+        rawAudio ||
+        input.testModel.environmentId !==
+          (prepared?.environmentId ?? destination.localDefaultEnvironmentId))
+    )
+      return;
     if (session !== destinationSession && session?.state.phase === "error") session.cancel();
     if (rawAudio) {
       if (destinationSession) await destinationSession.start(createTarget());
@@ -682,13 +693,13 @@ export function useEnvironmentSpeechInput(input: HookInput) {
           title: m(msg("Voice input is not available")),
           description: latestStatus.reason,
         });
-      } else if (latestStatus.state === "missing-model") {
+      } else if (!input.testModel && latestStatus.state === "missing-model") {
         destinationSession.cancel();
         await loadSetupCatalog(prepared, latestStatus.modelId, latestStatus.benchmarkTier, request);
       }
     };
 
-    if (currentStatus?.supported && currentStatus.state === "missing-model") {
+    if (!input.testModel && currentStatus?.supported && currentStatus.state === "missing-model") {
       // Setup must remain usable without opening the microphone.
       const target = destinationSession.getSnapshot().target;
       const probeCurrent = () =>
@@ -802,7 +813,15 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     start,
     rawAudio,
     prewarm: useStableCallback(() => {
-      if (rawAudio || !grantId || !prepared || cloudProvider || onDevice || state.phase !== "idle")
+      if (
+        input.testModel ||
+        rawAudio ||
+        !grantId ||
+        !prepared ||
+        cloudProvider ||
+        onDevice ||
+        state.phase !== "idle"
+      )
         return;
       // A cached missing-model status can predate a model selection; the environment decides.
       if (currentStatus?.supported === false) return;

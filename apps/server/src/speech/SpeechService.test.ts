@@ -23,7 +23,7 @@ const FALLBACK_MODEL_ID = "handy-computer/canary-180m-flash-gguf";
 
 type LoadedNativeModel = Awaited<ReturnType<typeof loadNativeSpeechModel>>;
 
-const makeHarness = (initialModelId = PRIMARY_MODEL_ID) => {
+const makeHarness = (initialModelId = PRIMARY_MODEL_ID, distinctPaths = false) => {
   const readyModels = new Set([
     PRIMARY_MODEL_ID,
     MULTILINGUAL_STREAMING_MODEL_ID,
@@ -60,7 +60,9 @@ const makeHarness = (initialModelId = PRIMARY_MODEL_ID) => {
     SpeechModelStore.SpeechModelStore.of({
       isReady: (model) => Effect.sync(() => readyModels.has(model.id)),
       installedPath: (model) =>
-        Effect.sync(() => (readyModels.has(model.id) ? "test.gguf" : undefined)),
+        Effect.sync(() =>
+          readyModels.has(model.id) ? (distinctPaths ? model.id : "test.gguf") : undefined,
+        ),
       download,
       link: () => Effect.succeed([]),
       linkedFrom: () => Effect.undefined,
@@ -844,3 +846,45 @@ it.effect("recovers Auto stream finalization on a fresh CPU worker with retained
     expect(cpu.dispose).toHaveBeenCalledOnce();
   }).pipe(Effect.provide(layer));
 });
+
+it.effect(
+  "uses the installed test model for both transports without selecting it or taking over a live session",
+  () => {
+    const { layer, loadNative, readyModels } = makeHarness(PRIMARY_MODEL_ID, true);
+    const options = {
+      ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+      modelId: MULTILINGUAL_STREAMING_MODEL_ID,
+    };
+    return Effect.gen(function* () {
+      const speech = yield* SpeechService.SpeechService;
+      yield* speech.transcribe(pcm(), options);
+      expect(loadNative.mock.calls.at(-1)?.[0]).toBe(options.modelId);
+      expect(yield* speech.status).toMatchObject({
+        supportsModelTesting: true,
+        modelId: PRIMARY_MODEL_ID,
+      });
+      yield* speech.transcribe(pcm(), DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS);
+      expect(loadNative.mock.calls.at(-1)?.[0]).toBe(PRIMARY_MODEL_ID);
+      yield* Effect.gen(function* () {
+        yield* speech.startStream(options);
+        expect(loadNative.mock.calls.at(-1)?.[0]).toBe(options.modelId);
+        expect(yield* Effect.result(speech.removeModel(options.modelId))).toMatchObject({
+          _tag: "Failure",
+          failure: { _tag: "SpeechBusyError" },
+        });
+        expect(
+          yield* Effect.result(speech.transcribe(pcm(), DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS)),
+        ).toMatchObject({ _tag: "Failure", failure: { _tag: "SpeechBusyError" } });
+      }).pipe(Effect.scoped);
+      readyModels.delete(options.modelId);
+      expect(yield* Effect.result(speech.transcribe(pcm(), options))).toMatchObject({
+        _tag: "Failure",
+      });
+      expect(
+        yield* Effect.result(speech.transcribe(pcm(), { ...options, modelId: "unknown" })),
+      ).toMatchObject({ _tag: "Failure" });
+      yield* speech.transcribe(pcm(), DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS);
+      expect(loadNative.mock.calls.at(-1)?.[0]).toBe(PRIMARY_MODEL_ID);
+    }).pipe(Effect.provide(layer));
+  },
+);

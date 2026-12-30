@@ -165,7 +165,7 @@ it.effect("fetches a file from its own URL and keeps a repository subfolder out 
     };
     const installed = yield* h.store.download(archive);
     expect(h.requests.map((request) => request.url)).toEqual([archive.url]);
-    expect(installed).toBe(`${h.directory}/library.tar.gz`);
+    expect(installed).toBe((yield* Path.Path).join(h.directory, "library.tar.gz"));
     expect(yield* h.store.installedPath(archive)).toBe(installed);
   }).pipe(Effect.provide(dependencies)),
 );
@@ -174,7 +174,13 @@ it.effect("rejects a same-size download whose SHA-256 differs from the catalog",
   Effect.gen(function* () {
     const h = yield* harness;
     h.bodies.current = () => Stream.succeed(new Uint8Array(bytes.length));
-    const result = yield* Effect.result(h.store.download(h.model));
+    const failures: unknown[] = [];
+    const result = yield* Effect.result(
+      h.store.download(h.model, { onFailure: (detail) => failures.push(detail) }),
+    );
+    expect(failures).toMatchObject([
+      { reason: "verification", resumable: false, downloadedBytes: 0 },
+    ]);
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "verification" } });
     expect(
       result._tag === "Failure"
@@ -333,7 +339,12 @@ it.effect("describes transport, HTTP status, and filesystem model download failu
     ).toBeUndefined();
 
     h.status.current = 503;
-    const statusFailure = yield* Effect.flip(h.store.download(h.model));
+    yield* h.fs.writeFile(`${h.stale}.part`, bytes.subarray(0, SPLIT));
+    const failures: unknown[] = [];
+    const statusFailure = yield* Effect.flip(
+      h.store.download(h.model, { onFailure: (detail) => failures.push(detail) }),
+    );
+    expect(failures).toMatchObject([{ reason: "server", resumable: true, downloadedBytes: SPLIT }]);
     expect(SpeechModelStore.describeSpeechModelDownloadFailure(statusFailure)).toBe(
       "The model download server answered with HTTP 503.",
     );

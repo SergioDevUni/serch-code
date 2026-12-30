@@ -6,6 +6,7 @@ import {
 import {
   requireCloudSpeechKey,
   transcribeCloudPcm,
+  getEnvironmentSpeechModels,
   getEnvironmentSpeechStatus,
   getEnvironmentSpeechStreamUrl,
   openSpeechStream,
@@ -96,6 +97,11 @@ export function createBrowserVoiceInputPlatform(input: {
         });
       }
     };
+    if (recordingOptions.modelId && input.cloudProvider)
+      throw new VoiceTranscriptionError({
+        code: "unavailable",
+        ...translatableMessage(msg("Could not start voice input")),
+      });
     if (input.cloudProvider) {
       if (input.cloudProvider === "openrouter" && !input.cloudModel)
         throw new VoiceTranscriptionError({
@@ -118,27 +124,40 @@ export function createBrowserVoiceInputPlatform(input: {
     throwIfVoiceTranscriptionAborted(options.signal);
     if (!status.supported)
       throw new VoiceTranscriptionError({ code: "unavailable", message: status.reason });
-    if (status.state === "missing-model")
+    const testId = recordingOptions.modelId;
+    if (testId && !status.supportsModelTesting)
       throw new VoiceTranscriptionError({
         code: "unavailable",
         ...translatableMessage(msg("Could not start voice input")),
       });
-    const language = status.languages
+    const testModel = testId
+      ? (
+          await runEnvironmentSpeech(getEnvironmentSpeechModels(input.prepared, false), options)
+        ).models.find((model) => model.id === testId && model.state === "installed")
+      : undefined;
+    throwIfVoiceTranscriptionAborted(options.signal);
+    const model = testModel ?? status;
+    if (testId ? !testModel : status.state === "missing-model")
+      throw new VoiceTranscriptionError({
+        code: "unavailable",
+        ...translatableMessage(msg("Could not start voice input")),
+      });
+    const language = model.languages
       ? effectiveSpeechLanguage(
           {
-            languages: status.languages,
-            supportsLanguageDetection: status.supportsLanguageDetection ?? false,
+            languages: model.languages,
+            supportsLanguageDetection: model.supportsLanguageDetection ?? false,
           },
           recordingOptions.speechLanguage,
         )
       : "auto";
-    const nativeStreaming = status.supportsStreaming && streamingEnabled;
+    const nativeStreaming = model.supportsStreaming && streamingEnabled;
     const batchLocale =
-      status.supportsTranslation && recordingOptions.speechTranslateToEnglish ? "en" : language;
+      model.supportsTranslation && recordingOptions.speechTranslateToEnglish ? "en" : language;
     const batch = { locale: batchLocale, transcribe: transcribeRecording };
     if (
       !canStream() ||
-      (status.supportsStreaming ? !nativeStreaming : !status.supportsBufferedStreaming)
+      (model.supportsStreaming ? !nativeStreaming : !status.supportsBufferedStreaming)
     ) {
       return batch;
     }

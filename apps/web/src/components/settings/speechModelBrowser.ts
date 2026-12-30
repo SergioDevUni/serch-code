@@ -5,7 +5,6 @@ import { recommendSpeechModels } from "@t3tools/shared/speech";
 export type SpeechModelSort = "recommended" | "size" | "accuracy" | "speed";
 
 const modelSortOrder = (model: EnvironmentSpeechModel) => {
-  if (model.active) return 0;
   if (model.state === "installed") return 1;
   if (model.state === "downloading" || model.state === "verifying") return 2;
   return 3;
@@ -19,6 +18,7 @@ export function filterSpeechModels(
     readonly languages: readonly string[];
     readonly downloadedOnly: boolean;
     readonly sort: SpeechModelSort;
+    readonly reverse?: boolean;
     readonly accuracyLanguage: string;
     readonly benchmarkTier: SpeechBenchmarkTier | undefined;
   },
@@ -46,7 +46,10 @@ export function filterSpeechModels(
         (!options.downloadedOnly || model.state === "installed") &&
         speechModelMatchesSearch(model, options.search, options.locale),
     )
-    .toSorted(
-      (left, right) => score(left) - score(right) || modelSortOrder(left) - modelSortOrder(right),
-    );
+    .toSorted((left, right) => {
+      const a = score(left),
+        b = score(right);
+      if (a === b) return modelSortOrder(left) - modelSortOrder(right);
+      return options.reverse && Number.isFinite(a) && Number.isFinite(b) ? b - a : a - b;
+    });
 }

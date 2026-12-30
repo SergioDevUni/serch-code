@@ -54,6 +54,7 @@ type DraftInput = {
 
 /** What a recording needs from its editor, read once when it starts. */
 export type VoiceRecordingContext = {
+  readonly testModelId?: string | undefined;
   readonly environmentId: EnvironmentId;
   readonly projectName: string | null;
   readonly projectWords: SpeechCustomWords;
@@ -192,6 +193,7 @@ export class VoiceInputSession {
             : null,
         };
         return {
+          ...(context.testModelId ? { modelId: context.testModelId } : {}),
           speechLanguage: settings.speechLanguage,
           speechTranslateToEnglish: settings.speechTranslateToEnglish,
           speechCustomWords,

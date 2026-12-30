@@ -118,3 +118,25 @@ it("matches a supported language by its localized name", () => {
   );
   expect(filterSpeechModels(english, { ...options, search: "French", locale: "en" })).toEqual([]);
 });
+
+it("does not promote the active model when browsing installed models", () => {
+  const options = {
+    search: "",
+    locale: "en",
+    languages: ["en"],
+    downloadedOnly: true,
+    sort: "recommended" as const,
+    accuracyLanguage: "en",
+    benchmarkTier: "cpu" as const,
+  };
+  const ids = (list: readonly EnvironmentSpeechModel[]) =>
+    filterSpeechModels(list, options).map((entry) => entry.id);
+  expect(ids(models.map((model) => ({ ...model, active: model.id === "fast" })))).toEqual(
+    ids(models),
+  );
+  expect(
+    filterSpeechModels(models, { ...options, sort: "size", reverse: true }).map(
+      (entry) => entry.id,
+    ),
+  ).toEqual(["active", "fast"]);
+});

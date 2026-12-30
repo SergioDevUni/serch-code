@@ -1,0 +1,132 @@
+[data-voice="catalog"] {
+  container-type: inline-size;
+  overflow-anchor: none;
+}
+[data-voice="row"] {
+  padding: 12px 8px;
+}
+[data-voice="grid"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+  gap: 8px;
+  align-items: center;
+}
+[data-voice-heading] {
+  display: none;
+}
+[data-voice="name"],
+[data-voice="metrics"] {
+  grid-column: 1/-1;
+}
+[data-voice="name"] {
+  grid-row: 1;
+}
+[data-voice="metrics"] {
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+[data-voice="metrics"] > span + span::before {
+  content: "· ";
+}
+[data-voice="transfer"] {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+[data-voice="test"],
+[data-voice="select"],
+[data-voice="delete"] {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+[data-voice="test"] > button,
+[data-voice="select"] > button {
+  width: 100%;
+  min-height: inherit;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-inline: 4px;
+  font-size: inherit;
+}
+[data-voice="download-label"] {
+  display: none;
+}
+@container (min-width: 272px) {
+  [data-voice="download-icon"] {
+    display: none;
+  }
+  [data-voice="download-label"] {
+    display: inline;
+  }
+}
+[data-voice="test"]:empty {
+  display: none;
+}
+[data-voice="select"] > span {
+  min-height: inherit;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+@container (max-width:271px) {
+  [data-voice="test"],
+  [data-voice="select"] {
+    font-size: 12px;
+  }
+  [data-voice="grid"] {
+    gap: 5px;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 28px;
+  }
+}
+@container (min-width:520px) {
+  [data-voice="row"] {
+    padding: 11px 5px;
+  }
+  [data-voice="grid"] {
+    grid-template-columns: minmax(0, 1fr) 103px 73px 57px 55px 91px 26px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  [data-voice-heading] {
+    display: grid;
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+  [data-voice="test"]:empty {
+    display: flex;
+  }
+  [data-voice="name"] {
+    grid-column: 1;
+  }
+  [data-voice="metrics"] {
+    display: contents;
+    color: inherit;
+    font-size: inherit;
+  }
+  [data-voice="metrics"] > span + span::before {
+    content: none;
+  }
+  [data-voice="mobile"] {
+    display: none;
+  }
+  [data-voice="test"],
+  [data-voice="select"],
+  [data-voice="delete"] {
+    min-height: 30px;
+  }
+  [data-voice="transfer"] {
+    grid-column: 6/-1;
+  }
+  [data-voice="download-icon"] {
+    display: inline;
+  }
+}

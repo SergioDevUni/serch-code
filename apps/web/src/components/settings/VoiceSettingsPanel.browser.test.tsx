@@ -9,7 +9,7 @@ import type { EnvironmentSpeechModel, EnvironmentSpeechStatus } from "@t3tools/c
 import { useState } from "react";
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useSettings";
 import { readBrowserClientSettings } from "../../clientPersistenceStorage";
@@ -138,8 +138,8 @@ it.each([{ cpu: null, accelerated: 2.1 }])(
         secondsPer30s,
       },
     };
-    const cpuBenchmark = `Speed: ${secondsPer30s.cpu === undefined ? "update server for this benchmark" : secondsPer30s.cpu === null ? "not benchmarked" : `${secondsPer30s.cpu} s / 30 s`}`;
-    const gpuBenchmark = `Speed: ${secondsPer30s.accelerated === null ? "not benchmarked" : `${secondsPer30s.accelerated.toLocaleString()} s / 30 s`}`;
+    const cpuBenchmark = "–";
+    const gpuBenchmark = `${secondsPer30s.accelerated.toLocaleString()} s`;
     const fetch = globalThis.fetch;
     using _network = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, window.location.href);
@@ -381,7 +381,8 @@ it("tests the selected model after download and preserves its transcript across 
           await userEvent.click(french);
           await userEvent.keyboard("{Escape}");
           await expect.element(screen.getByText("Bilingual", { exact: true })).toBeVisible();
-          await expect.element(screen.getByText("B+", { exact: true })).toBeVisible();
+          await userEvent.hover(screen.getByRole("button", { name: "Bilingual", exact: true }));
+          await expect.element(page.getByText("B+", { exact: true })).toBeVisible();
           expect(screen.container.querySelector("#transcription-test")).toHaveAttribute("hidden");
           languages.element().focus();
           await userEvent.keyboard("{Enter}");
@@ -617,9 +618,11 @@ it("loads relay models using the server tier", async () => {
   const region = screen.getByRole("region", { name: "Transcription models" });
   await vi.waitFor(() => expect(region.element().textContent).toContain("CPU pick"));
   await vi.waitFor(() =>
-    expect(region.element().firstElementChild?.textContent).toContain("CPU pickRecommended"),
+    expect(region.element().querySelector("[data-model-id]")?.textContent).toContain(
+      "CPU pickRecommended",
+    ),
   );
-  expect(region.element().textContent).toContain("Speed: 1 s / 30 s");
+  expect(region.element().querySelector("[data-voice=metrics]")?.textContent).toContain("1 s");
 });
 
 it("keeps punctuation in a saved dictionary term and its alias", async () => {

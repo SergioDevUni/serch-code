@@ -28,7 +28,6 @@ import {
   type EnvironmentSpeechModel,
   type EnvironmentSpeechStatus,
   type SpeechAcceleration,
-  type SpeechBenchmarkTier,
   type SpeechCustomWords,
   type SpeechModelUnloadTimeout,
 } from "@t3tools/contracts/speech";
@@ -40,13 +39,9 @@ import {
   chooseSetupSpeechModel,
   recommendSpeechModels,
   speechModelDownloadPercent,
-  type SpeechRecommendationRole,
 } from "@t3tools/shared/speech";
 import {
-  AudioLinesIcon,
-  CheckIcon,
   DownloadIcon,
-  LanguagesIcon,
   KeyRoundIcon,
   LaptopIcon,
   MonitorIcon,
@@ -54,17 +49,14 @@ import {
   MicIcon,
   PlusIcon,
   RefreshCwIcon,
-  StarIcon,
-  Trash2Icon,
-  UnplugIcon,
   XIcon,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { msg, T, useGT, useLocale, useMessages, Var, plural, part, type Msg } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, Var, type Msg } from "gt-react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { supportsAppleSpeechLocale, useAppleSpeechLocales } from "../../speech/appleSpeech";
-import { cn } from "~/lib/utils";
+
 import { textDirection } from "~/textDirection";
 import {
   listAudioInputs,
@@ -106,7 +98,7 @@ import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { SpeechProviderIcon as CloudSpeechLogo } from "./SpeechProviderIcon";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { VoiceInputSetup } from "../chat/VoiceInputSetup";
-import { Badge } from "../ui/badge";
+import { ModelCard, VoiceCatalogHeader, type ModelCardProps } from "./VoiceModelCard";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { Input } from "../ui/input";
@@ -125,11 +117,7 @@ import { toastManager } from "../ui/toast";
 import { MicrophoneOrderList } from "./MicrophoneOrderList";
 import { MicrophoneTest } from "./MicrophoneTest";
 import { CloudVoiceConfiguration, OpenRouterDictationModel } from "./CloudVoiceConfiguration";
-import {
-  ModelBenchmarks,
-  orderSpeechLanguages,
-  useSpeechModelSizeFormatter,
-} from "./SpeechModelComparison";
+import { orderSpeechLanguages, useSpeechModelSizeFormatter } from "./SpeechModelComparison";
 import { SpeechLanguageSelect } from "./SpeechLanguageSelect";
 import { filterSpeechModels, type SpeechModelSort } from "./speechModelBrowser";
 import { AdvancedSettings, useAdvancedSettingsOpen } from "./AdvancedSettings";
@@ -182,194 +170,6 @@ const spellingsOf = (words: SpeechCustomWords) =>
       [term, ...aliases].map((spelling) => spelling.toLocaleLowerCase()),
     ),
   );
-
-type ModelCardProps = {
-  readonly model: EnvironmentSpeechModel;
-  readonly comparisonLanguages: readonly string[];
-  readonly recommendation: SpeechRecommendationRole | undefined;
-  readonly benchmarkTier: SpeechBenchmarkTier | undefined;
-  readonly busy: boolean;
-  readonly canCancel: boolean;
-  readonly onDownload: () => void;
-  readonly onSelect: () => void;
-  readonly onCancel: () => void;
-  readonly onDelete: () => void;
-  readonly testControls?: ReactNode;
-  /** Keeps the controls under the text, so a live test never squeezes the model's details. */
-  readonly stacked?: boolean;
-  readonly children?: ReactNode;
-};
-
-function ModelBadge(props: { icon: ReactNode; label: string; tooltip: string }) {
-  return (
-    <SharedTooltipTrigger render={<Badge variant="outline" />} label={props.tooltip}>
-      {props.icon}
-      {props.label}
-    </SharedTooltipTrigger>
-  );
-}
-
-function ModelCard(props: ModelCardProps) {
-  const formatSize = useSpeechModelSizeFormatter();
-  const gt = useGT();
-  const locale = useLocale();
-  const { model } = props;
-  const downloading = model.state === "downloading" || model.state === "verifying";
-  const removeLabel = model.linkedFrom
-    ? gt`Stop using your ${{ name: model.name }} file; the file stays on disk`
-    : gt`Delete ${{ name: model.name }}`;
-  const percent = speechModelDownloadPercent(model.downloaded ?? 0, model.size);
-  return (
-    <div className="@container/model px-3 py-3">
-      <div
-        className={cn(
-          "flex flex-col gap-2.5",
-          !props.stacked &&
-            "@min-[28rem]/model:flex-row @min-[28rem]/model:items-start @min-[28rem]/model:gap-4",
-        )}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-medium leading-5">{model.name}</span>
-            {props.recommendation ? (
-              <ModelBadge
-                icon={<StarIcon className="mr-1 size-3" />}
-                label={
-                  props.recommendation === "recommended"
-                    ? gt`Recommended`
-                    : props.recommendation === "faster"
-                      ? gt({ context: "speech model badge, quicker than Recommended" })`Faster`
-                      : gt`More accurate`
-                }
-                tooltip={
-                  props.recommendation === "recommended"
-                    ? gt`Balanced accuracy and speed for your selected languages on Handy’s reference benchmarks.`
-                    : props.recommendation === "faster"
-                      ? gt`Quicker than Recommended on this reference tier, with useful accuracy.`
-                      : gt`Higher accuracy with a longer reference processing budget for your selected languages.`
-                }
-              />
-            ) : null}
-            {model.supportsStreaming ? (
-              <ModelBadge
-                icon={<AudioLinesIcon className="mr-1 size-3" />}
-                label={gt({ context: "speech model capability" })`Streaming`}
-                tooltip={gt`This model can transcribe speech while you record.`}
-              />
-            ) : null}
-            {model.supportsTranslation ? (
-              <ModelBadge
-                icon={<LanguagesIcon className="mr-1 size-3" />}
-                label={gt`Translate`}
-                tooltip={gt`Can write English text from speech in another language. Turn on Translate to English to use it.`}
-              />
-            ) : null}
-          </div>
-          {model.description ? (
-            <p className="mt-0.5 text-xs leading-normal text-muted-foreground">
-              {model.description}
-            </p>
-          ) : null}
-          {model.linkedFrom ? (
-            <p className="mt-0.5 break-all text-2xs text-muted-foreground">
-              <T>
-                Using your file at <Var>{model.linkedFrom}</Var>
-              </T>
-            </p>
-          ) : null}
-          <ModelBenchmarks
-            model={model}
-            languages={props.comparisonLanguages}
-            tier={props.benchmarkTier}
-            facts={[
-              ...(model.languages.length > 1
-                ? [
-                    gt`${plural(
-                      { count: model.languages.length },
-                      {
-                        one: part`${{ count: model.languages.length }} language`,
-                        other: part`${{ count: model.languages.length }} languages`,
-                      },
-                    )}`,
-                  ]
-                : model.benchmark
-                  ? []
-                  : [speechLanguageLabel(model.languages[0] ?? "", locale)]),
-              formatSize(model.size),
-            ]}
-          />
-          {downloading ? (
-            <div className="mt-2">
-              <div
-                role="progressbar"
-                aria-label={gt`${{ name: model.name }} download progress`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={percent}
-                className="h-1 overflow-hidden rounded-full bg-muted forced-colors:border"
-              >
-                <div
-                  className="h-full bg-primary transition-[width] duration-200 forced-colors:bg-[Highlight]"
-                  style={{ width: `${percent}%` }}
-                />
-              </div>
-              <p className="mt-1 text-2xs text-muted-foreground">
-                {model.state === "verifying"
-                  ? gt`Verifying download…`
-                  : gt`${{ percent }}% downloaded`}
-              </p>
-            </div>
-          ) : null}
-        </div>
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
-          {props.testControls}
-          {downloading ? (
-            <Button
-              size="icon-sm"
-              variant="outline"
-              aria-label={gt`Cancel ${{ name: model.name }} download`}
-              disabled={!props.canCancel}
-              onClick={props.onCancel}
-            >
-              <XIcon className="size-3.5" />
-            </Button>
-          ) : model.state === "downloadable" ? (
-            <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onDownload}>
-              <DownloadIcon />
-              <T>Download</T>
-            </Button>
-          ) : model.active ? (
-            <Button size="sm" variant="secondary" disabled>
-              <CheckIcon />
-              <T>Selected</T>
-            </Button>
-          ) : (
-            <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onSelect}>
-              <T>Use model</T>
-            </Button>
-          )}
-          {model.state === "installed" ? (
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  size="icon-sm"
-                  variant="outline"
-                  disabled={props.busy}
-                  aria-label={removeLabel}
-                  onClick={props.onDelete}
-                />
-              }
-              label={removeLabel}
-            >
-              {model.linkedFrom ? <UnplugIcon /> : <Trash2Icon />}
-            </SharedTooltipTrigger>
-          ) : null}
-        </div>
-      </div>
-      {props.children}
-    </div>
-  );
-}
 
 function DictionaryEditor(props: {
   readonly label: string;
@@ -706,9 +506,13 @@ function useVoiceModels(prepared: PreparedConnection | null) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [requestedDownload, setRequestedDownload] = useState<string | null>(null);
+  const [failures, setFailures] = useState(new Map<string, string>());
+  const [dismissed, setDismissed] = useState(new Set<string>());
   const [actionConnection, setActionConnection] = useState(prepared);
   if (actionConnection !== prepared) {
     setActionConnection(prepared);
+    setFailures(new Map());
+    setDismissed(new Set());
     setBusy(false);
     setRequestedDownload(null);
     setModels([]);
@@ -781,12 +585,31 @@ function useVoiceModels(prepared: PreparedConnection | null) {
   const run = async (label: string, work: () => Promise<unknown>, downloadId?: string) => {
     if (!prepared || !canManage) return;
     const current = epoch.current;
-    if (downloadId) setRequestedDownload(downloadId);
-    else setBusy(true);
+    if (downloadId) {
+      setRequestedDownload(downloadId);
+      setFailures((old) => {
+        const next = new Map(old);
+        next.delete(downloadId);
+        return next;
+      });
+      setDismissed((old) => {
+        const next = new Set(old);
+        next.delete(downloadId);
+        return next;
+      });
+    } else setBusy(true);
     try {
       await work();
     } catch (error) {
-      if (current === epoch.current)
+      if (current === epoch.current && downloadId) {
+        setFailures((old) =>
+          new Map(old).set(downloadId, speechModelDownloadErrorDetail(error) ?? label),
+        );
+      }
+      if (
+        current === epoch.current &&
+        (!downloadId || !status?.supported || !status.supportsDownloadFailures)
+      )
         toastManager.add({
           type: "error",
           title: label,
@@ -806,7 +629,30 @@ function useVoiceModels(prepared: PreparedConnection | null) {
     }
   };
   return {
-    models,
+    models: models.map((model) => {
+      const fallback = failures.get(model.id);
+      if (
+        model.state !== "downloadable" ||
+        dismissed.has(model.id) ||
+        !status?.supported ||
+        !status.supportsDownloadFailures
+      ) {
+        if (!model.downloadFailure) return model;
+        const { downloadFailure: _, ...rest } = model;
+        return rest;
+      }
+      if (!fallback || model.downloadFailure) return model;
+      return {
+        ...model,
+        downloadFailure: {
+          reason: "connection" as const,
+          message: fallback,
+          resumable: false,
+          downloadedBytes: 0,
+        },
+      };
+    }),
+    dismiss: (id: string) => setDismissed((old) => new Set(old).add(id)),
     status,
     loading: prepared !== null && status === null && !loadFailed,
     run,
@@ -1137,6 +983,8 @@ function SpeechModelBrowser(props: {
   } = props;
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SpeechModelSort>("recommended");
+  const [reverse, setReverse] = useState(false);
+  const [testing, setTesting] = useState<string | null>(null);
   const [downloadedOnly, setDownloadedOnly] = useState(false);
   const [existingPath, setExistingPath] = useState("");
   const canReadFiles = useEnvironmentScope(prepared.environmentId, AuthFilesystemReadScope);
@@ -1163,16 +1011,37 @@ function SpeechModelBrowser(props: {
       languages: selectedLanguages,
       downloadedOnly,
       sort,
+      reverse,
       accuracyLanguage,
       benchmarkTier,
     },
     recommendations,
   );
-  const activeModel = models.find((model) => model.active);
+  const installed = models.filter((model) => model.state === "installed");
+  const group = (model: EnvironmentSpeechModel) => {
+    if (
+      model.id === requestedDownload ||
+      model.state === "downloading" ||
+      model.state === "verifying"
+    )
+      return 0;
+    if (model.downloadFailure) return 1;
+    if (model.state === "installed") return 2;
+    return recommendations.has(model.id) ? 3 : 4;
+  };
+  const headings = [
+    gt`In progress`,
+    gt`Download failed`,
+    gt`Downloaded`,
+    gt`Suggested`,
+    gt`More models`,
+  ];
   const renderedModels =
-    activeModel && !sortedModels.includes(activeModel)
-      ? [activeModel, ...sortedModels]
-      : sortedModels;
+    sort === "recommended" ? sortedModels.toSorted((a, b) => group(a) - group(b)) : sortedModels;
+  const hiddenTest = models.find(
+    (model) => model.id === testing && !renderedModels.includes(model),
+  );
+  if (hiddenTest) renderedModels.push(hiddenTest);
 
   if (!status) return null;
   if (!status.supported)
@@ -1204,28 +1073,50 @@ function SpeechModelBrowser(props: {
             ? gt`Most accurate in ${{ language: speechLanguageLabel(accuracyLanguage, locale) }}`
             : sortLabels[value]
         }
-        onSort={setSort}
+        onSort={(next) => {
+          setSort(next);
+          setReverse(false);
+        }}
         downloadedOnly={downloadedOnly}
         onDownloadedOnly={setDownloadedOnly}
       />
       <div
+        data-voice="catalog"
         className="mt-2 mb-2 max-h-96 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/60"
         role="region"
         aria-label={gt`Transcription models`}
         tabIndex={0}
       >
+        <VoiceCatalogHeader
+          sort={sort}
+          reverse={reverse}
+          onSort={(next) => {
+            setReverse(next === sort && !reverse);
+            setSort(next);
+          }}
+        />
         {sortedModels.length === 0 && (
           <p className="px-3 py-3 text-sm text-muted-foreground">
             <T>No models match.</T>
           </p>
         )}
-        {renderedModels.map((model) => {
+        {renderedModels.map((model, index) => {
+          const previous = renderedModels[index - 1];
+          const heading =
+            sort === "recommended" &&
+            model !== hiddenTest &&
+            (!previous || group(model) !== group(previous))
+              ? headings[group(model)]
+              : null;
           const card: ModelCardProps = {
             model:
               model.id === requestedDownload && model.state === "downloadable"
                 ? { ...model, state: "downloading" }
                 : model,
             busy: controlsDisabled,
+            single: installed.length === 1,
+            grouped: sort === "recommended",
+            onDismiss: () => props.catalog.dismiss(model.id),
             canCancel,
             comparisonLanguages: selectedLanguages,
             recommendation: recommendations.get(model.id),
@@ -1249,17 +1140,32 @@ function SpeechModelBrowser(props: {
                 runEnvironmentSpeech(removeEnvironmentSpeechModel(prepared, model.id)),
               ),
           };
-          return model.active ? (
-            <TranscriptionTest
-              key={model.id}
-              card={card}
-              hidden={!sortedModels.includes(model)}
-              environmentId={props.testEnvironmentId}
-              projectId={props.projectId}
-              projectName={props.projectName}
-            />
-          ) : (
-            <ModelCard key={model.id} {...card} />
+          return (
+            <Fragment key={model.id}>
+              {heading ? (
+                <h4 className="rounded-md bg-muted/60 px-2 py-1.5 text-xs font-medium">
+                  {heading}
+                </h4>
+              ) : null}
+              {model.state === "installed" && (status.supportsModelTesting || model.active) ? (
+                <TranscriptionTest
+                  card={card}
+                  hidden={model === hiddenTest}
+                  testModel={
+                    status.supportsModelTesting
+                      ? { id: model.id, environmentId: prepared.environmentId }
+                      : undefined
+                  }
+                  testing={testing}
+                  setTesting={setTesting}
+                  environmentId={props.testEnvironmentId}
+                  projectId={props.projectId}
+                  projectName={props.projectName}
+                />
+              ) : (
+                <ModelCard {...card} />
+              )}
+            </Fragment>
           );
         })}
       </div>
@@ -1300,6 +1206,9 @@ function SpeechModelBrowser(props: {
 
 function TranscriptionTest(props: {
   readonly card: ModelCardProps;
+  readonly testModel: { id: string; environmentId: EnvironmentId } | undefined;
+  readonly testing: string | null;
+  readonly setTesting: (id: string | null) => void;
   readonly hidden: boolean;
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId | null;
@@ -1319,7 +1228,13 @@ function TranscriptionTest(props: {
     environmentId: props.environmentId,
     projectId: props.projectId,
     projectName: props.projectName,
-    ownerKey: JSON.stringify([props.environmentId, props.projectId]),
+    ownerKey: JSON.stringify([
+      "speech-test",
+      props.environmentId,
+      props.projectId,
+      props.card.model.id,
+    ]),
+    testModel: props.testModel,
     cleanup: false,
     readDraft: () => ({
       text: draftRef.current,
@@ -1327,58 +1242,70 @@ function TranscriptionTest(props: {
     }),
     commitDraft: (text) => setTranscript(text),
   });
+  const phase = speech.state.phase;
+  const live = phase !== "idle" && phase !== "error";
+  const testing = props.testing === props.card.model.id;
+  const blocked = speech.busyElsewhere;
+  const searchTarget = setting("transcription-test");
   return (
-    <SettingsSearchTarget {...setting("transcription-test")} hidden={props.hidden}>
+    <SettingsSearchTarget {...(props.card.model.active ? searchTarget : {})} hidden={props.hidden}>
       <ModelCard
         {...props.card}
-        stacked={showTranscript}
+        busy={props.card.busy || live || speech.busyElsewhere}
         testControls={
-          <div className="order-last flex min-w-0 max-w-full basis-full items-center gap-1 @min-[28rem]/model:order-none @min-[28rem]/model:basis-auto">
-            {speech.state.phase === "idle" ? null : (
-              <ComposerSpeechControls
-                state={speech.state}
-                onStart={() => void speech.start()}
-                onStop={() => void speech.stop()}
-                onCancel={() => speech.cancel()}
-                onSkipPostProcessing={() => speech.skipPostProcessing()}
-              />
-            )}
-            {speech.available ? (
-              speech.state.phase === "idle" ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onPointerEnter={speech.prewarm}
-                  onFocus={speech.prewarm}
-                  onClick={() => {
-                    setShowTranscript(true);
-                    void speech.start();
-                  }}
-                >
-                  <MicIcon />
-                  <T>Test model</T>
-                </Button>
-              ) : null
+          <Button
+            size="sm"
+            variant={live ? "destructive-outline" : "outline"}
+            disabled={live ? phase !== "recording" : !speech.available || blocked}
+            title={blocked ? gt`Voice input is busy` : undefined}
+            onClick={() => {
+              if (live) {
+                void speech.stop();
+                return;
+              }
+              props.setTesting(props.card.model.id);
+              setTranscript(null);
+              setShowTranscript(true);
+              void speech.start();
+            }}
+          >
+            {live ? (
+              <>
+                <span className="size-2 rounded-xs bg-current" />
+                {gt`Stop`}
+              </>
             ) : (
-              <span className="text-xs text-muted-foreground">
-                {speech.status?.supported === false
-                  ? speech.status.reason
-                  : gt`Waiting for the environment to connect`}
-              </span>
+              <>
+                <MicIcon />
+                {gt`Test model`}
+              </>
             )}
-          </div>
+          </Button>
         }
       >
-        {showTranscript ? (
+        {showTranscript && testing ? (
           <div className="mt-3 flex items-start gap-3 rounded-lg border border-border/60 bg-muted/30 py-1 ps-3 pe-1">
             <div className="min-w-0 flex-1 py-1.5">
-              {speech.preview || transcript !== null ? null : (
-                <p className="text-xs text-muted-foreground">
-                  <T>
-                    Say a sentence. Cleanup is skipped, so you see exactly what the model heard.
-                  </T>
-                </p>
-              )}
+              {phase === "error" ? (
+                <ComposerSpeechControls
+                  state={speech.state}
+                  onStart={() => void speech.start()}
+                  onStop={() => void speech.stop()}
+                  onCancel={() => {
+                    speech.cancel();
+                    props.setTesting(null);
+                  }}
+                  onSkipPostProcessing={() => speech.skipPostProcessing()}
+                />
+              ) : live ? (
+                <span role="status" className="text-xs text-destructive-foreground">
+                  {phase === "recording"
+                    ? gt`Listening…`
+                    : phase === "preparing"
+                      ? gt`Starting…`
+                      : gt`Transcribing…`}
+                </span>
+              ) : null}
               {speech.preview || transcript !== null ? (
                 <p
                   role="status"
@@ -1402,6 +1329,7 @@ function TranscriptionTest(props: {
               aria-label={gt`Close model test`}
               onClick={() => {
                 speech.cancel();
+                props.setTesting(null);
                 setShowTranscript(false);
               }}
             >

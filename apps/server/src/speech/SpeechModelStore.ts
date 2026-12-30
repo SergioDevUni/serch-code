@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Effect has no incremental digest.
 import * as NodeCrypto from "node:crypto";
+import type { EnvironmentSpeechModel } from "@t3tools/contracts/speech";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -111,6 +112,7 @@ export function describeSpeechModelDownloadFailure(error: unknown): string | und
 }
 
 type SpeechModelDownloadProgress = {
+  readonly onFailure?: (failure: NonNullable<EnvironmentSpeechModel["downloadFailure"]>) => void;
   readonly onProgress?: (downloaded: number) => void;
   readonly onVerificationStart?: () => void;
 };
@@ -376,18 +378,18 @@ const make = Effect.gen(function* () {
     function* (model, progress = {}) {
       yield* Effect.annotateCurrentSpan({ modelId: model.id });
       const finalPath = modelPath(model);
-      yield* fs.makeDirectory(directory, { recursive: true });
-      if (yield* verifiedPath(model, finalPath, progress.onVerificationStart)) return finalPath;
-      for (const copy of knownCopies(model)) {
-        const linked = yield* link([model], copy).pipe(Effect.orElseSucceed(() => []));
-        if (linked.length > 0) return finalPath;
-      }
       // A fixed name lets a later download, or one after a restart, resume the bytes received.
       const partialPath = `${finalPath}.part`;
       const url =
         model.url ??
         `https://huggingface.co/${model.id}/resolve/${model.revision}/${model.filename}`;
       return yield* Effect.gen(function* () {
+        yield* fs.makeDirectory(directory, { recursive: true });
+        if (yield* verifiedPath(model, finalPath, progress.onVerificationStart)) return finalPath;
+        for (const copy of knownCopies(model)) {
+          const linked = yield* link([model], copy).pipe(Effect.orElseSucceed(() => []));
+          if (linked.length > 0) return finalPath;
+        }
         // Transport and disk failures resume from the partial file; a bad response does not.
         // Only attempts that receive nothing count against the budget.
         for (let failures = 0; ;) {
@@ -431,9 +433,29 @@ const make = Effect.gen(function* () {
       }).pipe(
         // Bytes that do not match the catalog are discarded; an error status keeps them.
         Effect.tapError((error) =>
-          error._tag === "SpeechModelDownloadError" && error.reason !== "status"
-            ? fs.remove(partialPath, { force: true }).pipe(Effect.ignore)
-            : Effect.void,
+          Effect.gen(function* () {
+            const reason = isSpeechModelDownloadError(error)
+              ? error.reason === "status"
+                ? "server"
+                : "verification"
+              : PlatformError.isPlatformError(error)
+                ? "disk"
+                : "connection";
+            if (reason === "verification")
+              yield* fs.remove(partialPath, { force: true }).pipe(Effect.ignore);
+            if (!progress.onFailure) return;
+            const partial =
+              reason === "verification"
+                ? undefined
+                : yield* statFile(partialPath).pipe(Effect.orElseSucceed(() => undefined));
+            const downloadedBytes = Number(partial?.size ?? 0);
+            progress.onFailure({
+              reason,
+              message: describeSpeechModelDownloadFailure(error) ?? "Could not download the model",
+              resumable: downloadedBytes > 0,
+              downloadedBytes,
+            });
+          }),
         ),
       );
     },

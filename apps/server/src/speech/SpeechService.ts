@@ -351,6 +351,7 @@ const make = Effect.gen(function* () {
   const selectedModel = (settings: SettingsSnapshot): SpeechModel =>
     getSpeechModel(settings.speechModelId) ?? getSpeechModel(DEFAULT_SPEECH_MODEL_ID)!;
 
+  const failures = new Map<string, NonNullable<EnvironmentSpeechModel["downloadFailure"]>>();
   let silenceRetryAt = 0;
   const acquireSilenceModel = Effect.fn("SpeechService.acquireSilenceModel")(function* (
     purpose: "installation" | "recording",
@@ -384,8 +385,10 @@ const make = Effect.gen(function* () {
       fiber: Deferred.makeUnsafe<Fiber.Fiber<string, SpeechError>>(),
     };
     downloading = transfer;
+    failures.delete(modelId);
     const fiber = yield* store
       .download(definition, {
+        onFailure: (failure) => failures.set(modelId, failure),
         onProgress: (downloaded) => {
           transfer.downloaded = downloaded;
           transfer.verifying = false;
@@ -575,6 +578,8 @@ const make = Effect.gen(function* () {
       supportsBufferedStreaming: true,
       supportsModelLinking: true,
       supportsStreamPcm16: true,
+      supportsModelTesting: true,
+      supportsDownloadFailures: true,
       supportsConcurrentPreparation: true,
       supportsTranslation: definition.supportsTranslation,
       languages: definition.languages,
@@ -586,7 +591,12 @@ const make = Effect.gen(function* () {
           ? "cpu"
           : "accelerated",
       modelUnloadTimeout: settings.speechModelUnloadTimeout,
-      modelLoadState: activeOperation || loading ? "busy" : model ? "loaded" : "unloaded",
+      modelLoadState:
+        activeOperation || loading
+          ? "busy"
+          : model && loadedModelId === definition.id
+            ? "loaded"
+            : "unloaded",
       gpuDevices,
     };
   });
@@ -601,6 +611,7 @@ const make = Effect.gen(function* () {
       (definition) =>
         Effect.all([store.isReady(definition), store.linkedFrom(definition)]).pipe(
           Effect.map(([ready, linkedFrom]): EnvironmentSpeechModel => {
+            const downloadFailure = failures.get(definition.id);
             const operation = downloading?.modelId === definition.id ? downloading : undefined;
             return {
               id: definition.id,
@@ -623,6 +634,7 @@ const make = Effect.gen(function* () {
                 : ready
                   ? "installed"
                   : "downloadable",
+              ...(!ready && !operation && downloadFailure ? { downloadFailure } : {}),
               ...(operation ? { downloaded: operation.downloaded } : {}),
               ...(ready && linkedFrom ? { linkedFrom } : {}),
             };
@@ -735,11 +747,16 @@ const make = Effect.gen(function* () {
   const transcribe: SpeechService["Service"]["transcribe"] = Effect.fn("SpeechService.transcribe")(
     function* (audioBytes, options, encoding = "float32") {
       const settings = yield* readSettings("transcription");
+      const definition =
+        options.modelId === undefined ? selectedModel(settings) : getSpeechModel(options.modelId);
+      if (!definition)
+        return yield* new SpeechModelNotFoundError({
+          modelId: options.modelId ?? settings.speechModelId,
+        });
       return yield* exclusive(
         "transcription",
         Effect.gen(function* () {
           yield* requireSupported;
-          const definition = selectedModel(settings);
           const [modelPath, installedVadPath] = yield* Effect.all(
             [installedModelPath(definition), store.installedPath(SILERO_VAD)],
             { concurrency: "unbounded" },
@@ -825,7 +842,7 @@ const make = Effect.gen(function* () {
                   catch: (cause) => speechError("model preparation", cause),
                 }).pipe(
                   Effect.flatMap((cpu) => {
-                    autoCpuModel = definition.id;
+                    if (settings.speechModelId === definition.id) autoCpuModel = definition.id;
                     inference = cpu;
                     return transcribeWith(cpu);
                   }),
@@ -851,7 +868,7 @@ const make = Effect.gen(function* () {
             ),
           );
         }),
-        () => downloading?.modelId === selectedModel(settings).id,
+        () => downloading?.modelId === definition.id,
       );
     },
   );
@@ -910,7 +927,12 @@ const make = Effect.gen(function* () {
       }),
     );
     const settings = yield* readSettings(operation);
-    const definition = selectedModel(settings);
+    const definition =
+      options.modelId === undefined ? selectedModel(settings) : getSpeechModel(options.modelId);
+    if (!definition)
+      return yield* new SpeechModelNotFoundError({
+        modelId: options.modelId ?? settings.speechModelId,
+      });
     if (downloading?.modelId === definition.id) return yield* new SpeechBusyError({ operation });
     const language = effectiveSpeechLanguage(definition, options.speechLanguage);
     const customWords = normalizeSpeechCustomWords(options.speechCustomWords).terms;
@@ -970,7 +992,7 @@ const make = Effect.gen(function* () {
       await streamModel.dispose();
       if (closed || signal.aborted) throw cause;
       streamModel = await loadModel(modelPath, definition, signal, "cpu", installedVadPath);
-      autoCpuModel = definition.id;
+      if (settings.speechModelId === definition.id) autoCpuModel = definition.id;
       loaded = streamModel;
       await beginStream();
       let update: Awaited<ReturnType<LoadedModel["feed"]>> | undefined;

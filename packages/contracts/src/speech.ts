@@ -253,6 +253,14 @@ export const EnvironmentSpeechModel = Schema.Struct({
   supportsTranslation: Schema.Boolean,
   active: Schema.Boolean,
   state: EnvironmentSpeechModelState,
+  downloadFailure: Schema.optionalKey(
+    Schema.Struct({
+      reason: Schema.Literals(["connection", "disk", "server", "verification"]),
+      message: Schema.String,
+      resumable: Schema.Boolean,
+      downloadedBytes: Schema.Finite,
+    }),
+  ),
   downloaded: Schema.optionalKey(Schema.Finite),
   /** The file outside T3 Code's model folder this model is used from. */
   linkedFrom: Schema.optionalKey(Schema.String),
@@ -295,6 +303,8 @@ const SupportedSpeechStatus = Schema.Struct({
    */
   supportsStreamPcm16: Schema.optionalKey(Schema.Boolean),
   /** Preparing the selected model can share its load with a recording that starts meanwhile. */
+  supportsModelTesting: Schema.optionalKey(Schema.Boolean),
+  supportsDownloadFailures: Schema.optionalKey(Schema.Boolean),
   supportsConcurrentPreparation: Schema.optionalKey(Schema.Boolean),
   supportsTranslation: Schema.Boolean,
   languages: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -358,6 +368,7 @@ export const SpeechCorrectionCue = Schema.String.check(Schema.isMaxLength(50));
 
 /** Recognition preferences that travel with every recording. */
 export const SpeechTranscriptionOptions = Schema.Struct({
+  modelId: Schema.optionalKey(SpeechModelId),
   speechLanguage: SpeechLanguage,
   speechTranslateToEnglish: Schema.Boolean,
   speechCustomWords: SpeechCustomWords,
