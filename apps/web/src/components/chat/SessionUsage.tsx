@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
   DEFAULT_SESSION_USAGE_LIMIT,
   hasVisibleSessionUsage,
@@ -6,6 +6,8 @@ import {
   sessionRevision,
   type SessionUsageSummary,
 } from "@t3tools/client-runtime/state/session-usage";
+import * as Atom from "effect/reactivity/Atom";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { ChartNoAxesColumnIcon, ChevronRightIcon } from "lucide-react";
@@ -16,6 +18,9 @@ import { environmentThreadDetails, threadEnvironment } from "../../state/threads
 import { Button } from "../ui/button";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 
+const disclosures = Atom.family((_key: string) =>
+  Atom.make({ session: false, turns: true }).pipe(Atom.setIdleTTL(30 * 60_000)),
+);
 const toggle =
   "flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md py-1 font-medium text-foreground/90 hover:bg-muted/50 focus-visible:outline-ring [&::-webkit-details-marker]:hidden";
 const row =
@@ -24,12 +29,13 @@ const row =
 function formatRate(value: number, locale: string | undefined) {
   return value.toLocaleString(locale, {
     style: "percent",
-    minimumFractionDigits: 2,
+    minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   });
 }
 
 export function SessionUsage({ threadRef }: { threadRef: ScopedThreadRef }) {
+  const [expanded, setExpanded] = useAtom(disclosures(scopedThreadKey(threadRef)));
   const gt = useGT();
   const locale = useFormattingLocale();
   const [limitState, setLimitState] = useState<{ threadId: string; limit: number }>({
@@ -68,12 +74,25 @@ export function SessionUsage({ threadRef }: { threadRef: ScopedThreadRef }) {
   const rate = summary && summary.measured === summary.totalTurns ? summary.rate : null;
   return (
     <ThreadDetailsSection
-      key={threadRef.threadId}
+      key={scopedThreadKey(threadRef)}
       title={title}
       headingId="thread-session-usage"
       showHeading={false}
     >
-      <details className="group/session mx-2.5 text-xs tabular-nums">
+      <details
+        open={expanded.session}
+        className="group/session mx-2.5 text-xs tabular-nums"
+        onToggle={(event) => {
+          const el = event.currentTarget;
+          if (!el.isConnected || expanded.session === el.open) return;
+          const session = el.open;
+          setExpanded({ ...expanded, session });
+          if (session)
+            el.ownerDocument.defaultView?.requestAnimationFrame(() => {
+              if (el.isConnected && el.open) el.scrollIntoView({ block: "nearest" });
+            });
+        }}
+      >
         <summary className={toggle}>
           <ChartNoAxesColumnIcon aria-hidden className="size-4 shrink-0" />
           <span className="grow">{title}</span>
@@ -85,8 +104,10 @@ export function SessionUsage({ threadRef }: { threadRef: ScopedThreadRef }) {
             className="size-3.5 shrink-0 group-open/session:rotate-90"
           />
         </summary>
-        {summary && hasVisibleSessionUsage(summary) ? (
+        {!expanded.session ? null : summary && hasVisibleSessionUsage(summary) ? (
           <SessionUsageView
+            turnsOpen={expanded.turns}
+            onTurnsChange={(turns) => setExpanded({ ...expanded, turns })}
             summary={summary}
             loading={query.isPending}
             onShowMore={() =>
@@ -108,7 +129,11 @@ function SessionUsageView({
   summary,
   loading,
   onShowMore,
+  turnsOpen,
+  onTurnsChange,
 }: {
+  turnsOpen: boolean;
+  onTurnsChange: (value: boolean) => void;
   summary: SessionUsageSummary;
   loading: boolean;
   onShowMore: () => void;
@@ -141,7 +166,7 @@ function SessionUsageView({
       <dl>
         {measured > 0 ? (
           <>
-            <div className={row}>
+            <div className="flex min-h-6 items-center justify-between font-medium">
               <dt>{gt`Total tokens`}</dt>
               <dd>{number(input + output)}</dd>
             </div>
@@ -149,11 +174,11 @@ function SessionUsageView({
               <dt>{gt`Input`}</dt>
               <dd>{number(input)}</dd>
             </div>
-            <div className="ms-3 flex min-h-5 justify-between text-2xs text-muted-foreground">
+            <div className="ms-0.5 border-s border-border/65 ps-2.5 flex min-h-5 justify-between text-2xs text-muted-foreground">
               <dt>{gt`Cached`}</dt>
               <dd>{number(cached)}</dd>
             </div>
-            <div className="ms-3 flex min-h-5 justify-between text-2xs text-muted-foreground">
+            <div className="ms-0.5 border-s border-border/65 ps-2.5 flex min-h-5 justify-between text-2xs text-muted-foreground">
               <dt>{gt`Uncached`}</dt>
               <dd>{number(cached === null ? null : input - cached)}</dd>
             </div>
@@ -161,7 +186,7 @@ function SessionUsageView({
               <dt>{gt`Output`}</dt>
               <dd>{number(output)}</dd>
             </div>
-            <div className="mt-1 flex min-h-6 items-center justify-between gap-1">
+            <div className="mt-1 border-t border-border/65 pt-1 flex min-h-6 items-center justify-between gap-1">
               <dt className="text-muted-foreground">{gt`Cache hit rate`}</dt>
               <dd className="font-medium text-success-foreground">{percent(rate)}</dd>
             </div>
@@ -195,42 +220,53 @@ function SessionUsageView({
         </p>
       ) : null}
       {measured > 0 ? (
-        <details open className="group/turns mt-2 border-t border-border/65 pt-1">
+        <details
+          open={turnsOpen}
+          onToggle={(e) => {
+            if (e.currentTarget.isConnected && turnsOpen !== e.currentTarget.open)
+              onTurnsChange(e.currentTarget.open);
+          }}
+          className="group/turns mt-2 border-t border-border/65 pt-1"
+        >
           <summary className={toggle}>
             <span className="grow">
               {gt`Usage by turn`} · {number(totalTurns)}
             </span>
             <ChevronRightIcon aria-hidden className="size-3.5 group-open/turns:rotate-90" />
           </summary>
-          <table className="w-full text-end text-2xs [&_td]:py-1 [&_th]:pb-1 [&_th]:text-end [&_th]:font-normal">
-            <thead className="text-muted-foreground">
-              <tr>
-                <th>
-                  <span className="block text-start">{gt`Turn`}</span>
-                </th>
-                <th>{gt`Input`}</th>
-                <th>{gt`Output`}</th>
-                <th>{gt`Cache hit`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((turn) => (
-                <tr key={turn.id} className="border-t border-border/50">
-                  <td className="text-start">{number(turn.number)}</td>
-                  <td>{number(turn.input)}</td>
-                  <td>{number(turn.output)}</td>
-                  <td className="text-success-foreground">{percent(turn.rate)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {hasMore ? (
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={loading}
-              onClick={onShowMore}
-            >{gt`Show earlier turns`}</Button>
+          {turnsOpen ? (
+            <>
+              <table className="w-full text-end text-2xs [&_td]:py-1 [&_th]:pb-1 [&_th]:text-end [&_th]:font-normal">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th>
+                      <span className="block text-start">{gt`Turn`}</span>
+                    </th>
+                    <th>{gt`Input`}</th>
+                    <th>{gt`Output`}</th>
+                    <th>{gt`Cache hit`}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((turn) => (
+                    <tr key={turn.id} className="border-t border-border/50">
+                      <td className="text-start">{number(turn.number)}</td>
+                      <td>{number(turn.input)}</td>
+                      <td>{number(turn.output)}</td>
+                      <td className="text-success-foreground">{percent(turn.rate)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {hasMore ? (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={loading}
+                  onClick={onShowMore}
+                >{gt`Show earlier turns`}</Button>
+              ) : null}
+            </>
           ) : null}
         </details>
       ) : null}

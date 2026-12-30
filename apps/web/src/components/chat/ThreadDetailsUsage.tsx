@@ -347,7 +347,13 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  onCompact,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly onCompact?: (() => void) | undefined;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -394,7 +400,23 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
       showHeading={false}
       data-thread-details-compact-rows
     >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
+      <div
+        className="group/context relative grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs"
+        onPointerEnter={onCompact && used !== null ? measureContextBar : undefined}
+        onFocus={onCompact && used !== null ? measureContextBar : undefined}
+        onPointerDown={(event) => {
+          if (
+            event.pointerType === "touch" &&
+            onCompact &&
+            used !== null &&
+            !(event.target as Element).closest("button")
+          ) {
+            event.currentTarget
+              .querySelector<HTMLElement>('[role="img"]')
+              ?.focus({ preventScroll: true });
+          }
+        }}
+      >
         <UsageRow
           label={gt({ context: "context window row label" })`Context`}
           fill={used}
@@ -440,8 +462,26 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
             </>
           }
         />
+        {onCompact && used !== null ? (
+          <button
+            type="button"
+            data-compact-action
+            className="pointer-events-none absolute end-2.5 bottom-0 inline-flex h-4 cursor-pointer items-center text-xs font-medium text-info-foreground opacity-0 transition-opacity duration-150 ease-out group-focus-within/context:pointer-events-auto group-focus-within/context:opacity-100 group-hover/context:pointer-events-auto group-hover/context:opacity-100 hover:underline focus-visible:outline-ring motion-reduce:transition-none pointer-coarse:h-7"
+            onClick={onCompact}
+          >{gt({ context: "verb, compact history before sending" })`Compact`}</button>
+        ) : null}
       </div>
     </ThreadDetailsSection>
+  );
+}
+
+function measureContextBar({ currentTarget }: { currentTarget: HTMLDivElement }) {
+  const track = currentTarget.querySelector<HTMLElement>("[data-context-track]");
+  const button = currentTarget.querySelector<HTMLElement>("[data-compact-action]");
+  if (!track || !button || track.offsetWidth === 0) return;
+  currentTarget.style.setProperty(
+    "--context-scale",
+    String(Math.max(0, 1 - Math.max(60, button.offsetWidth + 8) / track.offsetWidth)),
   );
 }
 
@@ -683,8 +723,11 @@ export function UsageRow({
         </span>
         {fill !== null ? (
           <span
+            data-context-track={stacked || undefined}
             className={cn(
               "relative rounded-full forced-colors:outline",
+              stacked &&
+                "origin-left transition-transform duration-150 ease-out group-focus-within/context:scale-x-[var(--context-scale,1)] group-hover/context:scale-x-[var(--context-scale,1)] motion-reduce:transition-none rtl:origin-right",
               stacked
                 ? "col-span-2 row-start-2 h-1 bg-context-track"
                 : "h-[3px] bg-muted-foreground/30 dark:bg-muted-foreground/20",
@@ -693,7 +736,7 @@ export function UsageRow({
             {fill > 0 ? (
               <span
                 className={cn(
-                  "absolute inset-y-0 left-0 rounded-full",
+                  "absolute inset-y-0 start-0 rounded-full",
                   "forced-colors:bg-[Highlight]",
                   stacked
                     ? contextFill[tone ?? "normal"]
@@ -711,8 +754,8 @@ export function UsageRow({
             {tick !== null ? (
               <span
                 aria-hidden
-                className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground ring-1 ring-popover"
-                style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
+                className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground ring-1 ring-popover rtl:translate-x-1/2"
+                style={{ insetInlineStart: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
               />
             ) : null}
           </span>
