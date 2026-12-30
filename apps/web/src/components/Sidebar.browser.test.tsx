@@ -431,7 +431,9 @@ it("prioritizes attention without double-counting the open thread or duplicating
       .closest("[data-sidebar-row]")
       ?.getAttribute("data-priority-row"),
   ).toBe("normal");
-  expect(document.querySelectorAll('[data-sidebar-row] [data-work-dots="active"]')).toHaveLength(1);
+  expect(
+    document.querySelectorAll('[data-sidebar-row] [data-priority-icon="working"]'),
+  ).toHaveLength(1);
   const needs = screen.getByRole("button", { name: "Needs you", exact: true });
   const working = screen.getByRole("button", { name: "Working", exact: true });
   const groupToggle = () =>
@@ -441,6 +443,7 @@ it("prioritizes attention without double-counting the open thread or duplicating
   await userEvent.click(groupToggle());
   await expect.element(groupToggle()).toHaveAttribute("aria-expanded", "false");
   expect(groupToggle().textContent).toContain("Approval");
+  expect(groupToggle().querySelector('[data-priority-icon="approval"]')).not.toBeNull();
   await userEvent.click(groupToggle());
   await needs.click();
   await expect.element(needs).toHaveAttribute("aria-expanded", "false");

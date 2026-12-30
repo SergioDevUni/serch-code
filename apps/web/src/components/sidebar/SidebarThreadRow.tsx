@@ -1,5 +1,5 @@
 import { startThreadContextDrag } from "../chat/threadContextDrag";
-import { WorkDots } from "../WorkDots";
+import { PriorityStatusIcon } from "./PriorityStatusIcon";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -1678,22 +1678,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) : null;
   // The status takes the time's place, wherever the layout puts the time.
   const priorityPin = props.priorityState === "normal" && !topStatus && showPin;
-  const priorityMark =
-    priorityLabel && !priorityPin ? (
-      <span
-        role="img"
-        aria-label={priorityLabel}
-        className={cn("inline-flex items-center", topStatus?.className ?? "text-muted-foreground")}
-      >
-        {topStatus?.icon === "working" ? (
-          <WorkDots pattern={status === "preparing" ? "edit" : "run"} />
-        ) : (
-          <TopStatusIcon
-            icon={topStatus?.icon ?? (props.priorityState === "attention" ? "action" : "idle")}
-          />
-        )}
-      </span>
-    ) : null;
+  const priorityMark = priorityLabel ? (
+    <PriorityStatusIcon
+      status={status}
+      label={priorityLabel}
+      className={topStatus?.className ?? "text-muted-foreground"}
+      icon={
+        priorityPin
+          ? null
+          : (topStatus?.icon ?? (props.priorityState === "attention" ? "action" : "idle"))
+      }
+    />
+  ) : null;
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
   ) : priorityMark ? (

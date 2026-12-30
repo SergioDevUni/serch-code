@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en" data-stage="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Serch Code · Real-Beat Spec Morph</title>
+    <!--
+  Task-agnostic Real-Beat Morph Compositor (1:1 Native Scale + Gutter Spec Pills)
+  1. Write a 1-sentence thesis (e.g., "View all chats at a glance and distinguish every group").
+  2. Freeze real 1:1 UI beats from the live app or approved gallery:
+       node .agents/skills/serch-ui-design/scripts/capture.mjs freeze --url <url> --out beats/before.html --selector <css> --measure <sel>
+       node .agents/skills/serch-ui-design/scripts/capture.mjs freeze --url <url> --out beats/after.html --selector <css> --measure <sel>
+  3. Set .window-shell & .beat-frame width/height to the exact 1:1 targetSize returned by `freeze`,
+     anchor at (44px, 44px) so the window bleeds cleanly off right/bottom edges of 720x720,
+     and place short .spec-pill badges strictly in the outer 44px gutter (never overlapping UI text).
+-->
+    <style>
+      :root {
+        --stage-bg: radial-gradient(circle at 24% 18%, #eef0f5 0%, #d8dde6 66%, #cad0da 100%);
+        --frame-border: rgba(15, 23, 42, 0.11);
+        --spec-before: #e11d64;
+        --spec-before-band: rgba(225, 29, 100, 0.08);
+        --spec-before-line: rgba(225, 29, 100, 0.34);
+        --spec-after: #262a33;
+        --spec-after-band: rgba(38, 42, 51, 0.06);
+        --spec-after-line: rgba(38, 42, 51, 0.24);
+      }
+      [data-stage="dark"] {
+        --stage-bg: radial-gradient(circle at 24% 18%, #1d212b 0%, #11141c 68%, #0a0c11 100%);
+        --frame-border: rgba(255, 255, 255, 0.12);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--stage-bg);
+        font-family:
+          "Inter Variable",
+          "Inter",
+          system-ui,
+          -apple-system,
+          Segoe UI,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .stage {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+      .camera {
+        position: absolute;
+        inset: 0;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .window-shell {
+        position: absolute;
+        top: 44px;
+        left: 44px;
+        width: 944px;
+        height: 650px;
+        border-radius: 14px;
+        border: 1px solid var(--frame-border);
+        box-shadow:
+          0 24px 64px rgba(15, 23, 42, 0.15),
+          0 4px 16px rgba(15, 23, 42, 0.07);
+        overflow: hidden;
+        background: #ffffff;
+      }
+      .beat-frame {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+        pointer-events: none;
+        background: transparent;
+      }
+      .fallback-beat {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        color: #475569;
+        background: #f8fafc;
+      }
+      /* Translucent spec band over the target region */
+      .spec-band {
+        position: absolute;
+        left: 0;
+        width: 256px;
+        border-top: 1px solid var(--spec-before-line);
+        border-bottom: 1px solid var(--spec-before-line);
+        background: var(--spec-before-band);
+        pointer-events: none;
+        opacity: 0;
+        z-index: 10;
+      }
+      .spec-band.after {
+        border-color: var(--spec-after-line);
+        background: var(--spec-after-band);
+      }
+      /* Short spec badge placed strictly in the outer 44px studio gutter */
+      .spec-pill {
+        position: absolute;
+        z-index: 14;
+        padding: 2px 6px;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1.3;
+        color: #ffffff;
+        background: var(--spec-before);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+        pointer-events: none;
+        white-space: nowrap;
+        opacity: 0;
+      }
+      .spec-pill.after {
+        background: var(--spec-after);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="camera" id="camera">
+        <div class="window-shell" id="shell">
+          <div class="fallback-beat" id="fallback">
+            Freeze real 1:1 beats into beats/before.html and beats/after.html
+          </div>
+          <iframe class="beat-frame" id="beat-before" tabindex="-1"></iframe>
+          <iframe class="beat-frame" id="beat-after" tabindex="-1" style="opacity: 0"></iframe>
+
+          <div class="spec-band" id="band-before"></div>
+          <div class="spec-band after" id="band-after"></div>
+        </div>
+
+        <!-- Gutter pills live outside .window-shell in the 44px studio margin -->
+        <div class="spec-pill" id="pill-before" style="left: 4px; top: 164px">Before</div>
+        <div class="spec-pill after" id="pill-after" style="left: 4px; top: 164px">60px</div>
+      </div>
+    </div>
+    <script>
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOut = (t, s, d) => {
+        const x = clamp01((t - s) / d);
+        return 1 - (1 - x) * (1 - x) * (1 - x);
+      };
+      const easeInOut = (t, s, d) => {
+        const x = clamp01((t - s) / d);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+      function track(t, keys) {
+        if (t <= keys[0][0]) return keys[0][1];
+        for (let i = 1; i < keys.length; i++) {
+          const [t0, v0] = keys[i - 1];
+          const [t1, v1] = keys[i];
+          if (t <= t1) {
+            const x = clamp01((t - t0) / Math.max(1e-6, t1 - t0));
+            const e = x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+            return lerp(v0, v1, e);
+          }
+        }
+        return keys[keys.length - 1][1];
+      }
+      function setCamera(x, y, scale) {
+        document.getElementById("camera").style.transform =
+          `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${scale.toFixed(4)})`;
+      }
+      function morphFrames(oldEl, newEl, p, mode = "blur") {
+        const k = clamp01(p);
+        if (mode === "wipe") {
+          newEl.style.opacity = "1";
+          newEl.style.clipPath = `inset(0 0 ${((1 - k) * 100).toFixed(2)}% 0)`;
+          oldEl.style.opacity = (1 - Math.max(0, (k - 0.8) / 0.2)).toFixed(3);
+        } else {
+          const blur = Math.sin(k * Math.PI) * 2.2;
+          oldEl.style.opacity = (1 - k).toFixed(3);
+          oldEl.style.filter = `blur(${blur.toFixed(2)}px)`;
+          newEl.style.opacity = k.toFixed(3);
+          newEl.style.filter = `blur(${blur.toFixed(2)}px)`;
+          newEl.style.clipPath = "";
+        }
+      }
+
+      const beforeEl = document.getElementById("beat-before");
+      const afterEl = document.getElementById("beat-after");
+      const bandBefore = document.getElementById("band-before");
+      const bandAfter = document.getElementById("band-after");
+      const pillBefore = document.getElementById("pill-before");
+      const pillAfter = document.getElementById("pill-after");
+
+      window.__MOTION_DURATION__ = 4.0;
+      window.setTime = (t) => {
+        const scale = track(t, [
+          [0, 1.16],
+          [1.8, 1.16],
+          [3.2, 1.0],
+        ]);
+        const camX = track(t, [
+          [0, -14],
+          [1.8, -14],
+          [3.2, 0],
+        ]);
+        const camY = track(t, [
+          [0, -10],
+          [1.8, -10],
+          [3.2, 0],
+        ]);
+        setCamera(camX, camY, scale);
+
+        const p = easeInOut(t, 1.2, 0.45);
+        morphFrames(beforeEl, afterEl, p, "blur");
+
+        const showSpec = easeOut(t, 0.35, 0.35) * (1 - easeInOut(t, 2.5, 0.45));
+        bandBefore.style.top = "120px";
+        bandBefore.style.height = "60px";
+        bandBefore.style.opacity = (showSpec * (1 - p)).toFixed(3);
+
+        bandAfter.style.top = "120px";
+        bandAfter.style.height = "60px";
+        bandAfter.style.opacity = (showSpec * p).toFixed(3);
+
+        pillBefore.style.opacity = (showSpec * (1 - p)).toFixed(3);
+        pillAfter.style.opacity = (showSpec * p).toFixed(3);
+      };
+      window.setTime(0);
+    </script>
+  </body>
+</html>

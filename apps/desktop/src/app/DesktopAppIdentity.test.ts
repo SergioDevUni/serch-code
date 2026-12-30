@@ -138,6 +138,17 @@ const withIdentity = <A, E, R>(
         ),
         Layer.provideMerge(layerAssets(input.pngIconPath ?? Option.none())),
         Layer.provideMerge(layerElectronApp(calls)),
+        // The default fixture represents the upstream T3 Code.app bundle. Explicit
+        // environments exercise the fork's real branding and profile selection.
+        Layer.updateService(DesktopEnvironment.DesktopEnvironment, (environment) => {
+          if (input.environment) return environment;
+          const branding = {
+            ...environment.branding,
+            baseName: "T3 Code",
+            displayName: "T3 Code (Beta)",
+          };
+          return { ...environment, branding, displayName: branding.displayName };
+        }),
         Layer.provideMerge(layerEnvironment(input.environment)),
       ),
     ),
@@ -145,6 +156,19 @@ const withIdentity = <A, E, R>(
 };
 
 describe("DesktopAppIdentity", () => {
+  it.effect("uses the Serch Code runtime name and About panel title", () => {
+    const calls: ElectronAppCalls = { setAboutPanelOptions: [], setDockIcon: [], setName: [] };
+    return withIdentity(
+      Effect.gen(function* () {
+        const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
+        yield* identity.configure;
+        assert.strictEqual(calls.setName[0], "Serch Code Beta");
+        assert.strictEqual(calls.setAboutPanelOptions[0]?.applicationName, "Serch Code (Beta)");
+      }),
+      { calls, environment: { platform: "win32" } },
+    );
+  });
+
   it.effect("keeps packaged Windows data separate even with a shared T3 home", () =>
     withIdentity(
       Effect.gen(function* () {
@@ -152,6 +176,7 @@ describe("DesktopAppIdentity", () => {
         const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
         assert.equal(yield* identity.resolveUserDataPath, "/roaming/serch-code");
         assert.equal(environment.stateDir, "/Users/alice/.serch-code/userdata");
+        assert.deepEqual(environment.configuredT3Home, Option.some("/Users/alice/.serch-code"));
       }),
       {
         environment: { platform: "win32", env: { APPDATA: "/roaming", T3CODE_HOME: "/existing" } },
@@ -171,28 +196,22 @@ describe("DesktopAppIdentity", () => {
     ),
   );
 
-  it.effect.each([{ stage: "Beta", environment: {} }])(
-    "uses a valid native User-Agent product name for $stage",
-    ({ stage, environment }) => {
-      const calls: ElectronAppCalls = {
-        setAboutPanelOptions: [],
-        setDockIcon: [],
-        setName: [],
-      };
+  it.effect("uses the Beta runtime name and About panel title", () => {
+    const calls: ElectronAppCalls = {
+      setAboutPanelOptions: [],
+      setDockIcon: [],
+      setName: [],
+    };
 
-      return withIdentity(
-        Effect.gen(function* () {
-          const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
-          yield* identity.configure;
+    return withIdentity(
+      Effect.gen(function* () {
+        const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
+        yield* identity.configure;
 
-          const runtimeName = calls.setName[0];
-          assert.isDefined(runtimeName);
-          assert.equal(runtimeName, `Serch Code ${stage}`);
-          assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
-          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, `Serch Code (${stage})`);
-        }),
-        { calls, environment },
-      );
-    },
-  );
+        assert.strictEqual(calls.setName[0], "T3 Code Beta");
+        assert.strictEqual(calls.setAboutPanelOptions[0]?.applicationName, "T3 Code (Beta)");
+      }),
+      { calls },
+    );
+  });
 });

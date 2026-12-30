@@ -148,10 +148,14 @@ const make = Effect.fn("desktop.environment.make")(function* (
   input: MakeDesktopEnvironmentInput,
 ): Effect.fn.Return<DesktopEnvironment["Service"], Config.ConfigError, Path.Path> {
   const path = yield* Path.Path;
-  const config = yield* DesktopConfig.DesktopConfig;
+  const settings = yield* DesktopConfig.DesktopConfig;
   const homeDirectory = input.homeDirectory;
-  const devServerUrl = config.devServerUrl;
+  const devServerUrl = settings.devServerUrl;
   const isDevelopment = Option.isSome(devServerUrl);
+  const config =
+    input.platform === "win32" && input.isPackaged && !isDevelopment
+      ? { ...settings, t3Home: Option.some(path.join(homeDirectory, ".serch-code")) }
+      : settings;
   const appDataDirectory =
     input.platform === "win32"
       ? Option.getOrElse(config.appDataDirectory, () =>
@@ -160,14 +164,11 @@ const make = Effect.fn("desktop.environment.make")(function* (
       : input.platform === "darwin"
         ? path.join(homeDirectory, "Library", "Application Support")
         : Option.getOrElse(config.xdgConfigHome, () => path.join(homeDirectory, ".config"));
-  const isolatedWindows = input.platform === "win32" && input.isPackaged && !isDevelopment;
-  const baseDir = isolatedWindows
-    ? path.join(homeDirectory, ".serch-code")
-    : resolveDesktopBaseDir({
-        homeDirectory,
-        joinPath: path.join,
-        t3Home: config.t3Home,
-      });
+  const baseDir = resolveDesktopBaseDir({
+    homeDirectory,
+    joinPath: path.join,
+    t3Home: config.t3Home,
+  });
   const rootDir = path.resolve(input.dirname, "../../..");
   const appRoot = input.isPackaged ? input.appPath : rootDir;
   const serverRoot =
@@ -207,7 +208,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
       ? Option.getOrUndefined(config.userDataDirectoryOverride)
       : undefined,
     baseDir,
-    configuredT3Home: isolatedWindows ? Option.some(baseDir) : config.t3Home,
+    configuredT3Home: Option.as(config.t3Home, baseDir),
     stateDir,
     desktopSettingsPath: path.join(stateDir, "desktop-settings.json"),
     clientSettingsPath: path.join(stateDir, CLIENT_SETTINGS_FILE_NAME),

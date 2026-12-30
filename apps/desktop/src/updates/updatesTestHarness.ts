@@ -220,7 +220,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   }).pipe(
     Layer.provide(
       Layer.mergeAll(
-        // All simulated install paths and marker probes use POSIX separators.
+        NodeServices.layer,
         NodePath.layerPosix,
         DesktopConfig.layerTest({
           T3CODE_HOME: `/tmp/t3-desktop-updates-test-${process.pid}`,

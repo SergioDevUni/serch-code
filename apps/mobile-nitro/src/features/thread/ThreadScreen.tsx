@@ -484,7 +484,7 @@ function HorizonPlanetBackground({ dark }: { readonly dark: boolean }) {
       androidEnableHardwareBitmap
       resizeMode="cover"
       layout={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }}
-      style={{ opacity: dark ? 1 : 0.06 }}
+      style={{ opacity: dark ? 0.3 : 0.06 * 0.22 }}
     />
   );
 }

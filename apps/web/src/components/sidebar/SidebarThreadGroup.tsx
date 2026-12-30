@@ -62,6 +62,7 @@ import {
   resolveThreadStatusPresentation,
 } from "./SidebarThreadRow";
 import { Button } from "../ui/button";
+import { PriorityStatusIcon } from "./PriorityStatusIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import {
@@ -442,14 +443,23 @@ export function SidebarThreadGroup(props: {
             menuOpen && "not-any-pointer-coarse:opacity-0",
           )}
         >
+          {props.priorityAttention ? (
+            <PriorityStatusIcon
+              icon={status?.icon ?? (promoted ? "action" : null)}
+              status={headingStatus?.status}
+              className={status?.className ?? "text-warning-foreground"}
+            />
+          ) : null}
           {promoted && !status ? (
-            <span className="text-warning-foreground">{gt`Needs you`}</span>
+            <span className="sr-only">{gt`Needs you`}</span>
           ) : status ? (
             <>
-              <TopStatusIcon
-                icon={status.icon}
-                className={status.icon === "waiting" ? "text-info-foreground" : status.className}
-              />
+              {props.priorityAttention ? null : (
+                <TopStatusIcon
+                  icon={status.icon}
+                  className={status.icon === "waiting" ? "text-info-foreground" : status.className}
+                />
+              )}
               <span className="sr-only">{status.label}</span>
             </>
           ) : (

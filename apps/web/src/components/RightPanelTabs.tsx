@@ -32,7 +32,6 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { composerMentionFromTreePath, composerLinkMention } from "./chat/composerMentionDrag";
 import {
   dropThreadContext,
@@ -123,6 +122,7 @@ import { preventThumbButtonFocus, takeThumbButtonNavigation } from "./preview/th
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
+import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
@@ -972,6 +972,28 @@ function PullRequestSurfaceIcon({
   return <presentation.Icon className={cn("size-3 shrink-0", presentation.toneClassName)} />;
 }
 
+function tabReference(
+  surface: RightPanelSurface,
+  environmentId: EnvironmentId | null,
+  previewUrl: string | null,
+  title: string,
+) {
+  switch (surface.kind) {
+    case "thread":
+      return environmentId ? [{ environmentId, threadId: surface.threadId, title }] : null;
+    case "file":
+      return surface.attachment ? null : composerMentionFromTreePath(surface.relativePath);
+    case "pull-request":
+    case "issue":
+      return surface.url ? composerLinkMention(surface.url) : null;
+    case "preview":
+      return previewUrl ? composerLinkMention(previewUrl) : null;
+    default:
+      return null;
+  }
+}
+type TabDrag = { title: string; reference: ReturnType<typeof tabReference> };
+
 function tabSortingStrategy(selectionStart: number, selectionLength: number): SortingStrategy {
   if (selectionLength < 2) return horizontalListSortingStrategy;
   const selectionEnd = selectionStart + selectionLength - 1;
@@ -995,27 +1017,15 @@ function tabSortingStrategy(selectionStart: number, selectionLength: number): So
   };
 }
 
-function tabReference(
-  surface: RightPanelSurface,
-  environmentId: EnvironmentId | null,
-  previewUrl: string | null,
-  title: string,
-) {
-  switch (surface.kind) {
-    case "thread":
-      return environmentId ? [{ environmentId, threadId: surface.threadId, title }] : null;
-    case "file":
-      return surface.attachment ? null : composerMentionFromTreePath(surface.relativePath);
-    case "pull-request":
-    case "issue":
-      return surface.url ? composerLinkMention(surface.url) : null;
-    case "preview":
-      return previewUrl ? composerLinkMention(previewUrl) : null;
-    default:
-      return null;
-  }
-}
-type TabDrag = { title: string; reference: ReturnType<typeof tabReference> };
+// `touchNone` keeps the same start distance for a finger as for a mouse.
+const TAB_SENSOR_OPTIONS = {
+  distance: 6,
+  touchNone: true,
+  ignoreLoneMove: true,
+  commitReleasePosition: true,
+  onAttach: () => {},
+  onFinish: () => {},
+};
 
 function SortableTabList(props: {
   surfaces: readonly RightPanelSurface[];
@@ -1024,14 +1034,17 @@ function SortableTabList(props: {
   onMove: RightPanelTabsProps["onMoveSurfaces"];
   children: ReactNode;
 }) {
+  const sensors = useSensors(useSensor(SidebarPointerSensor, TAB_SENSOR_OPTIONS));
+  const mounted = useRef(false);
   const doc = useOwnerWindow().document;
   const drag = useRef<TabDrag | null>(null);
-  const sensor = useRef<SidebarPointerSensor | null>(null);
-  const sensors = useSensors(
-    useSensor(SidebarPointerSensor, {
-      distance: 6,
+  const sensorRef = useRef<SidebarPointerSensor | null>(null);
+  const tabSensors = sensors.map((descriptor) => ({
+    ...descriptor,
+    options: {
+      ...descriptor.options,
       onAttach: (current) => {
-        sensor.current = current;
+        sensorRef.current = current;
       },
       onMove: (point) => {
         if (!drag.current?.reference) return false;
@@ -1047,19 +1060,18 @@ function SortableTabList(props: {
       onFinish: () => {
         if (drag.current?.reference) endThreadContextDrag();
         drag.current = null;
-        sensor.current = null;
+        sensorRef.current = null;
       },
-    }),
-  );
-  const mounted = useRef(false);
+    } satisfies Partial<ConstructorParameters<typeof SidebarPointerSensor>[0]["options"]>,
+  }));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the document-level pointer sensor can finish after this list unmounts
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      sensor.current?.cancel();
+      sensorRef.current?.cancel();
     };
-  }, []);
+  }, [sensorRef]);
   const surfaceIds = props.surfaces.map((surface) => surface.id);
   const { onMove, selectedIds } = props;
   const strategy = tabSortingStrategy(
@@ -1075,7 +1087,7 @@ function SortableTabList(props: {
   };
   return (
     <DndContext
-      sensors={sensors}
+      sensors={tabSensors}
       collisionDetection={closestCenter}
       modifiers={TAB_DRAG_MODIFIERS}
       onDragStart={({ active }) => {

@@ -1,4 +1,3 @@
-import { WorkDots } from "../../ui/WorkDots.tsx";
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
@@ -89,6 +88,7 @@ import { type MenuEntry, ContextMenu } from "../../ui/ContextMenu.tsx";
 import { Icon, preloadIcons } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { Shimmer } from "../../ui/Shimmer.tsx";
 import { type SwipeActionSpec, SwipeActions } from "../../ui/SwipeActions.tsx";
 import { ProjectFavicon } from "../../ui/ProjectFavicon.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
@@ -471,6 +471,7 @@ const noSnoozePresets: RowSnoozePresets = [];
 type StatusEntry = {
   readonly label: string | Msg;
   readonly icon: string;
+  readonly priorityIcon?: string;
   readonly color: (theme: Theme) => string;
 };
 
@@ -486,11 +487,13 @@ const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
   approval: {
     label: msg({ context: "thread status, waiting for approval" })`Approval`,
     icon: "exclamationmark.shield.fill",
+    priorityIcon: "exclamationmark.shield",
     color: (theme) => theme.warningForeground,
   },
   input: {
     label: msg({ context: "thread status, waiting for user input" })`Input`,
     icon: "questionmark.circle.fill",
+    priorityIcon: "questionmark.circle",
     color: (theme) => theme.input,
   },
   action: {
@@ -498,11 +501,13 @@ const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
       context: "thread status, the agent waits until the user does something outside the thread",
     })`Needs you`,
     icon: "person.crop.circle.badge.exclamationmark.fill",
+    priorityIcon: "hand.raised",
     color: (theme) => theme.input,
   },
   request: {
     label: msg({ context: "thread status, a guest request is waiting" })`Request`,
     icon: "person.fill",
+    priorityIcon: "person.badge.plus",
     color: (theme) => theme.request,
   },
   preparing: {
@@ -513,49 +518,62 @@ const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
   working: {
     label: msg({ context: "thread status" })`Working`,
     icon: "circle.dashed",
+    priorityIcon: "waveform",
     color: (theme) => theme.working,
   },
   waiting: {
     label: msg({ context: "thread status" })`Waiting`,
     icon: "circle.dashed.inset.filled",
+    priorityIcon: "clock",
     color: (theme) => theme.muted,
   },
   failed: {
     label: msg({ context: "thread status" })`Failed`,
     icon: "exclamationmark.circle.fill",
+    priorityIcon: "xmark.circle",
     color: (theme) => theme.danger,
   },
   limited: {
     label: msg({ context: "thread status, usage limit reached" })`Limited`,
     icon: "exclamationmark.circle.fill",
+    priorityIcon: "chart.bar",
     color: (theme) => theme.warningForeground,
   },
 };
 const GOAL_STATUS: StatusEntry = {
   label: msg({ context: "thread status, working toward a goal" })`Goal`,
   icon: "circle.dashed",
+  priorityIcon: "waveform",
   color: (theme) => theme.working,
 };
 const DONE_STATUS: StatusEntry = {
   label: msg({ context: "thread status, turn finished" })`Done`,
   icon: "checkmark.circle.fill",
+  priorityIcon: "checkmark.circle",
   color: (theme) => theme.done,
 };
 
 const preloadedTones = new WeakSet<ThreadRowTone>();
+const preloadedPriorityTones = new WeakSet<ThreadRowTone>();
+
+function statusSymbol(entry: StatusEntry, priority: boolean) {
+  return priority ? (entry.priorityIcon ?? entry.icon) : entry.icon;
+}
 
 /** Draws every symbol a row can show in `tone` once, before a row needs one inside its bind. */
-function preloadRowIcons(theme: Theme, tone: ThreadRowTone) {
-  if (preloadedTones.has(tone)) return;
-  preloadedTones.add(tone);
+function preloadRowIcons(theme: Theme, tone: ThreadRowTone, priority: boolean) {
+  const loaded = priority ? preloadedPriorityTones : preloadedTones;
+  if (loaded.has(tone)) return;
+  loaded.add(tone);
+  const size = priority ? 16 : 13;
   const attention = tone.status ?? theme.warningForeground;
   preloadIcons([
     ...[...Object.values(STATUS_BY_STATUS), GOAL_STATUS, DONE_STATUS].map((entry) => ({
-      name: entry.icon,
-      size: 13,
+      name: statusSymbol(entry, priority),
+      size,
       color: tone.status ?? entry.color(theme),
     })),
-    { name: "alarm.fill", size: 13, color: tone.status ?? theme.working },
+    { name: priority ? "alarm" : "alarm.fill", size, color: tone.status ?? theme.working },
     { name: "alarm", size: 12, color: tone.status === null ? theme.working : tone.muted },
     { name: "exclamationmark.triangle", size: 11, color: attention },
     { name: "tray.and.arrow.up", size: 12, color: tone.muted },
@@ -855,6 +873,15 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
       : context.priorityLabel;
   const statusColor =
     tone.status ?? (card.showsWoke ? theme.working : (card.entry?.color(theme) ?? tone.time));
+  const statusIcon = card.showsWoke
+    ? priority
+      ? "alarm"
+      : "alarm.fill"
+    : card.entry
+      ? statusSymbol(card.entry, priority)
+      : props.pinned
+        ? "pin"
+        : "circle";
   return (
     <ThreadRowLines
       layout={
@@ -912,21 +939,18 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
             }}
             layout={ROW_CENTER_LAYOUT}
           >
-            {priority && (card.status === "working" || card.status === "preparing") ? (
-              <WorkDots
-                color={theme.working}
-                pattern={card.status === "preparing" ? "edit" : "run"}
+            {priority && card.status === "working" && live ? (
+              <Shimmer
+                active
+                base={<Icon name={statusIcon} size={16} color={statusColor} />}
+                highlight={<Icon name={statusIcon} size={16} color={theme.foreground} />}
               />
             ) : (
               <Icon
-                name={
-                  card.showsWoke
-                    ? "alarm.fill"
-                    : (card.entry?.icon ?? (props.pinned ? "pin" : "circle"))
-                }
-                size={13}
+                name={statusIcon}
+                size={priority ? 16 : 13}
                 color={statusColor}
-                opacity={fadeOpacity}
+                opacity={priority ? 1 : fadeOpacity}
               />
             )}
             {priority ? null : (
@@ -1686,7 +1710,7 @@ function ThreadListRowView(props: ThreadRowData) {
     : rowSelected
       ? rowStyles.sidebarSelectedTone
       : rowStyles.sidebarTone;
-  preloadRowIcons(theme, tone);
+  preloadRowIcons(theme, tone, context.priorityLabel !== undefined);
   const inFolder = variant === "folder";
   const folderCard = inFolder ? threadCardStatus(thread, item.item.wokeAt, context) : null;
   const syncDimmed =
