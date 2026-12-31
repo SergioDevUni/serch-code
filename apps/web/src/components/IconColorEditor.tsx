@@ -7,6 +7,7 @@ import {
   filterProjectIconNames,
   firstEmoji,
   isValidProjectMonogram,
+  PROJECT_EMOJI_CATEGORIES,
   PROJECT_EMOJIS,
   PROJECT_ICON_CATEGORIES,
 } from "../projectIconOptions";
@@ -124,11 +125,14 @@ function IconLibrary({
       : section
         ? section.icons
         : [...new Set([saved ?? DEFAULT_ICON, ...filterProjectIconNames("")])];
+  const term = query.trim().toLowerCase();
   const entries = emoji
-    ? PROJECT_EMOJIS.filter(
-        (option) =>
-          m(option.label).toLowerCase().includes(query.trim().toLowerCase()) ||
-          option.emoji === query,
+    ? PROJECT_EMOJI_CATEGORIES.flatMap((section) =>
+        m(section.label).toLowerCase().includes(term)
+          ? section.emojis
+          : section.emojis.filter(
+              (entry) => m(entry.label).toLowerCase().includes(term) || entry.emoji === term,
+            ),
       )
     : [];
   const total = emoji ? entries.length : names.length;
@@ -175,7 +179,6 @@ function IconLibrary({
                 key={label}
                 aria-pressed={!searching && category === n}
                 type="button"
-
                 className="flex min-h-11 items-center gap-1 rounded-md px-1 text-start text-xs font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-muted md:min-h-[30px] md:gap-1.5 md:px-2 md:text-sm"
                 onClick={() => {
                   setCategory(n);

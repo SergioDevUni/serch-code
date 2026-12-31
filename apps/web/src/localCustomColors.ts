@@ -56,7 +56,7 @@ export function nearestServerProjectIconColor(value: string): ProjectIconColor {
   return nearest;
 }
 
-export function updatedPalette(current: readonly string[], value: string) {
+function updatedPalette(current: readonly string[], value: string) {
   const shade = value.toLowerCase();
   if (!Schema.is(hex)(shade) || Object.values(namedHex).includes(shade)) return current;
   return [shade, ...current.filter((item) => item.toLowerCase() !== shade)].slice(0, 8);
