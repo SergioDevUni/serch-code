@@ -7,9 +7,11 @@ const monogramSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme
 export function ProjectMonogram({
   text,
   color,
+  shade,
   className,
 }: {
   readonly text: string;
+  readonly shade?: string | undefined;
   readonly color: ProjectIconColor;
   readonly className?: string | undefined;
 }) {
@@ -27,6 +29,7 @@ export function ProjectMonogram({
           projectIconColorClassName(color),
         )}
         style={{
+          color: shade,
           backgroundColor: "color-mix(in srgb, currentColor 14%, transparent)",
         }}
       >

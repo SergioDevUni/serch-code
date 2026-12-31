@@ -1,3 +1,4 @@
+import { projectColorKey, storeIconShade } from "../../localCustomColors";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useComposerMenuState } from "../chat/useComposerMenuState";
 
@@ -321,22 +322,32 @@ function ProjectDetail({
   const [iconPickerOpen, setIconPickerOpen] = useComposerMenuState(!canEditGroup);
   const [isSavingFavicon, setIsSavingFavicon] = useState(false);
   const savingFaviconRef = useRef(false);
-  const setProjectIcon = async (input: Parameters<typeof updateAllMembers>[0]) => {
-    if (savingFaviconRef.current) return;
+  const setProjectIcon = async (input: Parameters<typeof updateAllMembers>[0], shade?: string) => {
+    if (savingFaviconRef.current) return false;
     savingFaviconRef.current = true;
     setIsSavingFavicon(true);
-    await updateAllMembers(input, gt`Failed to update project icon`);
-    for (const member of group.memberProjects) {
-      const update = typeof input === "function" ? input(member) : input;
-      if (update.faviconPath === undefined || update.projectIcon) continue;
-      refreshProjectFaviconUrl({
-        environmentId: member.environmentId,
-        cwd: member.workspaceRoot,
-        faviconPath: update.faviconPath,
-      });
+    try {
+      const result = await updateAllMembers(input, gt`Failed to update project icon`);
+      if (result._tag !== "Success") return false;
+      storeIconShade(
+        group.memberProjects.map(projectColorKey),
+        typeof input === "function" ? null : input.projectIcon,
+        shade,
+      );
+      for (const member of group.memberProjects) {
+        const update = typeof input === "function" ? input(member) : input;
+        if (update.faviconPath === undefined || update.projectIcon) continue;
+        refreshProjectFaviconUrl({
+          environmentId: member.environmentId,
+          cwd: member.workspaceRoot,
+          faviconPath: update.faviconPath,
+        });
+      }
+      return true;
+    } finally {
+      savingFaviconRef.current = false;
+      setIsSavingFavicon(false);
     }
-    savingFaviconRef.current = false;
-    setIsSavingFavicon(false);
   };
 
   const hasMultipleCheckouts = group.memberProjects.length > 1;
@@ -680,10 +691,30 @@ function ProjectDetail({
         <Suspense fallback={null}>
           <ProjectIconPickerDialog
             current={projectIcon}
-            projectName={group.title}
+            projectName={group.displayName}
+            colorKey={projectColorKey(
+              group.memberProjects.find((member) => member.projectIcon) ?? filePickerProject,
+            )}
+            busy={isSavingFavicon}
             open
             onOpenChange={setIconPickerOpen}
-            onSelect={(icon) => void setProjectIcon({ faviconPath: null, projectIcon: icon })}
+            onSelect={async ({ icon, name, shade }) => {
+              const rename = projectGroupTitleNeedsUpdate(
+                group.memberProjects,
+                name,
+                name !== group.displayName,
+              );
+              const ok = await setProjectIcon(
+                icon
+                  ? { faviconPath: null, projectIcon: icon, ...(rename ? { title: name } : {}) }
+                  : (member) => ({
+                      ...defaultProjectIcon(member),
+                      ...(rename ? { title: name } : {}),
+                    }),
+                shade,
+              );
+              if (ok) setIconPickerOpen(false);
+            }}
           />
         </Suspense>
       ) : null}

@@ -144,6 +144,7 @@ function DialogPopup({
   showCloseButton = true,
   closeButtonSize = "icon",
   bottomStickOnMobile = true,
+  tabletSheet = false,
   variant = "default",
   mediaControlsPlacement = "outside",
   ...props
@@ -151,6 +152,7 @@ function DialogPopup({
   showCloseButton?: boolean;
   closeButtonSize?: ButtonSize;
   bottomStickOnMobile?: boolean;
+  tabletSheet?: boolean;
   variant?: "default" | "media";
   mediaControlsPlacement?: "inside" | "outside";
 }) {
@@ -176,7 +178,9 @@ function DialogPopup({
           variant === "media" ? DIALOG_MEDIA_POPUP_CLASS : DIALOG_POPUP_CLASS,
           "row-start-2 text-popover-foreground",
           variant === "default" && "max-h-full max-w-lg",
-          bottomStickOnMobile && DIALOG_MOBILE_SHEET_CLASS,
+          bottomStickOnMobile && !tabletSheet && DIALOG_MOBILE_SHEET_CLASS,
+          tabletSheet &&
+            "max-md:max-w-none max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:data-starting-style:translate-y-full max-md:data-ending-style:translate-y-full max-md:ease-(--ease-fluid) motion-reduce:transition-none",
           className,
         )}
         data-slot={variant === "media" ? "media-dialog-popup" : "dialog-popup"}
@@ -206,7 +210,10 @@ function DialogPopup({
       <DialogBackdrop className={variant === "media" ? "z-[60]" : undefined} variant={variant} />
       <DialogViewport
         className={cn(
-          bottomStickOnMobile && "max-sm:grid-rows-[1fr_auto] max-sm:p-0 max-sm:pt-12",
+          bottomStickOnMobile &&
+            !tabletSheet &&
+            "max-sm:grid-rows-[1fr_auto] max-sm:p-0 max-sm:pt-12",
+          tabletSheet && "max-md:grid-rows-[1fr_auto] max-md:p-0 max-md:pt-10",
           variant === "media" &&
             "z-[60] grid-rows-1 place-items-center px-4 max-[8rem]:px-0 pb-6 pt-[calc(var(--media-dialog-titlebar-height,0px)+1.5rem)] [-webkit-app-region:no-drag]",
           variant === "media" &&

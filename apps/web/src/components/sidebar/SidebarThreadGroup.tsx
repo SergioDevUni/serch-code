@@ -1,3 +1,4 @@
+import { groupColorKey } from "../../localCustomColors";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -404,7 +405,13 @@ export function SidebarThreadGroup(props: {
         <ChevronDownIcon
           className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
         />
-        {group.icon ? <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" /> : null}
+        {group.icon ? (
+          <ThreadGroupIcon
+            colorKey={members[0] ? groupColorKey(members[0].environmentId, group.id) : undefined}
+            icon={group.icon}
+            className="size-4 shrink-0"
+          />
+        ) : null}
         <SharedTooltipTrigger
           render={
             <span

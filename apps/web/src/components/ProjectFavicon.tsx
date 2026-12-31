@@ -1,3 +1,4 @@
+import { projectColorKey, useIconShade } from "../localCustomColors";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   getProjectFaviconResourceKey,
@@ -54,9 +55,12 @@ interface ProjectFaviconProps {
 function renderExplicitProjectIcon(
   icon: ProjectIconOverride | null | undefined,
   className?: string,
+  shade?: string,
 ): ReactNode | null {
   if (icon?.kind === "monogram") {
-    return <ProjectMonogram text={icon.text} color={icon.color} className={className} />;
+    return (
+      <ProjectMonogram text={icon.text} color={icon.color} shade={shade} className={className} />
+    );
   }
   if (icon?.kind === "emoji") {
     return (
@@ -71,9 +75,9 @@ function renderExplicitProjectIcon(
       className,
     );
     return (
-      <span aria-hidden="true" className={iconClassName}>
+      <span aria-hidden="true" className={iconClassName} style={{ color: shade }}>
         <Suspense fallback={<DynamicProjectIconFallback />}>
-          <LucideProjectIcon name={icon.name} className={cn("size-full", colorClassName)} />
+          <LucideProjectIcon name={icon.name} className="size-full" />
         </Suspense>
       </span>
     );
@@ -82,8 +86,14 @@ function renderExplicitProjectIcon(
 }
 
 export function ProjectFavicon(input: ProjectFaviconProps) {
-  const explicit = renderExplicitProjectIcon(input.project.projectIcon, input.className);
-  if (explicit !== null) return explicit;
+  if (input.project.projectIcon)
+    return (
+      <SavedIcon
+        icon={input.project.projectIcon}
+        colorKey={projectColorKey(input.project)}
+        className={input.className}
+      />
+    );
   if (input.defer) return <DeferredAutomaticProjectFavicon {...input} />;
   return <AutomaticProjectFavicon {...input} />;
 }
@@ -93,8 +103,14 @@ function previewProjectIcon(input: ProjectFaviconProps): ReactNode {
     ? [input.project, ...input.fallbackProjects]
     : [input.project];
   for (const candidate of candidates) {
-    const explicit = renderExplicitProjectIcon(candidate.projectIcon, input.className);
-    if (explicit !== null) return explicit;
+    if (candidate.projectIcon)
+      return (
+        <SavedIcon
+          icon={candidate.projectIcon}
+          colorKey={projectColorKey(candidate)}
+          className={input.className}
+        />
+      );
     const cached = projectFaviconCache.peek({
       environmentId: candidate.environmentId,
       cwd: candidate.workspaceRoot,
@@ -316,11 +332,33 @@ function ProjectFaviconImage({
   );
 }
 
-export function ProjectIconGlyph(props: { icon: ProjectIconOverride; className: string }) {
-  return renderExplicitProjectIcon(props.icon, props.className);
+function SavedIcon({
+  icon,
+  colorKey,
+  className,
+}: {
+  icon: ProjectIconOverride;
+  colorKey: string;
+  className?: string | undefined;
+}) {
+  const shade = useIconShade(colorKey, icon);
+  return renderExplicitProjectIcon(icon, className, shade);
+}
+export function ProjectIconGlyph(props: {
+  icon: ProjectIconOverride;
+  className: string;
+  shade?: string | undefined;
+}) {
+  return renderExplicitProjectIcon(props.icon, props.className, props.shade);
 }
 
-export function ThreadGroupIcon(props: { icon: ThreadGroup["icon"]; className: string }) {
+export function ThreadGroupIcon(props: {
+  icon: ThreadGroup["icon"];
+  className: string;
+  colorKey?: string | undefined;
+}) {
+  if (props.icon && props.colorKey)
+    return <SavedIcon icon={props.icon} className={props.className} colorKey={props.colorKey} />;
   return props.icon ? (
     <ProjectIconGlyph icon={props.icon} className={props.className} />
   ) : (
