@@ -577,3 +577,5 @@ export function resolveOlderSettledScopes(input: {
 
 export * from "./threadListLayout.ts";
 export * from "./serchPriorityThreadList.ts";
+
+export * from "./sidebarFolderGroups.ts";

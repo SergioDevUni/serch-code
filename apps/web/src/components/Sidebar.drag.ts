@@ -377,3 +377,32 @@ export function createSidebarSortingStrategy(input: {
     return transforms[args.index] ?? stationary;
   };
 }
+
+// A folder can repeat one heading and hide any of its members. Order writes use the inbox.
+export function canonicalSidebarItems(
+  items: readonly SidebarListItem[],
+  active: readonly { key: string; group: string | undefined }[],
+) {
+  const result: SidebarListItem[] = [];
+  const groups = new Set<string>();
+  for (const item of items) {
+    if (item.kind === "marker") {
+      if (
+        item.marker === "working" ||
+        item.marker === "needsYou" ||
+        item.marker.startsWith("folder:")
+      )
+        continue;
+      result.push(item);
+      if (item.marker !== "active-placeholder") continue;
+      for (const { key, group } of active) {
+        if (group && !groups.has(group)) {
+          groups.add(group);
+          result.push({ kind: "group", key: `group:active:${group}`, group, section: "active" });
+        }
+        result.push({ kind: "thread", key, section: "active", ...(group ? { group } : {}) });
+      }
+    } else if (item.section !== "active") result.push(item);
+  }
+  return result;
+}

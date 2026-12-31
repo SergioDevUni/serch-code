@@ -330,3 +330,125 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     },
   };
 }
+
+type Point = { x: number; y: number };
+export function liftSidebarRows(
+  list: HTMLElement,
+  key: string,
+  origin: Point,
+  memberKeys: ReadonlySet<string>,
+  touch: boolean,
+) {
+  const owner = list.ownerDocument;
+  const view = owner.defaultView;
+  if (!view) return null;
+  const handle = list.querySelector<HTMLElement>(`[data-sidebar-row="${CSS.escape(key)}"]`);
+  const source = handle?.closest("li");
+  if (!source || !handle) return null;
+  const block: HTMLElement[] = [source];
+  for (
+    let next = source.nextElementSibling;
+    next instanceof HTMLLIElement && memberKeys.has(next.dataset.threadItem ?? "");
+    next = next.nextElementSibling
+  )
+    block.push(next);
+  const rect = source.getBoundingClientRect();
+  const height = block[block.length - 1]!.getBoundingClientRect().bottom - rect.top;
+  const viewport = list.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
+  const scroll = viewport?.scrollTop ?? 0;
+  // Measure resting slots once. Hit testing animated siblings makes a stationary pointer
+  // alternate between the displaced row and the gap it left.
+  const slots = Array.from(list.children).flatMap((row) => {
+    if (!(row instanceof HTMLElement)) return [];
+    const control =
+      row.querySelector<HTMLElement>('[data-testid="sidebar-snoozed-header"],[data-sidebar-row]') ??
+      (row.matches('[data-testid="sidebar-snoozed-header"]') ? row : null);
+    if (!control) return [];
+    const { top, bottom } = row.getBoundingClientRect();
+    return [{ row, control, top, bottom }];
+  });
+  const start = slots.findIndex((slot) => slot.row === source);
+  const slotAt = (y: number) => {
+    let low = 0,
+      high = slots.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (slots[middle]!.bottom < y) low = middle + 1;
+      else high = middle;
+    }
+    const slot = slots[low];
+    return slot && slot.top <= y && !block.includes(slot.row) ? slot.control : null;
+  };
+  const peers = new Set<HTMLElement>();
+  let target: HTMLElement | null = null;
+  let expand: number | undefined;
+  let moved = false;
+  const reset = () => {
+    for (const row of peers) row.style.removeProperty("--sidebar-shift");
+    peers.clear();
+    target?.removeAttribute("data-lift-over");
+    view.clearTimeout(expand);
+  };
+  for (const row of block) row.dataset.sidebarLift = touch ? "touch" : "mouse";
+  const move = (point: Point) => {
+    const dx = point.x - origin.x,
+      dy = point.y - origin.y;
+    moved ||= Math.hypot(dx, dy) >= 8;
+    const outside = point.x < rect.left - 10 || point.x > rect.right + 10;
+    const hit = owner.elementFromPoint(point.x, point.y);
+    const over =
+      hit?.closest<HTMLElement>("[data-lift-target]") ??
+      (hit && list.contains(hit) ? slotAt(point.y + (viewport?.scrollTop ?? 0) - scroll) : null);
+    const chip = over?.dataset.liftTarget === "chat" || outside;
+    for (const row of block) {
+      row.style.setProperty("--sidebar-lift-y", `${dy + (viewport?.scrollTop ?? 0) - scroll}px`);
+      row.toggleAttribute("data-lift-chip", chip);
+    }
+    if (over !== target) {
+      reset();
+      target = over;
+      if (over && !chip) {
+        over.dataset.liftOver = "";
+        if (
+          touch &&
+          over.dataset.sidebarRow?.startsWith("group:") &&
+          over.getAttribute("aria-expanded") === "false"
+        ) {
+          expand = view.setTimeout(() => {
+            if (over.isConnected && over.getAttribute("aria-expanded") === "false") over.click();
+          }, 500);
+        }
+        const end = slots.findIndex((slot) => slot.control === over);
+        if (end >= 0 && end !== start && over.dataset.sidebarRow && !over.dataset.projectFolder) {
+          for (const { row } of slots.slice(Math.min(start, end), Math.max(start, end) + 1)) {
+            if (
+              block.includes(row) ||
+              !row.querySelector("[data-sidebar-row]") ||
+              row.querySelector("[data-project-folder]") ||
+              (row.querySelector(`[data-sidebar-row^="group:"]`) && !memberKeys.size)
+            )
+              continue;
+            row.style.setProperty("--sidebar-shift", `${end > start ? -height : height}px`);
+            peers.add(row);
+          }
+        }
+      }
+    }
+    return { over, chip };
+  };
+  return {
+    move,
+    touch,
+    handle,
+    key,
+    hasMoved: () => moved,
+    finish() {
+      reset();
+      for (const row of block) {
+        row.removeAttribute("data-sidebar-lift");
+        row.removeAttribute("data-lift-chip");
+        row.style.removeProperty("--sidebar-lift-y");
+      }
+    },
+  };
+}

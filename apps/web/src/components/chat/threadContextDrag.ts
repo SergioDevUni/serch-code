@@ -151,7 +151,10 @@ export function moveThreadContextDrag(
     target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
     overTarget = target;
   }
-  setGhost({ x: point.x, y: point.y, ...label });
+  const el = doc.querySelector<HTMLElement>("[data-thread-drag-ghost]");
+  if (el && ghost?.title === label.title && ghost.count === label.count) {
+    el.style.transform = `translate3d(${point.x + 12}px,${point.y + 12}px,0)`;
+  } else setGhost({ x: point.x, y: point.y, ...label });
 }
 
 export function endThreadContextDrag() {
@@ -179,4 +182,13 @@ export function setMentionDragActive(form: HTMLElement | null, active: boolean) 
   const target = composerDropTarget(form);
   if (active) target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
   else target?.removeAttribute(DROP_OVER_ATTRIBUTE);
+}
+
+export function dropThreadContextOnChat(threads: readonly ThreadContextDropRef[], doc: Document) {
+  const targets = Array.from(
+    doc.querySelectorAll<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`),
+  ).filter((t) => t.getClientRects().length > 0);
+  if (targets.length !== 1 || !threads.length) return false;
+  targets[0]!.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
+  return true;
 }

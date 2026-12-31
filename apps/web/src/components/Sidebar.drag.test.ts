@@ -3,6 +3,7 @@ import { type CollisionDetection } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
   createSidebarCollisionDetection,
+  canonicalSidebarItems,
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
@@ -553,4 +554,27 @@ describe("carried group rows", () => {
     expect(apply(40, 0).y).toBe(40);
     expect(apply(-40, 0).y).toBe(-40);
   });
+});
+
+it("reorders the entire group once, including members inside closed folders", () => {
+  const items = canonicalSidebarItems(
+    [
+      { kind: "marker", marker: "pinned-divider" },
+      { kind: "marker", marker: "active-placeholder" },
+      { kind: "marker", marker: "folder:studio" },
+      { kind: "group", group: "g", key: "group:active:g:studio", section: "active" },
+      { kind: "thread", group: "g", key: "b", section: "active" },
+    ],
+    [
+      { key: "a", group: "g" },
+      { key: "b", group: "g" },
+      { key: "c", group: "h" },
+    ],
+  );
+  expect(items.filter((i) => i.kind === "group")).toHaveLength(2);
+  expect(resolveSidebarDropTarget(items, "group:active:g", "group:active:h")?.activeOrder).toEqual([
+    "c",
+    "a",
+    "b",
+  ]);
 });

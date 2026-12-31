@@ -211,6 +211,7 @@ export type SidebarSection = ThreadListSection;
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
 export type SidebarListMarker =
+  | `folder:${string}`
   | SerchPrioritySection
   | "pinned-header"
   | "active-placeholder"

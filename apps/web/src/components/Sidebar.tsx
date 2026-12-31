@@ -1,5 +1,10 @@
 import { CollapsibleSectionHeader } from "./ui/collapsible-section-header";
-import { SidebarBadgeHost, usePrioritySidebar } from "./sidebar/prioritySidebar";
+import {
+  SidebarBadgeHost,
+  usePrioritySidebar,
+  useSidebarProjectFolders,
+  useSidebarPriorityAboveFolders,
+} from "./sidebar/prioritySidebar";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
@@ -11,6 +16,7 @@ import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import {
   dropThreadContext,
+  dropThreadContextOnChat,
   endThreadContextDrag,
   moveThreadContextDrag as moveThreadContextDragGhost,
 } from "./chat/threadContextDrag";
@@ -47,6 +53,8 @@ import {
   createMemoizedSettledThreadSorter,
   deriveThreadListShelves,
   partitionThreadList,
+  projectSidebarFolders,
+  sidebarView,
   projectPriorityThreadList,
   threadNeedsAttention,
   CollapsedPrioritySections,
@@ -63,6 +71,7 @@ import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/stat
 import {
   pinnedThreadsByGroup,
   threadGroupDestinations,
+  threadGroupPinnable,
   threadGroupPinTargets,
 } from "@t3tools/client-runtime/state/thread-groups";
 import {
@@ -251,13 +260,14 @@ import {
   type SidebarSection,
 } from "./Sidebar.logic";
 import {
+  canonicalSidebarItems,
   createSidebarCollisionDetection,
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
 } from "./Sidebar.drag";
 import { SidebarPointerSensor } from "./Sidebar.pointer";
-import { createSidebarListMotion } from "./Sidebar.motion";
+import { createSidebarListMotion, liftSidebarRows } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
@@ -281,12 +291,7 @@ import {
   ungrouped,
   useSetThreadGroups,
 } from "./ThreadGroupDialog";
-import {
-  outlineGroupId,
-  outlineSection,
-  SidebarThreadGroup,
-  useSidebarOutlines,
-} from "./sidebar/SidebarThreadGroup";
+import { SidebarThreadGroup, useSidebarOutlines } from "./sidebar/SidebarThreadGroup";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -548,6 +553,8 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  readonly serchFolders: boolean;
+  readonly liftActivity: boolean;
   readonly priorityEnabled: boolean;
   readonly countAttention: boolean;
   readonly projectScopeKey: string | null;
@@ -626,7 +633,7 @@ function useSidebarThreads(input: {
     connectedEnvironmentIds,
     optimisticDrop,
     workingShelfEnabled,
-    sortActiveBySend: folderGroups !== null,
+    sortActiveBySend: folderGroups !== null && !input.serchFolders,
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -665,8 +672,8 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
   } = shelves;
-  const projectFolders =
-    folderGroups === null
+  const boringFolders =
+    folderGroups === null || input.serchFolders
       ? null
       : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
           const collapsed = !resolveProjectExpanded(
@@ -693,7 +700,9 @@ function useSidebarThreads(input: {
           };
         });
   const visits = useUiStateStore((store) =>
-    input.priorityEnabled || input.countAttention ? store.threadLastVisitedAtById : null,
+    input.liftActivity || input.priorityEnabled || input.countAttention
+      ? store.threadLastVisitedAtById
+      : null,
   );
   const withVisit = (thread: EnvironmentThreadShell) => {
     if (thread.lastVisitedAt !== undefined || !visits) return thread;
@@ -704,10 +713,34 @@ function useSidebarThreads(input: {
     return lastVisitedAt ? { ...thread, lastVisitedAt } : thread;
   };
   const [collapsedPriority, setCollapsedPriority] = useLocalStorage(
-    "serch-code:collapsed-priority-sections",
+    input.serchFolders
+      ? "serch-code:collapsed-folder-sections"
+      : "serch-code:collapsed-priority-sections",
     [],
     CollapsedPrioritySections,
   );
+  const folderProjection =
+    input.serchFolders && folderGroups
+      ? projectSidebarFolders(
+          groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty),
+          {
+            expanded: (group) =>
+              resolveProjectExpanded(projectExpandedById, sidebarFolderExpansionKeys(group)),
+            keepEmpty,
+            open: (thread) => threadShellKey(thread) === routeRowThreadKey,
+            collapsed: collapsedPriority,
+            lift: input.liftActivity
+              ? (thread) =>
+                  threadNeedsAttention(withVisit(thread), partition.snoozeNow)
+                    ? "needsYou"
+                    : isThreadWorking(thread)
+                      ? "working"
+                      : null
+              : null,
+          },
+        )
+      : null;
+  const projectFolders = folderProjection?.folders ?? boringFolders;
   const priority = input.priorityEnabled
     ? projectPriorityThreadList(partition, partition.snoozeNow, collapsedPriority, withVisit)
     : null;
@@ -728,7 +761,9 @@ function useSidebarThreads(input: {
     ...(priority
       ? priority.sections.flatMap((bucket) => bucket.threads)
       : [
+          ...(folderProjection?.needsYou.threads ?? []),
           ...pinnedThreads,
+          ...(folderProjection?.working.threads ?? []),
           ...(projectFolders === null
             ? activeThreads
             : projectFolders.flatMap((folder) => folder.threads)),
@@ -750,6 +785,7 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     priority,
+    folderProjection,
     collapsedPriority,
     setCollapsedPriority,
     attentionCount,
@@ -796,7 +832,11 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
-    threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
+    threadByKey: new Map(
+      (folderProjection ? [...orderedThreads, ...activeThreads] : orderedThreads).map(
+        (thread) => [threadShellKey(thread), thread] as const,
+      ),
+    ),
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
@@ -1068,6 +1108,12 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : scopedThreadKey(ref);
 }
 
+function useSidebarView(priority: boolean, boring: boolean) {
+  const [folders] = useSidebarProjectFolders();
+  const [above] = useSidebarPriorityAboveFolders();
+  return sidebarView(priority, folders, above, boring);
+}
+
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const badgeHost = use(SidebarBadgeHost);
   const gt = useGT();
@@ -1162,6 +1208,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const [priorityEnabled] = usePrioritySidebar();
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const {
+    projectFolders: serchFolders,
+    liftActivity,
+    boring,
+  } = useSidebarView(priorityEnabled, boringSidebarEnabled);
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
   );
@@ -1242,10 +1293,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     readonly targetSection: SidebarSection | null;
     /** The group the dragged thread would join or stay in. */
     readonly targetGroup: string | null;
+    readonly touchLift: boolean;
     readonly contextDrag: boolean;
     /** How far drop hints and a row turning into a card can reach past the list end. */
     readonly reach: number;
   } | null>(null);
+  const liftRef = useRef<ReturnType<typeof liftSidebarRows>>(null);
   const dragSensorRef = useRef<SidebarPointerSensor | null>(null);
   const contextDragKeyRef = useRef<string | null>(null);
   const folderMoveRowRef = useRef<HTMLElement | null>(null);
@@ -1550,6 +1603,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     workingShelfEnabled,
     snoozeNow,
     priority,
+    folderProjection,
     collapsedPriority,
     setCollapsedPriority,
     attentionCount,
@@ -1581,6 +1635,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     activeKeys,
   } = useSidebarThreads({
     priorityEnabled,
+    serchFolders,
+    liftActivity,
     countAttention: badgeHost != null,
     projectScopeKey,
     scopedProjectKeys,
@@ -1592,7 +1648,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeRowThreadKey,
     departingThreadKey,
     folderGroups:
-      boringSidebarEnabled && !priorityEnabled
+      boring || serchFolders
         ? scopedProjectGroups.length === 0
           ? // An archived project keeps a folder for its active threads, below the rest.
             [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
@@ -1605,9 +1661,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
+      branches: folderProjection?.branches,
       sections: [
         ["pinned", pinnedThreads],
-        ["active", projectFolders === null ? activeThreads : []],
+        ["active", boring ? [] : activeThreads],
         ["working", workingShelfExpanded ? visibleWorkingThreads : []],
         ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
         ["settled", settledShelfExpanded ? renderedSettledThreads : []],
@@ -1621,7 +1678,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     threadGroupPinTargets(
       { section: outline.section, groupId: outline.group.id },
-      outline.members,
+      outline.actionMembers ?? outline.members,
       pinnedByGroup,
     );
   // Ranked across environments as the palette ranks them, so one
@@ -2166,10 +2223,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // order, so nothing sorts in the list.
   const isContextDrag =
     projectFolders !== null ||
+    dragState?.touchLift === true ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
+    liftRef.current?.finish();
+    liftRef.current = null;
     dragSensorRef.current = null;
     contextDragKeyRef.current = null;
     const scroll = dragScrollRef.current;
@@ -2189,24 +2249,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   // A dragged heading carries the listed threads of its group. The callbacks below read refs
   // only: a render value here would stop the compiler from caching them.
-  const groupDragThreads = (key: string) => {
-    const groupId = outlineGroupId(key);
-    const section = outlineSection(key);
-    // A group can list in two sections. The heading carries the rows under it only.
-    return groupId === undefined
-      ? []
-      : [...threadByKeyRef.current.values()].filter(
-          (thread) =>
-            thread.group?.id === groupId &&
-            sectionByThreadKeyRef.current.get(threadShellKey(thread)) === section,
-        );
-  };
+  const groupDragThreads = useStableCallback((key: string) => {
+    const outline = groupOutlines.get(key);
+    return outline?.actionMembers ?? outline?.members ?? [];
+  });
   const contextDragThreads = (): ReadonlyArray<ScopedThreadRef> => {
     const key = contextDragKeyRef.current;
     if (key === null) return [];
     const members = groupDragThreads(key);
     if (members.length > 0)
-      return members.map((member) => scopeThreadRef(member.environmentId, member.id));
+      return [
+        ...new Map(
+          members.map((member) => [
+            threadShellKey(member),
+            scopeThreadRef(member.environmentId, member.id),
+          ]),
+        ).values(),
+      ];
     const selected = useThreadSelectionStore.getState().selectedThreadKeys;
     const keys = selected.has(key) ? [...selected] : [key];
     return keys.flatMap((candidate) => {
@@ -2226,7 +2285,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return null;
     }
-    const row = document
+    const row = (threadListRef.current?.ownerDocument ?? document)
       .elementFromPoint(point.x, point.y)
       ?.closest<HTMLElement>("[data-project-folder]");
     const group = row
@@ -2258,6 +2317,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (scroll.viewport.scrollTop !== scroll.top) scroll.viewport.scrollTop = scroll.top;
   };
   const moveThreadContextDrag = (point: { x: number; y: number }) => {
+    const lift = liftRef.current;
+    if (lift) {
+      const { chip } = lift.move(point);
+      if (chip) {
+        const members = groupDragThreads(lift.key);
+        moveThreadContextDragGhost(point, {
+          title:
+            members[0]?.group?.name || threadByKeyRef.current.get(lift.key)?.title || gt`Thread`,
+          count: contextDragThreads().length,
+        });
+      } else endThreadContextDrag();
+      return true;
+    }
     // Search results cannot reorder, so their context preview starts inside the list.
     const contextDrag = searchResultsListRef.current !== null || pointerOutsideThreadList(point);
     const scroll = dragScrollRef.current;
@@ -2298,32 +2370,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     moveThreadContextDragGhost(point, { title, count: threads.length });
     return true;
   };
-  const dropThreadContextDrag = (point: { x: number; y: number }) => {
-    const folderMove = resolveFolderMove(point);
-    if (folderMove) {
-      const { thread, projectId } = folderMove;
-      openThreadWorkspaceDialog(
-        scopeThreadRef(thread.environmentId, thread.id),
-        "project",
-        projectId,
-      );
-      return true;
-    }
-    if (!pointerOutsideThreadList(point)) return false;
-    restoreDragScroll();
-    dropThreadContext(point, contextDragThreads());
-    return true;
-  };
-  // useSensor memoizes options identity; fresh options rebuild DndContext and every sortable row.
-  const pointerSensorOptions = {
-    distance: SIDEBAR_DRAG_DISTANCE,
-    onAttach: attachDragSensor,
-    onFinish: finishThreadDrag,
-    onMove: moveThreadContextDrag,
-    onDrop: dropThreadContextDrag,
-    commitReleasePosition: true,
-  };
-  const dndSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
   useLayoutEffect(() => {
@@ -2459,6 +2505,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const handleThreadDragStart = (event: DragStartEvent) => {
     const activeKey = String(event.active.id);
+    const pointer = event.activatorEvent;
+    if (
+      pointer instanceof PointerEvent &&
+      (serchFolders || (!boring && !priorityEnabled && pointer.pointerType === "touch")) &&
+      threadListRef.current
+    ) {
+      liftRef.current = liftSidebarRows(
+        threadListRef.current,
+        activeKey,
+        { x: pointer.clientX, y: pointer.clientY },
+        new Set(groupOutlines.get(activeKey)?.members.map(threadShellKey)),
+        pointer.pointerType === "touch",
+      );
+    }
     contextDragKeyRef.current = activeKey;
     // A group moves within its section only, so its drag shows no section labels.
     const draggedGroup = groupOutlines.has(activeKey);
@@ -2475,7 +2535,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       16;
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
-      viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
+      viewport &&
+      !liftRef.current &&
+      projectFolders === null &&
+      activeSection !== "working" &&
+      !draggedGroup
         ? {
             viewport,
             top: viewport.scrollTop,
@@ -2546,6 +2610,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       targetSection: activeSection,
       targetGroup: outlines.get(activeKey)?.group.id ?? null,
       contextDrag: false,
+      touchLift: liftRef.current?.touch === true,
       // Two labels, the hints, and a slim row turning into a card, less the space above the shelves
       // and the room the list gains for the labels.
       reach:
@@ -2638,13 +2703,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         items.push(...rowsOf(members));
       }
     } else {
+      if (folderProjection?.needsYou.count)
+        items.push(
+          { kind: "marker", marker: "needsYou" },
+          ...rowsOf(folderProjection.needsYou.threads, "active"),
+        );
       items.push({ kind: "marker", marker: "pinned-header" });
       const pinnedRows = rowsOf(pinnedThreads, "pinned");
       items.push(...pinnedRows);
       items.push({ kind: "marker", marker: "pinned-divider" });
-      const activeRows = rowsOf(activeThreads, "active");
+      if (folderProjection?.working.count)
+        items.push(
+          { kind: "marker", marker: "working" },
+          ...rowsOf(folderProjection.working.threads, "active"),
+        );
       items.push({ kind: "marker", marker: "active-placeholder" });
-      items.push(...activeRows);
+      if (folderProjection) {
+        for (const folder of folderProjection.folders)
+          items.push(
+            { kind: "marker", marker: `folder:${folder.group.projectKey}` },
+            ...rowsOf(folder.threads, "active"),
+          );
+      } else items.push(...rowsOf(activeThreads, "active"));
       if (workingThreads.length > 0) {
         items.push({ kind: "marker", marker: "working-header" });
         items.push(...rowsOf(visibleWorkingThreads, "working"));
@@ -2721,7 +2801,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const shelvesUnchanged = previousShelfLayoutKeyRef.current === shelfLayoutKey;
     previousShelfLayoutKeyRef.current = shelfLayoutKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
-  }, [listMotionPass, shelfLayoutKey]);
+  }, [listMotionPass, shelfLayoutKey, listMotionRef, shiftGuardRef, previousShelfLayoutKeyRef]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
       ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
@@ -2760,8 +2840,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const draggedKey = dragState?.activeKey;
   const dragActivationY = dragState?.activationY;
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
+  const canonicalItems =
+    serchFolders && dragState
+      ? canonicalSidebarItems(
+          sidebarListItems,
+          activeThreads.map((t) => ({ key: threadShellKey(t), group: t.group?.id })),
+        )
+      : sidebarListItems;
   const planDrop = (activeKey: string, overId: string) => {
-    const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
+    const canonicalKey = (key: string) => {
+      const heading = groupOutlines.get(key);
+      return heading?.projectKey ? `group:active:${heading.group.id}` : key;
+    };
+    const target = resolveSidebarDropTarget(
+      canonicalItems,
+      canonicalKey(activeKey),
+      canonicalKey(overId),
+    );
     if (target === null) return null;
     const outline = groupOutlines.get(activeKey);
     if (outline) {
@@ -2770,7 +2865,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const current = pinned ? pinnedKeys : activeKeys;
       if (order.every((key, index) => key === current[index])) return null;
       // Unpinned members of a pinned group follow its pinned members and hold no place of their own.
-      const members = outline.members.filter((member) => !pinned || member.pinnedAt != null);
+      const members = (outline.actionMembers ?? outline.members).filter(
+        (member) => !pinned || member.pinnedAt != null,
+      );
       const assignments = planSidebarGroupMove({
         members: members.map(threadShellKey),
         target,
@@ -2859,7 +2956,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (projectFolders !== null) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
-    const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
+    if (overId !== undefined) commitDrop(String(event.active.id), String(overId));
+  };
+  const commitDrop = (key: string, overId: string) => {
+    const planned = planDrop(key, overId);
     if (planned === null) return;
     const { plan, target, thread: activeThread, group } = planned;
     const activeKey = threadShellKey(activeThread);
@@ -3114,6 +3214,121 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
   };
 
+  const dropLift = useStableCallback(
+    (lift: NonNullable<ReturnType<typeof liftSidebarRows>>, point: { x: number; y: number }) => {
+      const { key, handle } = lift;
+      const { over, chip } = lift.move(point);
+      if (!lift.hasMoved()) {
+        if (lift.touch)
+          handle.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              clientX: point.x,
+              clientY: point.y,
+            }),
+          );
+        return;
+      }
+      const target = over?.dataset.liftTarget;
+      if (chip) {
+        const refs = contextDragThreads();
+        const accepted =
+          target === "chat"
+            ? dropThreadContextOnChat(refs, handle.ownerDocument)
+            : dropThreadContext(point, refs, handle.ownerDocument);
+        if (accepted && isMobile) setOpenMobile(false);
+        return;
+      }
+      const outline = groupOutlines.get(key);
+      const thread = threadByKey.get(key);
+      const members = outline?.actionMembers ?? outline?.members ?? (thread ? [thread] : []);
+      if (!members.length || !checkThreadOperations(members, undefined, messages)) return;
+      if (target === "pinned" || target === "active") {
+        if (target === (outline?.section ?? sectionByThreadKey.get(key))) return;
+        if (outline) {
+          if (
+            threadGroupPinnable(outline.section) &&
+            groupPinTargets(outline).every((t) => serverConfigs.has(t.environmentId))
+          )
+            pinThreadGroup(key);
+        } else if (thread) {
+          const ref = scopeThreadRef(thread.environmentId, thread.id);
+          if (target === "pinned" && serverConfigs.has(thread.environmentId)) attemptPin(ref);
+          else if (thread.pinnedAt) attemptUnpin(ref);
+          else if (thread.settledOverride === "settled") attemptUnsettle(ref);
+          else if (thread.snoozedUntil) attemptUnsnooze(ref);
+        }
+        return;
+      }
+      if (over?.dataset.testid === "sidebar-snoozed-header") {
+        if (members.every((t) => canSnooze(t, { now: new Date().toISOString() })))
+          void requestCustomSnooze().then((choice) => {
+            if (choice) void snoozeThreads(members, choice);
+          });
+        return;
+      }
+      if (over?.dataset.projectFolder) {
+        if (
+          thread?.group &&
+          folderProjection?.parents.get(thread) === over.dataset.projectFolder &&
+          readEnvironmentThreadGroupsEnabled(thread.environmentId)
+        )
+          void setThreadGroups(ungrouped([thread]));
+        return;
+      }
+      const id = over?.dataset.sidebarRow;
+      if (!id || id === key) return;
+      const destination = groupOutlines.get(id);
+      if (
+        thread &&
+        destination &&
+        thread.group?.id !== destination.group.id &&
+        readEnvironmentThreadGroupsEnabled(thread.environmentId) &&
+        destination.section === sectionByThreadKey.get(key)
+      ) {
+        void setThreadGroups([{ thread, group: destination.group }]);
+        return;
+      }
+      if (outline && destination?.group.id === outline.group.id) return;
+      commitDrop(key, id);
+    },
+  );
+  const dropThreadContextDrag = (point: { x: number; y: number }) => {
+    const folderMove = resolveFolderMove(point);
+    if (folderMove) {
+      const { thread, projectId } = folderMove;
+      openThreadWorkspaceDialog(
+        scopeThreadRef(thread.environmentId, thread.id),
+        "project",
+        projectId,
+      );
+      return true;
+    }
+    if (liftRef.current) {
+      dropLift(liftRef.current, point);
+      return true;
+    }
+    if (!pointerOutsideThreadList(point)) return false;
+    restoreDragScroll();
+    dropThreadContext(point, contextDragThreads());
+    return true;
+  };
+  // useSensor memoizes options identity; fresh options rebuild DndContext and every sortable row.
+  const onMove = useStableCallback(moveThreadContextDrag);
+  const onDrop = useStableCallback(dropThreadContextDrag);
+  const onFinish = useStableCallback(finishThreadDrag);
+  const onAttach = useStableCallback(attachDragSensor);
+  const pointerSensorOptions = {
+    distance: SIDEBAR_DRAG_DISTANCE,
+    holdToLift: !boring && !priorityEnabled,
+    onAttach,
+    onFinish,
+    onDrop,
+    onMove,
+    commitReleasePosition: true,
+  };
+  const dndSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
   const handleMultiSelectContextMenu = useStableCallback(
     async (position: { x: number; y: number }, source: ContextMenuSource) => {
       const api = readLocalApi();
@@ -3833,7 +4048,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedProjectGroups:
         hasEnvironmentFilter && scopeGroups.length === 1
           ? scopeGroups
-          : boringSidebarEnabled
+          : boring
             ? []
             : scopedProjectGroups,
       viewed,
@@ -3879,7 +4094,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       <SidebarContent
         ref={sidebarContentRef}
         className={cn(
-          "min-h-full",
+          "min-h-full @container/group-actions",
           // dnd-kit scrolls by the labels that open above the lifted row; a short list must have that room.
           dragState !== null &&
             !isContextDrag &&
@@ -4102,6 +4317,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               )}
             </div>
           ) : null}
+          {dragState?.touchLift ? (
+            <div className="sticky top-0 -mb-12 z-30 flex gap-1 rounded-lg border bg-popover p-1 text-xs shadow-md">
+              <span
+                data-lift-target="pinned"
+                className="flex h-10 flex-1 items-center justify-center rounded-md"
+              >
+                <T>Pinned</T>
+              </span>
+              <span
+                data-lift-target="active"
+                className="flex h-10 flex-1 items-center justify-center rounded-md"
+              >
+                <T>Active</T>
+              </span>
+              <span
+                data-lift-target="chat"
+                className="flex h-10 flex-1 items-center justify-center rounded-md"
+              >
+                <T>Add to chat</T>
+              </span>
+            </div>
+          ) : null}
           {showThreadList ? (
             <DndContext
               sensors={dndSensors}
@@ -4124,6 +4361,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               >
                 <ul
                   ref={attachTreeRef}
+                  data-folder-tree={serchFolders || dragState?.touchLift || undefined}
+                  data-touch-list={(!priorityEnabled && !boring) || undefined}
                   // Presentation flattens VoiceOver's list interaction boundary while preserving descendant
                   // controls.
                   role="presentation"
@@ -4165,7 +4404,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
-                          ? folderRowsMultiline
+                          ? !serchFolders && folderRowsMultiline
                             ? "folder-multiline"
                             : "folder"
                           : isCard
@@ -4184,6 +4423,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           thread={thread}
                           variant={rowVariant}
+                          projectFolder={serchFolders && !!folderRow}
+                          lastBranch={folderProjection?.last.has(thread)}
                           priorityState={
                             priority && isCard
                               ? priority.attention.has(thread)
@@ -4203,7 +4444,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           activeGroup={outline?.active}
                           groupTint={
-                            groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
+                            groupTintEnabled || serchFolders
+                              ? groupIconColor(outline?.group.icon)
+                              : undefined
                           }
                           layout={rowLayout}
                           section={section}
@@ -4307,15 +4550,37 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
-                    const priorityLabels = priority
-                      ? {
-                          needsYou: gt`Needs you`,
-                          pinned: gt`Pinned`,
-                          groups: gt`Groups`,
-                          working: gt`Working`,
-                          idle: gt`Idle`,
-                        }
-                      : null;
+                    const renderFolderHeader = (
+                      folder: NonNullable<typeof projectFolders>[number],
+                      hasOpenRow?: boolean,
+                    ) => {
+                      return (
+                        <SidebarProjectFolderHeader
+                          hasOpenRow={hasOpenRow}
+                          key={`project-folder:${folder.group.projectKey}`}
+                          group={folder.group}
+                          collapsed={folder.collapsed}
+                          hiddenThreads={folder.hiddenThreads}
+                          onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
+                          draggedProject={draggedProject}
+                          onDropProject={dropProject}
+                          onToggle={toggleProjectFolder}
+                          onNewThread={startThreadInProjectFolder}
+                          onContextMenu={handleProjectFolderContextMenu}
+                        />
+                      );
+                    };
+                    let folderIndex = 0;
+                    const priorityLabels =
+                      priority || liftActivity
+                        ? {
+                            needsYou: gt`Needs you`,
+                            pinned: gt`Pinned`,
+                            groups: gt`Groups`,
+                            working: gt`Working`,
+                            idle: gt`Idle`,
+                          }
+                        : null;
                     for (const item of sidebarListItems) {
                       if (
                         item.kind === "marker" &&
@@ -4323,10 +4588,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         priorityLabels
                       ) {
                         const section = item.marker;
+                        const activity =
+                          section === "needsYou" || section === "working"
+                            ? folderProjection?.[section]
+                            : undefined;
                         items.push(
                           <li key={`priority:${section}`} role="presentation">
-                            <h2>
+                            <h2
+                              data-hidden-status={activity?.hidden ? section : undefined}
+                              className={
+                                section === "needsYou" && activity?.hidden
+                                  ? "rounded-md ring-1 ring-inset ring-warning-foreground/70 inset-shadow-sm inset-shadow-warning-foreground/25 dark:ring-warning-foreground/45"
+                                  : undefined
+                              }
+                            >
                               <CollapsibleSectionHeader
+                                accessory={
+                                  activity ? (
+                                    <span className="tabular-nums">
+                                      {activity.hidden || activity.count}
+                                    </span>
+                                  ) : undefined
+                                }
                                 expanded={!collapsedPriority.includes(section)}
                                 onClick={() =>
                                   setCollapsedPriority((current) =>
@@ -4341,17 +4624,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         );
                         continue;
                       }
+                      if (
+                        item.kind === "marker" &&
+                        item.marker.startsWith("folder:") &&
+                        folderProjection
+                      ) {
+                        const folder = folderProjection.folders[folderIndex++]!;
+                        items.push(renderFolderHeader(folder, folder.hasOpenRow));
+                        continue;
+                      }
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;
                         const pinTargets = groupPinTargets(outline);
+                        const actionMembers = outline.actionMembers ?? outline.members;
                         items.push(
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
-                            tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
-                            canEdit={canOperateThreads(outline.members)}
-                            canSettle={canOperateThreads(outline.members, true)}
+                            folderMode={serchFolders}
+                            onUngroup={() => {
+                              const members = threads.filter(
+                                (t) => t.group?.id === outline.group.id && t.archivedAt === null,
+                              );
+                              if (checkThreadOperations(members, undefined, messages))
+                                void setThreadGroups(ungrouped(members));
+                            }}
+                            tint={
+                              groupTintEnabled || serchFolders
+                                ? groupIconColor(outline.group.icon)
+                                : undefined
+                            }
+                            canEdit={canOperateThreads(actionMembers)}
+                            canSettle={canOperateThreads(actionMembers, true)}
                             canPin={
                               pinTargets.length > 0 &&
                               pinTargets.every((member) =>
@@ -4372,20 +4677,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               optimisticDrop === null
                             }
                             timestampFormat={timestampFormat}
-                            onSnooze={(choice) => void snoozeThreads(outline.members, choice)}
+                            onSnooze={(choice) => void snoozeThreads(actionMembers, choice)}
                             onWake={() => {
-                              if (!checkThreadOperations(outline.members, true, messages)) return;
-                              for (const member of outline.members)
+                              if (!checkThreadOperations(actionMembers, true, messages)) return;
+                              for (const member of actionMembers)
                                 attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
                             }}
-                            onToggle={() => toggleGroup(outline.section, outline.group.id)}
+                            onToggle={() =>
+                              toggleGroup(outline.section, outline.group.id, outline.foldKey)
+                            }
                             onSettle={() => {
-                              if (!checkThreadOperations(outline.members, true, messages)) return;
+                              if (!checkThreadOperations(actionMembers, true, messages)) return;
                               if (outline.section === "settled") {
-                                for (const member of outline.members)
+                                for (const member of actionMembers)
                                   attemptUnsettle(scopeThreadRef(member.environmentId, member.id));
                               } else {
-                                settleThreads(outline.members.map(threadShellKey));
+                                settleThreads(actionMembers.map(threadShellKey));
                               }
                             }}
                             newThreadDestinations={() =>
@@ -4433,29 +4740,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                       if (item.kind === "thread") {
                         // Folders draw active rows in their own place below.
-                        if (projectFolders !== null && item.section === "active") continue;
-                        if (!item.hidden)
-                          items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
+                        if (boring && item.section === "active") continue;
+                        if (!item.hidden) {
+                          const thread = threadByKey.get(item.key)!;
+                          const projectKey = folderProjection?.parents.get(thread);
+                          items.push(
+                            renderThreadRow(
+                              thread,
+                              item.section,
+                              projectKey ? sidebarFolderRowId(projectKey) : undefined,
+                            ),
+                          );
+                        }
                         continue;
                       }
-                      if (projectFolders !== null && item.marker === "active-placeholder") {
+                      if (
+                        boring &&
+                        projectFolders !== null &&
+                        item.marker === "active-placeholder"
+                      ) {
                         for (const folder of projectFolders) {
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
                           const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
-                          items.push(
-                            <SidebarProjectFolderHeader
-                              key={`project-folder:${folder.group.projectKey}`}
-                              group={folder.group}
-                              collapsed={folder.collapsed}
-                              hiddenThreads={folder.hiddenThreads}
-                              onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
-                              draggedProject={draggedProject}
-                              onDropProject={dropProject}
-                              onToggle={toggleProjectFolder}
-                              onNewThread={startThreadInProjectFolder}
-                              onContextMenu={handleProjectFolderContextMenu}
-                            />,
-                          );
+                          items.push(renderFolderHeader(folder));
                           for (const thread of folder.threads) {
                             items.push(renderThreadRow(thread, "active", folderRow));
                           }

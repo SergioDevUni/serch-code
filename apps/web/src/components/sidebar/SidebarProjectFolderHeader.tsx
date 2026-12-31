@@ -50,6 +50,7 @@ export function sidebarFolderRowId(projectKey: string) {
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
   collapsed: boolean;
+  hasOpenRow?: boolean | undefined;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onDragProject: ((key: string | null) => void) | undefined;
   draggedProject: SidebarProjectSnapshot | undefined;
@@ -93,6 +94,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   return (
     <li
       data-testid="sidebar-project-folder"
+      data-has-open-row={props.hasOpenRow || undefined}
+      data-hidden-status={dot ?? undefined}
       className="group/project-folder relative mt-2 list-none first:mt-0"
     >
       <button

@@ -3049,3 +3049,73 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+
+[data-sidebar-lift] {
+  position: relative;
+  z-index: 20;
+  pointer-events: none;
+  background-color: var(--sidebar);
+  transform: translate3d(0, var(--sidebar-lift-y, 0px), 0) !important;
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+[data-sidebar-lift] * {
+  pointer-events: none !important;
+}
+[data-lift-chip] {
+  opacity: 0;
+}
+[data-lift-over] {
+  background-color: var(--sidebar-accent);
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-sidebar-lift] {
+    transition: opacity 120ms var(--ease-fluid) !important;
+  }
+  [data-folder-tree] > li:not([data-sidebar-lift]) {
+    translate: 0 var(--sidebar-shift, 0);
+    transition: translate 180ms var(--ease-fluid);
+  }
+  [data-lift-over] {
+    transition: background-color 180ms var(--ease-fluid);
+  }
+}
+
+[data-touch-list] [data-thread-item],
+[data-touch-list] [data-sidebar-row^="group:"] {
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+}
+[data-swiped] [data-swipe-actions] {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+  background: var(--sidebar);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-sidebar-lift="touch"] {
+    animation: sidebar-lift 160ms var(--ease-lift);
+  }
+  [data-thread-drag-ghost] {
+    animation: sidebar-chip 150ms var(--ease-fluid);
+  }
+}
+@keyframes sidebar-lift {
+  from {
+    scale: 0.98;
+  }
+  to {
+    scale: 1;
+  }
+}
+@keyframes sidebar-chip {
+  from {
+    opacity: 0.35;
+    scale: 1.08;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}

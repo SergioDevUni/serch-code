@@ -104,7 +104,11 @@ import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { usePrioritySidebar } from "../sidebar/prioritySidebar";
+import {
+  usePrioritySidebar,
+  useSidebarProjectFolders,
+  useSidebarPriorityAboveFolders,
+} from "../sidebar/prioritySidebar";
 import { Switch } from "../ui/switch";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -932,6 +936,8 @@ export function GeneralSettingsPanel() {
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const [priority, setPriority] = usePrioritySidebar();
+  const [folders, setFolders] = useSidebarProjectFolders();
+  const [above, setAbove] = useSidebarPriorityAboveFolders();
   const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
     readLastEnabledProjectGroupingMode(),
   );
@@ -1084,8 +1090,33 @@ export function GeneralSettingsPanel() {
           control={
             <Switch
               checked={priority}
+              disabled={folders && !priority}
               onCheckedChange={setPriority}
               aria-label={gt`Priority sidebar`}
+            />
+          }
+        />
+        <SettingsRow
+          {...setting("project-folders")}
+          devicePreference
+          control={
+            <Switch
+              checked={folders}
+              disabled={priority}
+              onCheckedChange={setFolders}
+              aria-label={gt`Project folders`}
+            />
+          }
+        />
+        <SettingsRow
+          {...setting("activity-above-folders")}
+          devicePreference
+          control={
+            <Switch
+              checked={above}
+              disabled={!folders || priority}
+              onCheckedChange={setAbove}
+              aria-label={gt`Needs you & Working above`}
             />
           }
         />

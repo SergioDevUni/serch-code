@@ -9,7 +9,7 @@ import {
   HandIcon,
   HourglassIcon,
   LoaderIcon,
-  ShieldAlertIcon,
+  ShieldIcon,
   UnplugIcon,
   UserPlusIcon,
 } from "lucide-react";
@@ -32,7 +32,7 @@ function WorkingWaveform() {
 }
 
 const icons = {
-  approval: ShieldAlertIcon,
+  approval: ShieldIcon,
   input: CircleHelpIcon,
   action: HandIcon,
   request: UserPlusIcon,

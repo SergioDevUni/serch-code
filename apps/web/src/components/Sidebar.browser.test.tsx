@@ -356,6 +356,87 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
+it("keeps folder branches independent while group actions cover hidden projects", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  for (const [key, value] of [
+    ["serch-code:sidebar-project-folders", "true"],
+    ["serch-code:priority-sidebar", "false"],
+    ["serch-code:sidebar-priority-above-folders", "false"],
+    ["t3code:sidebar:collapsed-groups", "[]"],
+  ] as const) {
+    const prior = localStorage.getItem(key);
+    localStorage.setItem(key, value);
+    stack.defer(() => {
+      if (prior === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, prior);
+    });
+  }
+  const one = project("Atlas"),
+    two = project("Studio");
+  const group = { id: "release", name: "Release polish" };
+  const threads = [
+    { ...threadShell(one.id, 1), group },
+    { ...threadShell(two.id, 2), group, hasPendingApprovals: true },
+    threadShell(one.id, 3),
+  ];
+  vi.mocked(useProjects).mockReturnValue([one, two]);
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  stack.defer(() => vi.mocked(useProjects).mockReset());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockReset());
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  await expect.element(screen.getByText("Release polish").first()).toBeVisible();
+  const headers = Array.from(
+    document.querySelectorAll<HTMLButtonElement>(
+      'button[data-sidebar-row^="group:active:release:"]',
+    ),
+  );
+  expect(headers).toHaveLength(2);
+  expect(headers[0]?.textContent).toContain("1 / 2");
+  const handle = headers[0]!;
+  const bounds = handle.getBoundingClientRect();
+  const press = (name: string, dy: number) =>
+    handle.dispatchEvent(
+      new PointerEvent(name, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 6,
+        isPrimary: true,
+        pointerType: "mouse",
+        button: 0,
+        buttons: 1,
+        clientX: bounds.left + 40,
+        clientY: bounds.top + 10 + dy,
+      }),
+    );
+  press("pointerdown", 0);
+  press("pointermove", 10);
+  await vi.waitFor(() => expect(document.querySelectorAll("[data-sidebar-lift]")).toHaveLength(2));
+  press("pointermove", 27);
+  expect(handle.closest("li")?.style.getPropertyValue("--sidebar-lift-y")).toBe("27px");
+  document.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }),
+  );
+  await vi.waitFor(() => expect(document.querySelectorAll("[data-sidebar-lift]")).toHaveLength(0));
+  await userEvent.click(headers[0]!);
+  expect(headers[0]?.ariaExpanded).toBe("false");
+  expect(headers[1]?.ariaExpanded).toBe("true");
+  headers[1]!.focus();
+  await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+  await expect.element(screen.getByText("All 2 chats across 2 projects")).toBeVisible();
+  await expect
+    .element(screen.getByRole("menuitem", { name: "Snooze group" }))
+    .toHaveAttribute("aria-disabled", "true");
+  await userEvent.keyboard("{Escape}");
+  expect(headers[1]?.ariaExpanded).toBe("true");
+});
 it("prioritizes attention without double-counting the open thread or duplicating Working", async () => {
   using stack = new DisposableStack();
   const activeProject = project("active");

@@ -6,6 +6,7 @@ import { isPressMove } from "../lib/pressPointer";
 
 type Options = {
   distance: number;
+  holdToLift?: boolean;
   /** The handle is `touch-none`: the browser never scrolls with a finger that starts there. */
   touchNone?: boolean;
   /**
@@ -43,6 +44,19 @@ export class SidebarPointerSensor {
   private readonly document: Document;
   private readonly window: Window;
 
+  private hold: number | undefined;
+  private swiping = false;
+  private readonly guardTouch = (event: TouchEvent) => {
+    if (this.phase === "dragging" && event.cancelable) event.preventDefault();
+  };
+  private readonly start = () => {
+    if (this.phase !== "pending") return;
+    this.phase = "dragging";
+    this.document.addEventListener("click", this.suppressClick, { capture: true });
+    this.document.addEventListener("selectionchange", this.clearSelection);
+    this.clearSelection();
+    this.props.onStart(this.coordinates());
+  };
   constructor(private readonly props: Omit<SensorProps<Options>, "activeNode" | "context">) {
     this.pointer = props.event as PointerEvent;
     this.document = getOwnerDocument(this.pointer.target);
@@ -57,6 +71,25 @@ export class SidebarPointerSensor {
     this.window.addEventListener("resize", this.cancel);
     this.document.addEventListener("dragstart", this.preventDefault);
     this.document.addEventListener("contextmenu", this.preventDefault);
+    if (this.pointer.pointerType === "touch" && props.options.holdToLift) {
+      this.document.addEventListener("touchmove", this.guardTouch, {
+        passive: false,
+        capture: true,
+      });
+      this.hold = this.window.setTimeout(() => {
+        this.start();
+        this.window.navigator.vibrate?.(12);
+      }, 400);
+    }
+    if (props.options.holdToLift) {
+      const open = this.document.querySelector("[data-swiped]");
+      if (
+        open &&
+        (!(this.pointer.target instanceof Element) ||
+          !this.pointer.target.closest("[data-swipe-actions]"))
+      )
+        open.removeAttribute("data-swiped");
+    }
     props.options.onAttach(this);
     props.onPending(props.active, { distance: props.options.distance }, this.coordinates());
   }
@@ -90,6 +123,18 @@ export class SidebarPointerSensor {
         x: event.clientX - this.pointer.clientX,
         y: event.clientY - this.pointer.clientY,
       };
+      if (this.hold !== undefined) {
+        if (Math.hypot(offset.x, offset.y) < 8 && !this.swiping) return;
+        this.window.clearTimeout(this.hold);
+        if (!this.swiping && Math.abs(offset.y) >= Math.abs(offset.x)) return this.cancel();
+        this.swiping = true;
+        if (Math.abs(offset.x) > 28) {
+          const target = this.pointer.target;
+          if (target instanceof Element)
+            target.closest("[data-thread-item]")?.toggleAttribute("data-swiped", offset.x < 0);
+        }
+        return;
+      }
       const distance = Math.hypot(offset.x, offset.y);
       this.movesPastDistance =
         distance > this.props.options.distance ? this.movesPastDistance + 1 : 0;
@@ -106,11 +151,7 @@ export class SidebarPointerSensor {
         );
         return;
       }
-      this.phase = "dragging";
-      this.document.addEventListener("click", this.suppressClick, { capture: true });
-      this.document.addEventListener("selectionchange", this.clearSelection);
-      this.clearSelection();
-      this.props.onStart(this.coordinates());
+      this.start();
     }
     if (this.phase === "dragging") {
       if (event.cancelable) event.preventDefault();
@@ -121,6 +162,7 @@ export class SidebarPointerSensor {
 
   private end = (event: PointerEvent) => {
     if (event.pointerId !== this.pointer.pointerId) return;
+    if (this.swiping) return this.cancel();
     if (this.phase === "dragging") {
       const point = { x: event.clientX, y: event.clientY };
       if (this.props.options.onDrop?.(point)) return this.cancel();
@@ -147,6 +189,8 @@ export class SidebarPointerSensor {
     if (this.phase === "finished") return;
     const aborted = this.phase === "pending";
     this.phase = "finished";
+    this.window.clearTimeout(this.hold);
+    this.document.removeEventListener("touchmove", this.guardTouch, { capture: true });
     this.document.removeEventListener("pointermove", this.move, { capture: true });
     this.document.removeEventListener("pointerup", this.end, { capture: true });
     this.document.removeEventListener("pointercancel", this.pointerCancel, { capture: true });

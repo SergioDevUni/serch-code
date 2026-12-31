@@ -20,6 +20,7 @@ function pointer(type: string, values: PointerEventInit = {}) {
 
 function gesture(
   extraOptions: Partial<ConstructorParameters<typeof SidebarPointerSensor>[0]["options"]> = {},
+  pointerType = "mouse",
 ) {
   const callbacks = {
     onStart: vi.fn(),
@@ -32,7 +33,7 @@ function gesture(
   const onFinish = vi.fn();
   const props = {
     active: "thread",
-    event: pointer("pointerdown"),
+    event: pointer("pointerdown", { pointerType }),
     options: { distance: 6, onAttach: vi.fn(), onFinish, ...extraOptions },
     ...callbacks,
   } as unknown as SensorProps<ConstructorParameters<typeof SidebarPointerSensor>[0]["options"]>;
@@ -54,6 +55,21 @@ function setup() {
 }
 
 describe("sidebar pointer lifecycle", () => {
+  it("waits 400ms and lets an eight pixel scroll cancel a lift", () => {
+    using _environment = setup();
+    const cancelled = gesture({ holdToLift: true }, "touch");
+    document.dispatchEvent(pointer("pointermove", { pointerType: "touch", clientY: 18 }));
+    vi.advanceTimersByTime(401);
+    expect(cancelled.onStart).not.toHaveBeenCalled();
+    const held = gesture({ holdToLift: true }, "touch");
+    document.dispatchEvent(pointer("pointermove", { pointerType: "touch", clientY: 17 }));
+    vi.advanceTimersByTime(399);
+    expect(held.onStart).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(held.onStart).toHaveBeenCalledOnce();
+    document.dispatchEvent(pointer("pointercancel", { pointerType: "touch" }));
+    expect(held.onCancel).toHaveBeenCalledOnce();
+  });
   it("drops context when a zero-button move precedes pointerup", () => {
     using _environment = setup();
     const onDrop = vi.fn((point: { x: number; y: number }) => point.x > 50);

@@ -7,3 +7,9 @@ export const SidebarBadgeHost = createContext<HTMLSpanElement | null>(null);
 export function usePrioritySidebar() {
   return useLocalStorage("serch-code:priority-sidebar", false, Schema.Boolean);
 }
+export function useSidebarProjectFolders() {
+  return useLocalStorage("serch-code:sidebar-project-folders", false, Schema.Boolean);
+}
+export function useSidebarPriorityAboveFolders() {
+  return useLocalStorage("serch-code:sidebar-priority-above-folders", false, Schema.Boolean);
+}

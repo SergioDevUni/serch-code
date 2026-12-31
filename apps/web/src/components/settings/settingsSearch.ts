@@ -560,6 +560,12 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Priority sidebar"),
     to: "/settings/general",
   },
+  { id: "project-folders", title: msg("Project folders"), to: "/settings/general" },
+  {
+    id: "activity-above-folders",
+    title: msg("Needs you & Working above"),
+    to: "/settings/general",
+  },
   {
     id: "working-shelf",
     title: msg("Working section"),

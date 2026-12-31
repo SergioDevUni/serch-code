@@ -50,6 +50,7 @@ import {
   CircleAlertIcon,
   CircleCheckIcon,
   CircleIcon,
+  ShieldIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
@@ -104,7 +105,6 @@ import {
   CircleAlertFilledIcon,
   CircleCheckFilledIcon,
   CircleHelpFilledIcon,
-  ShieldAlertFilledIcon,
   UserAlertFilledIcon,
   UserFilledIcon,
 } from "../Icons";
@@ -715,7 +715,7 @@ const TOP_STATUS_ICONS = {
   input: CircleHelpFilledIcon,
   action: UserAlertFilledIcon,
   request: UserFilledIcon,
-  approval: ShieldAlertFilledIcon,
+  approval: ShieldIcon,
   failed: CircleAlertFilledIcon,
   done: CircleCheckFilledIcon,
   idle: CircleIcon,
@@ -852,6 +852,7 @@ export function resolveSidebarThreadStatus(
 }
 
 export function ThreadTopStatusLabel(props: {
+  hideIcon?: boolean;
   topStatus: NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>;
   status: ThreadListStatus;
   thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
@@ -865,7 +866,7 @@ export function ThreadTopStatusLabel(props: {
         : null;
   return (
     <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
-      <TopStatusIcon icon={topStatus.icon} />
+      {props.hideIcon ? null : <TopStatusIcon icon={topStatus.icon} />}
       {/* Not a live region: a collapsed sidebar is inert, so
           BackgroundThreadAnnouncer and the open thread's
           timeline speak status changes instead. */}
@@ -896,6 +897,8 @@ type SidebarThreadRowProps = {
   /** Outline rows: the group's color, drawn behind the row. */
   groupTint?: ProjectIconColor | undefined;
   layout: SidebarRowLayout;
+  projectFolder?: boolean | undefined;
+  lastBranch?: boolean | undefined;
   priorityState?: "normal" | "attention" | undefined;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
@@ -1315,6 +1318,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     variantAction === "unsettle" &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
+    topStatus?.icon === "approval" &&
+      "ring-1 ring-inset ring-warning-foreground/60 inset-shadow-sm inset-shadow-warning-foreground/20 dark:ring-warning-foreground/30",
     props.isActive
       ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
       : isSelected || props.sweepAction !== null
@@ -1377,17 +1382,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </span>
     ) : null;
 
-  const priorityLabel = props.priorityState
-    ? (topStatus?.label ??
-      (props.priorityState === "attention"
-        ? gt`Needs you`
-        : props.isPinned
-          ? gt`Pinned`
-          : gt`Idle`))
-    : null;
+  const priorityLabel =
+    props.priorityState || props.projectFolder || variant === "card" || variant === "outline"
+      ? (topStatus?.label ??
+        (props.priorityState === "attention"
+          ? gt`Needs you`
+          : props.isPinned
+            ? gt`Pinned`
+            : gt`Idle`))
+      : null;
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
-    statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? priorityLabel),
+    statusLabel: pendingSync
+      ? gt`Pending`
+      : (topStatus?.label ?? (props.priorityState ? priorityLabel : null)),
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
   });
@@ -1676,7 +1684,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {runningSubagents}
       </SharedTooltipTrigger>
     ) : null;
-  // The status takes the time's place, wherever the layout puts the time.
+  // Keep status on the leading edge while preserving the configured time slot.
   const priorityPin = props.priorityState === "normal" && !topStatus && showPin;
   const priorityMark = priorityLabel ? (
     <PriorityStatusIcon
@@ -1692,10 +1700,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : null;
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
-  ) : priorityMark ? (
-    priorityMark
-  ) : topStatus ? (
-    <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
+  ) : props.priorityState ? null : topStatus ? (
+    <ThreadTopStatusLabel
+      hideIcon={!!priorityMark}
+      topStatus={topStatus}
+      status={status}
+      thread={thread}
+    />
   ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
@@ -1910,6 +1921,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
       )}
     >
+      {variant === "outline" && !props.projectFolder ? (
+        <>
+          {!props.layout.hidden.some((t) => t.id === "projectIcon") ? projectFavicon : null}
+          {!props.layout.hidden.some((t) => t.id === "projectName") ? (
+            <span className="min-w-0 truncate">{props.projectDisplayName}</span>
+          ) : null}
+        </>
+      ) : null}
       {renderLine("bottom", tokensFor("bottom"))}
     </div>
   );
@@ -1918,8 +1937,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   if (variant !== "card") {
     const outline = variant === "outline";
-    const multiline = variant === "folder-multiline" || outline;
-    const inFolder = variant === "folder" || multiline;
+    const multiline = !props.projectFolder && (variant === "folder-multiline" || outline);
+    const inFolder = props.projectFolder || variant === "folder" || multiline;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -1949,7 +1968,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none",
-          !outline && skipOffscreenClassName,
+          !props.projectFolder && !outline && skipOffscreenClassName,
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
@@ -1991,6 +2010,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               tabIndex={0}
               data-sidebar-row={threadKey}
               data-priority-row={props.priorityState}
+              data-last-branch={props.lastBranch || undefined}
               data-priority-status={props.priorityState && topStatus?.icon}
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
@@ -2005,12 +2025,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-busy={isRegeneratingTitle || undefined}
               className={cn(
                 rowSurfaceClassName,
-                outline && skipOffscreenClassName,
+                !props.projectFolder && outline && "relative",
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                outline ? "ps-3" : inFolder && "ps-9",
+                outline
+                  ? props.projectFolder
+                    ? "ps-3"
+                    : "ps-9"
+                  : props.projectFolder
+                    ? "ps-2"
+                    : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2041,10 +2067,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {outline && shows("projectIcon") ? projectFavicon : null}
+            {props.projectFolder ? (
+              priorityMark
+            ) : outline ? (
+              <span className="absolute start-2 top-1/2 flex -translate-y-1/2">{priorityMark}</span>
+            ) : null}
             {draftIndicator}
             {title}
-            {outline ? (
+            {props.projectFolder ? (
+              <>{shows("pullRequest") ? prBadge : null}</>
+            ) : outline ? (
               // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
                 {titleLineItems}
@@ -2095,8 +2127,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
-                  ) : props.priorityState ? (
-                    priorityMark
+                  ) : props.projectFolder ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-secondary-label">
+                      {providerIcon}
+                      {activityTime}
+                    </span>
+                  ) : outline ? (
+                    <span className="text-xs">{activityTime}</span>
                   ) : (inFolder || isWokeStatus) && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
@@ -2159,6 +2196,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   </SharedTooltipTrigger>
                 ) : (
                   <span
+                    data-swipe-actions=""
                     className={cn(
                       "pointer-events-none absolute inset-y-0 right-0 -mr-2 flex items-stretch self-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
                       showSnoozeButton && "group-any-hover/sidebar-row:static",
@@ -2233,7 +2271,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none py-0.5 [content-visibility:auto]",
+        "list-none py-0.5",
         // Skipped rows remember their last painted size across theme and breakpoint changes.
         twoLineTitleFirst && "box-content h-(--sidebar-card-height)",
         sortable?.isDragging && "relative z-20",
@@ -2278,6 +2316,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <div
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
+            "ps-9",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
           data-two-line-title-first={twoLineTitleFirst || undefined}
@@ -2288,6 +2327,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               titleWraps && titleLine === "top" ? "h-10 items-start" : "h-5 items-center",
             )}
           >
+            <span className="absolute start-2 top-1/2 flex -translate-y-1/2">{priorityMark}</span>
             {/* Clipped, so a crowded line cannot push the status slot and its hover controls out of
                 the card. */}
             <div
@@ -2337,6 +2377,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 </span>
                 {hasStatusSlotControls ? (
                   <span
+                    data-swipe-actions=""
                     className={cn(
                       // Mouse clicks leave Settle focused; focus-within would pin controls over
                       // the status label after the pointer leaves. Use focus-visible instead.
