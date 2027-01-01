@@ -356,6 +356,38 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
+function selectCardSidebar(stack: DisposableStack) {
+  const key = "serch-code:sidebar-project-folders";
+  const previous = localStorage.getItem(key);
+  localStorage.setItem(key, "false");
+  stack.defer(() => {
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, previous);
+  });
+}
+
+it("shows attention and working threads above project folders by default", async () => {
+  using stack = new DisposableStack();
+  const activeProject = project("Atlas");
+  vi.mocked(useProjects).mockReturnValue([activeProject]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    { ...threadShell(activeProject.id, 1), hasPendingApprovals: true },
+    { ...threadShell(activeProject.id, 2), remoteWorking: true },
+    threadShell(activeProject.id, 3),
+  ]);
+  stack.defer(() => vi.mocked(useProjects).mockReset());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockReset());
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  const sections = screen.container.querySelectorAll("li h2, button[data-project-folder]");
+  expect(sections[0]?.textContent).toContain("Needs you");
+  expect(sections[1]?.textContent).toContain("Working");
+  expect(sections[2]?.textContent).toContain("Atlas");
+});
+
 it("keeps folder branches independent while group actions cover hidden projects", async () => {
   using stack = new DisposableStack();
   const style = document.createElement("style");
@@ -664,6 +696,7 @@ describe("sidebar render isolation", () => {
 
   it("virtualizes a large projects menu, isolates thread rows, and defers offscreen and flyby favicons", async () => {
     using stack = new DisposableStack();
+    selectCardSidebar(stack);
     const style = document.createElement("style");
     style.textContent = appCss;
     document.head.append(style);
@@ -1515,6 +1548,7 @@ describe("sidebar thread card layout", () => {
     const scale = ("fontSize" in row ? row.fontSize : 16) / 16;
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
+    selectCardSidebar(stack);
     const root = document.documentElement;
     const previousFontSize = root.style.fontSize;
     root.style.fontSize = `${16 * scale}px`;
@@ -1817,6 +1851,7 @@ describe("sidebar thread group collapse", () => {
   // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
   it("expands a group in Snoozed without collapsing it in Active", async () => {
     using stack = new DisposableStack();
+    selectCardSidebar(stack);
     for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
       const previous = window.localStorage.getItem(key);
       stack.defer(() =>

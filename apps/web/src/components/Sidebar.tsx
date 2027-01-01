@@ -586,8 +586,8 @@ function useSidebarThreads(input: {
   } = input;
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
-  const workingShelfEnabled =
-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+  const showWorking = useClientSettings((s) => s.sidebarWorkingShelfEnabled);
+  const workingShelfEnabled = showWorking && folderGroups === null;
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -733,7 +733,7 @@ function useSidebarThreads(input: {
               ? (thread) =>
                   threadNeedsAttention(withVisit(thread), partition.snoozeNow)
                     ? "needsYou"
-                    : isThreadWorking(thread)
+                    : showWorking && isThreadWorking(thread)
                       ? "working"
                       : null
               : null,
@@ -1113,11 +1113,11 @@ function readSidebarThreadGroupTint(settings: object): boolean {
 }
 
 function useSidebarView(priority: boolean, boring: boolean) {
-  const [folders] = useSidebarProjectFolders();
+  const [folders] = useSidebarProjectFolders(boring);
   const [above] = useSidebarPriorityAboveFolders();
   const view = sidebarView(priority, folders, above, boring);
   const tint = useClientSettings((settings) => readSidebarThreadGroupTint(settings));
-  return { ...view, groupTintEnabled: view.projectFolders || tint };
+  return { ...view, groupTintEnabled: tint };
 }
 
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {

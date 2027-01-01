@@ -262,6 +262,7 @@ const Preferences = Schema.Struct({
   followUpBehavior: FollowUpBehavior,
   reviewDefaultSection: ReviewDefaultSection,
   composerEnterBehavior: ComposerEnterBehavior,
+  sidebarThreadGroupTint: Schema.Boolean,
   projectGroupingMode: SidebarProjectGroupingMode,
   threadListFilters: ThreadListFilters,
   /** Recent Chats searches, newest first, as apps/mobile saves them. */
@@ -273,7 +274,6 @@ const Preferences = Schema.Struct({
   serchPrioritySidebar: Schema.Boolean,
   collapsedPrioritySections: CollapsedPrioritySections,
   issueSavedViews: Schema.Array(IssueSavedView),
-  sidebarThreadGroupTint: Schema.Boolean,
   workingShelfEnabled: Schema.Boolean,
   boringSidebarEnabled: Schema.Boolean,
   /** Set once the Labs page's experimental-features notice is dismissed. */
@@ -343,6 +343,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   followUpBehavior: "steer",
   reviewDefaultSection: "branch-range",
   composerEnterBehavior: "send",
+  sidebarThreadGroupTint: true,
   projectGroupingMode: "repository",
   threadListFilters: { environmentId: null, projectKey: null },
   threadSearchHistory: [],
@@ -353,7 +354,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   serchPrioritySidebar: false,
   collapsedPrioritySections: [],
   issueSavedViews: [],
-  sidebarThreadGroupTint: false,
   workingShelfEnabled: true,
   boringSidebarEnabled: false,
   labsWarningAccepted: false,
@@ -500,6 +500,10 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.composerEnterBehavior,
       DEFAULT_PREFERENCES.composerEnterBehavior,
     ),
+    sidebarThreadGroupTint: boolOr(
+      record.sidebarThreadGroupTint,
+      DEFAULT_PREFERENCES.sidebarThreadGroupTint,
+    ),
     projectGroupingMode: fieldOr(
       SidebarProjectGroupingMode,
       record.projectGroupingMode,
@@ -541,10 +545,6 @@ export function decodePreferences(raw: string | undefined): Preferences {
       Array.isArray(record.issueSavedViews) && record.issueSavedViews.length > 0
         ? record.issueSavedViews.filter(cachedSchemaIs(IssueSavedView))
         : DEFAULT_PREFERENCES.issueSavedViews,
-    sidebarThreadGroupTint: boolOr(
-      record.sidebarThreadGroupTint,
-      DEFAULT_PREFERENCES.sidebarThreadGroupTint,
-    ),
     workingShelfEnabled: boolOr(
       record.workingShelfEnabled,
       DEFAULT_PREFERENCES.workingShelfEnabled,
