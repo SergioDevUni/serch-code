@@ -230,6 +230,7 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 type Rows = {
   priority: {
     readonly label: string;
+    readonly count?: number;
     readonly expanded: boolean;
     readonly sidebarPane: boolean;
     readonly onToggle: () => void;
@@ -418,6 +419,7 @@ function threadRowCellType(
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
   priority: (a, b) =>
     a.data.label === b.data.label &&
+    a.data.count === b.data.count &&
     a.data.expanded === b.data.expanded &&
     a.data.sidebarPane === b.data.sidebarPane,
   shelfGap: () => true,
@@ -1041,6 +1043,7 @@ function ChatsContent() {
     () =>
       buildThreadListItems({
         serchPrioritySidebar: priority,
+        serchFlatSidebar: !priority && projectFolders === null,
         collapsedPrioritySections: preferences.collapsedPrioritySections,
         pendingOrder,
         threads,
@@ -1679,12 +1682,13 @@ function ChatsContent() {
       }
     }
     // Insert from the end so adjacent collapsed sections can share a row position.
-    for (const { section, collapsed, index } of layout.priorityHeaders?.toReversed() ?? []) {
+    for (const { section, collapsed, index, count } of layout.priorityHeaders?.toReversed() ?? []) {
       listRows.splice(pendingTasks.length + index, 0, {
         type: "priority",
         key: `priority:${section}`,
         data: {
           label: priorityLabels[section],
+          ...(count !== undefined ? { count } : {}),
           expanded: !collapsed,
           sidebarPane: inSidebar,
           onToggle: () =>

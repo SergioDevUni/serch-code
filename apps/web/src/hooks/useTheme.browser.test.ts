@@ -13,14 +13,16 @@ class FakeMediaQueryList extends EventTarget {
 
 const realMatchMedia = window.matchMedia;
 
-async function loadThemeModuleWithSystemDark(systemDark: boolean) {
+async function loadThemeModuleWithSystemDark(systemDark: boolean, fresh = false) {
   localStorage.clear();
+  if (!fresh) localStorage.setItem("t3code:theme", "system");
   document.documentElement.classList.remove("dark");
   const mq = new FakeMediaQueryList(systemDark);
   window.matchMedia = ((query: string) =>
     query === mq.media ? mq : realMatchMedia.call(window, query)) as typeof window.matchMedia;
   vi.resetModules();
   const theme = await import("./useTheme");
+  theme.refreshTheme();
   return {
     mq,
     theme,
@@ -31,6 +33,15 @@ async function loadThemeModuleWithSystemDark(systemDark: boolean) {
 }
 
 describe("system appearance before the first subscriber", () => {
+  it("starts a fresh profile on Horizon Planet Dark even on a light OS", async () => {
+    using system = await loadThemeModuleWithSystemDark(false, true);
+    expect(system.theme.readThemePreference()).toBe("serch-horizon-planet");
+    expect(system.theme.getRenderedAppearance()).toBe("dark");
+    expect(system.theme.setAppearanceMode("light")).toBe(true);
+    expect(system.theme.readThemePreference()).toBe("serch-horizon-planet");
+    expect(system.theme.getRenderedAppearance()).toBe("light");
+  });
+
   it.each([
     { from: true, to: false, appearance: "light" },
     { from: false, to: true, appearance: "dark" },

@@ -27,7 +27,7 @@ type Listed = Pick<
   "pinnedThreads" | "activeThreads" | "workingThreads"
 >;
 
-export function threadNeedsAttention(thread: Thread, now: string) {
+export function threadNeedsAttention(thread: Thread, now: string, includeCompletion = true) {
   const status = resolveThreadListRowStatus(thread);
   if (
     status === "approval" ||
@@ -43,8 +43,54 @@ export function threadNeedsAttention(thread: Thread, now: string) {
   if (hasUnseenRunFailure(thread)) return true;
   return (
     !backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []) &&
-    (hasReadyThreadPlan(thread) || hasUnseenCompletion(thread))
+    (hasReadyThreadPlan(thread) || (includeCompletion && hasUnseenCompletion(thread)))
   );
+}
+
+export type SidebarActivity = "needsYou" | "working" | null;
+
+export function projectFlatSidebar(
+  list: Listed,
+  options: {
+    now: string;
+    showWorking: boolean;
+    isWorking?: ((thread: Thread) => boolean) | undefined;
+    collapsed?: readonly SerchPrioritySection[] | undefined;
+    open: (thread: Thread) => boolean;
+    visited?: (thread: Thread) => Thread;
+    editing?: (thread: Thread) => SidebarActivity | undefined;
+  },
+) {
+  const needsYou: Thread[] = [];
+  const working: Thread[] = [];
+  const remaining = (threads: readonly Thread[]) =>
+    threads.filter((thread) => {
+      const editing = options.editing?.(thread);
+      const activity =
+        editing !== undefined
+          ? editing
+          : threadNeedsAttention(options.visited?.(thread) ?? thread, options.now, false)
+            ? "needsYou"
+            : options.showWorking && (options.isWorking ?? isThreadWorking)(thread)
+              ? "working"
+              : null;
+      if (activity === null) return true;
+      (activity === "needsYou" ? needsYou : working).push(thread);
+      return false;
+    });
+  const pinned = remaining(list.pinnedThreads);
+  const active = remaining(list.activeThreads);
+  working.push(...list.workingThreads);
+  const shelf = (all: Thread[], section: "needsYou" | "working") => {
+    const threads = options.collapsed?.includes(section) ? all.filter(options.open) : all;
+    return { threads, count: all.length, hidden: all.length - threads.length };
+  };
+  return {
+    pinned,
+    active,
+    needsYou: shelf(needsYou, "needsYou"),
+    working: shelf(working, "working"),
+  };
 }
 
 export function projectPriorityThreadList(

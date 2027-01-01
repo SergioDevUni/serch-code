@@ -327,8 +327,7 @@ const Preferences = Schema.Struct({
 }).mapFields((fields) => ({ ...fields, lightThemeId: NitroThemeId, darkThemeId: NitroThemeId }));
 export type Preferences = typeof Preferences.Type;
 
-/** The RN app's defaults, so both clients start out alike. */
-export const DEFAULT_PREFERENCES: Preferences = {
+const mobileDefaults: Preferences = {
   language: "en",
   theme: "auto",
   lightThemeId: "t3-code",
@@ -388,6 +387,13 @@ export const DEFAULT_PREFERENCES: Preferences = {
   resizeImageAttachments: true,
   openThreadsAtLastUserMessage: false,
   usageLimitsShowUsed: false,
+};
+
+export const DEFAULT_PREFERENCES: Preferences = {
+  ...mobileDefaults,
+  theme: "dark",
+  lightThemeId: "serch-horizon-planet",
+  darkThemeId: "serch-horizon-planet",
 };
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -457,6 +463,15 @@ export function decodePreferences(raw: string | undefined): Preferences {
     Option.isSome(parsed) && typeof parsed.value === "object" && parsed.value !== null
       ? (parsed.value as Record<string, unknown>)
       : {};
+  if (
+    record.theme !== undefined ||
+    record.lightThemeId !== undefined ||
+    record.darkThemeId !== undefined
+  ) {
+    record.theme ??= mobileDefaults.theme;
+    record.lightThemeId ??= mobileDefaults.lightThemeId;
+    record.darkThemeId ??= mobileDefaults.darkThemeId;
+  }
   const rawTerminalSize = record.terminalFontSize;
   const terminalFontSize =
     typeof rawTerminalSize === "number" && Number.isFinite(rawTerminalSize)

@@ -41,11 +41,11 @@ type DesktopThemeBridge = Pick<DesktopBridge, "setTheme">;
 const STORAGE_KEY = "t3code:theme";
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
 const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
-  theme: "system",
-  resolvedTheme: "light",
+  theme: "serch-horizon-planet",
+  resolvedTheme: "dark",
   systemDark: false,
-  followSystem: true,
-  appearanceMode: "system",
+  followSystem: false,
+  appearanceMode: "dark",
   themeHalves: null,
 };
 
@@ -168,6 +168,11 @@ export function readAppearanceModePreference(
     try {
       const raw = window.localStorage.getItem(THEME_APPEARANCE_MODE_STORAGE_KEY);
       if (isThemePreferenceMode(raw)) return raw;
+      if (
+        theme === DEFAULT_THEME_SNAPSHOT.theme &&
+        window.localStorage.getItem(STORAGE_KEY) === null
+      )
+        return "dark";
     } catch {
       onReadFailure?.();
     }
@@ -195,6 +200,13 @@ export function readThemePreference(): Theme {
   let raw: string | null;
   try {
     raw = window.localStorage.getItem(STORAGE_KEY);
+    if (
+      raw === null &&
+      (window.localStorage.getItem(THEME_HALVES_STORAGE_KEY) !== null ||
+        window.localStorage.getItem(THEME_FOLLOW_SYSTEM_STORAGE_KEY) !== null ||
+        window.localStorage.getItem(THEME_APPEARANCE_MODE_STORAGE_KEY) !== null)
+    )
+      return "system";
   } catch (cause) {
     throw new ThemeStorageError({
       operation: "read",
@@ -202,10 +214,11 @@ export function readThemePreference(): Theme {
       cause,
     });
   }
-  if (raw !== null && isKnownThemePreference(raw)) {
+  if (raw === null) return DEFAULT_THEME_SNAPSHOT.theme;
+  if (isKnownThemePreference(raw)) {
     return canonicalThemePreference(raw);
   }
-  return DEFAULT_THEME_SNAPSHOT.theme;
+  return "system";
 }
 
 function writeThemePreference(theme: Theme): void {
@@ -572,6 +585,8 @@ export function setTheme(next: Theme): boolean {
 export function setAppearanceMode(nextAppearanceMode: ThemePreferenceMode): boolean {
   if (typeof window === "undefined") return false;
   try {
+    if (window.localStorage.getItem(STORAGE_KEY) === null)
+      writeThemePreference(readThemePreference());
     writeAppearanceModePreference(nextAppearanceMode);
   } catch (cause) {
     const error = isThemeStorageError(cause)
@@ -596,6 +611,11 @@ export function setAppearanceMode(nextAppearanceMode: ThemePreferenceMode): bool
 function setThemeHalf(appearance: ThemeAppearance, themeId: string | null): boolean {
   if (typeof window === "undefined") return false;
   try {
+    if (window.localStorage.getItem(STORAGE_KEY) === null) {
+      const base = readThemePreference();
+      writeAppearanceModePreference(readAppearanceModePreference(base));
+      writeThemePreference(base);
+    }
     const current = readStoredThemeHalvesRaw();
     const next: { light?: string; dark?: string } = { ...current };
     if (themeId === null) delete next[appearance];

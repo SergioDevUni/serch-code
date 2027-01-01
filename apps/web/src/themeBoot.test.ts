@@ -199,6 +199,12 @@ describe("index.html boot script", () => {
     expect(boot.isDark).toBe(runtimeResolvedAppearance(storage, prefersDark) === "dark");
   });
 
+  it("boots Horizon Planet Dark on a fresh profile regardless of OS appearance", () => {
+    const boot = runBootScript({ storage: {}, prefersDark: false });
+    expect(boot.themeId).toBe("serch-horizon-planet");
+    expect(boot.isDark).toBe(true);
+  });
+
   it("keeps every built-in boot splash in sync with the real palettes", () => {
     for (const theme of [T3_CHAT_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
       expect(theme.appearance).toBe("light");

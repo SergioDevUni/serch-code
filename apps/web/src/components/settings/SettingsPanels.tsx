@@ -936,7 +936,7 @@ export function GeneralSettingsPanel() {
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const [priority, setPriority] = usePrioritySidebar();
-  const [folders, setFolders] = useSidebarProjectFolders(settings.boringSidebarEnabled);
+  const [folders, setFolders] = useSidebarProjectFolders();
   const [above, setAbove] = useSidebarPriorityAboveFolders();
   const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
     readLastEnabledProjectGroupingMode(),

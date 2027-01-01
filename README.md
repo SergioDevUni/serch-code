@@ -26,9 +26,10 @@
 
 ## Keep track of parallel work
 
-Say Codex is running tests, Claude Code needs approval for a command, and you’re reviewing a third chat. **Needs you** brings the approval to the top of the sidebar. **Working** keeps the test run in view. The rest of your chats stay in their project folders.
+Say Codex is running tests, Claude Code needs approval for a command, and you’re reviewing a third chat. **Needs you** brings the approval to the top of the sidebar. **Working** keeps the test run in view. Finished chats return to their place in the list. Colored groups can include conversations from several projects.
 
 - **Group related chats.** Right-click a conversation and choose **Add to group…** under **Organize** if shown. Give the group an icon and color so you can spot related threads across projects.
+- **Move a chat between projects.** Right-click a chat and choose **Move to project…**. With project folders visible, drop the chat on a project header. Finish or stop any running task first.
 - **Give an agent precise context.** Drag a conversation from the sidebar into a draft to reference it. Open an image in chat and select the area you want to comment on.
 - **Check limits before choosing a model.** Preview subscription limits in the model picker or Usage panel when your provider reports them. Open thread details for session token and cache usage.
 - **Split planning and execution.** In Antigravity, choose a model and effort level for the planner and executor separately.
@@ -46,9 +47,9 @@ Say Codex is running tests, Claude Code needs approval for a command, and you’
 
 | In Settings           | What you can change                                                                                                                 |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **General → Sidebar** | **Project folders** and **Needs you & Working above** are on by default. Turn off folders to switch to the **Priority sidebar**.    |
+| **General → Sidebar** | The default view shows **Needs you** and **Working** above your chats. Turn on **Project folders** to organize chats by project.    |
 | **Labs**              | Turn **Thread groups** on or off for the selected server. **Group color background** tints rows on this device. Both start enabled. |
-| **Appearance**        | Choose **Horizon** or **Horizon Planet**, set the appearance to **Dark** or **Light**, and adjust the **Flat workspace frame**.     |
+| **Appearance**        | New profiles start with **Horizon Planet** in **Dark** mode. Choose a different theme, appearance or workspace frame here.          |
 
 ## Releases and development
 

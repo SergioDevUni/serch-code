@@ -1,4 +1,5 @@
 import appCss from "../index.css?inline";
+import { refreshTheme } from "../hooks/useTheme";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -357,40 +358,46 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
-function selectCardSidebar(stack: DisposableStack) {
+function selectCardSidebar(stack: DisposableStack, folders = false) {
   const key = "serch-code:sidebar-project-folders";
   const previous = localStorage.getItem(key);
-  localStorage.setItem(key, "false");
+  localStorage.setItem(key, String(folders));
   stack.defer(() => {
     if (previous === null) localStorage.removeItem(key);
     else localStorage.setItem(key, previous);
   });
 }
 
-it("shows attention and working threads above project folders by default", async () => {
-  using stack = new DisposableStack();
-  const activeProject = project("Atlas");
-  vi.mocked(useProjects).mockReturnValue([activeProject]);
-  vi.mocked(useQuietThreadShells).mockReturnValue([
-    { ...threadShell(activeProject.id, 1), hasPendingApprovals: true },
-    { ...threadShell(activeProject.id, 2), remoteWorking: true },
-    threadShell(activeProject.id, 3),
-  ]);
-  stack.defer(() => vi.mocked(useProjects).mockReset());
-  stack.defer(() => vi.mocked(useQuietThreadShells).mockReset());
-  await using screen = await render(
-    <SidebarProvider>
-      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-    </SidebarProvider>,
-  );
-  const sections = screen.container.querySelectorAll("li h2, button[data-project-folder]");
-  expect(sections[0]?.textContent).toContain("Needs you");
-  expect(sections[1]?.textContent).toContain("Working");
-  expect(sections[2]?.textContent).toContain("Atlas");
-});
+it.each([false, true])(
+  "shows attention and working threads first (project folders %s)",
+  async (folders) => {
+    using stack = new DisposableStack();
+    if (folders) selectCardSidebar(stack, true);
+    const activeProject = project("Atlas");
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      { ...threadShell(activeProject.id, 1), hasPendingApprovals: true },
+      { ...threadShell(activeProject.id, 2), remoteWorking: true },
+      threadShell(activeProject.id, 3),
+    ]);
+    stack.defer(() => vi.mocked(useProjects).mockReset());
+    stack.defer(() => vi.mocked(useQuietThreadShells).mockReset());
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const sections = screen.container.querySelectorAll("li h2, button[data-project-folder]");
+    expect(sections[0]?.textContent).toContain("Needs you");
+    expect(sections[1]?.textContent).toContain("Working");
+    if (folders) expect(sections[2]?.textContent).toContain("Atlas");
+    else expect(screen.container.querySelector("[data-project-folder]")).toBeNull();
+  },
+);
 
 it("keeps the title being typed until a folder row can move to Working", async () => {
   using stack = new DisposableStack();
+  selectCardSidebar(stack, true);
   for (const scope of [vi.mocked(readEnvironmentScope), vi.mocked(useEnvironmentScope)]) {
     scope.mockReturnValue(true);
     stack.defer(() => scope.mockRestore());
@@ -1392,6 +1399,16 @@ function overflowingParts(card: HTMLElement) {
 }
 
 describe("sidebar thread card layout", () => {
+  function selectStandardTheme(stack: DisposableStack) {
+    const saved = localStorage.getItem("t3code:theme");
+    localStorage.setItem("t3code:theme", "light");
+    refreshTheme();
+    stack.defer(() => {
+      if (saved === null) localStorage.removeItem("t3code:theme");
+      else localStorage.setItem("t3code:theme", saved);
+      refreshTheme();
+    });
+  }
   const states = ["plain", "long", "linked", "working", "pinned"] as const;
   const RUNNING_TERMINALS = ["term-1"];
   // Heights per thread state, in the order above, including the li's py-0.5.
@@ -1582,6 +1599,7 @@ describe("sidebar thread card layout", () => {
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
     selectCardSidebar(stack);
+    selectStandardTheme(stack);
     const root = document.documentElement;
     const previousFontSize = root.style.fontSize;
     root.style.fontSize = `${16 * scale}px`;
@@ -1782,6 +1800,7 @@ describe("sidebar thread card layout", () => {
   it("shows the running subagents badge on a Working thread with no pending background tasks", async () => {
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
+    selectStandardTheme(stack);
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);

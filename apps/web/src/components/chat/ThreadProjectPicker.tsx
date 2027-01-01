@@ -4,19 +4,17 @@ import {
   isMoveThreadTarget,
   pickableProjectGroups,
 } from "@t3tools/client-runtime/state/project-grouping";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import { FolderIcon } from "lucide-react";
 import { useState } from "react";
 
+import { useMoveThreadToProject } from "../../hooks/useMoveThreadToProject";
 import { useOrderWhileOpen } from "../../hooks/useOrderWhileOpen";
-import { reportProjectFailure, useProjectPin } from "../../hooks/useProjectGroupUpdate";
-import { readProject, useProject } from "../../state/entities";
-import { projectEnvironment } from "../../state/projects";
+import { useProjectPin } from "../../hooks/useProjectGroupUpdate";
+import { useProject } from "../../state/entities";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
 import type { ThreadWorkspaceDialogRequest } from "../../state/threadWorkspace";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { type CommandPaletteActionItem, filterCommandPaletteGroups } from "../CommandPalette.logic";
 import { CommandPaletteContent } from "../CommandPaletteContent";
 import { useEnvironmentLookups, useSortedProjectGroups } from "../CommandPaletteLookups";
@@ -24,7 +22,6 @@ import { buildNewThreadInProjectItems } from "../CommandPaletteProjectItems";
 import { CommandPaletteResults } from "../CommandPaletteResults";
 import { isProjectPinShortcut } from "../ProjectPinButton";
 import { CommandDialog, CommandDialogPopup } from "../ui/command";
-import { toastManager } from "../ui/toast";
 
 /** The command palette's project list, for moving one thread. */
 export function ThreadProjectPicker(props: {
@@ -40,31 +37,9 @@ export function ThreadProjectPicker(props: {
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { environmentLabelById, projectEnvironmentLocationById } = useEnvironmentLookups();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
-  const move = useAtomCommand(projectEnvironment.moveThreadWorkspace, { reportFailure: false });
+  const moveTo = useMoveThreadToProject();
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState<string | null>(null);
-
-  const moveTo = async (projectId: ProjectId | null) => {
-    const result = await move({
-      environmentId: thread.environmentId,
-      input: {
-        threadId: thread.threadId,
-        target: projectId === null ? { type: "scratch" } : { type: "project", projectId },
-      },
-    });
-    if (result._tag === "Failure") {
-      reportProjectFailure(gt`Could not change the workspace.`, result, m);
-      return;
-    }
-    toastManager.add({
-      type: "success",
-      title: gt`Thread moved`,
-      description:
-        projectId === null
-          ? gt`No project`
-          : readProject(scopeProjectRef(thread.environmentId, projectId))?.title,
-    });
-  };
 
   const groups = pickableProjectGroups(useSortedProjectGroups(environmentLabelById));
   const projectGroupByTargetKey = new Map(
@@ -99,8 +74,10 @@ export function ThreadProjectPicker(props: {
           }
         : null;
     },
-    runProject: (project) => moveTo(project.id),
-    noProject: current?.isScratch ? null : { title: gt`No project`, run: () => moveTo(null) },
+    runProject: (project) => moveTo(thread, project.id),
+    noProject: current?.isScratch
+      ? null
+      : { title: gt`No project`, run: () => moveTo(thread, null) },
   });
   // Enter confirms a drop, so the project it landed on leads.
   const droppedOnFirst = (item: CommandPaletteActionItem) =>

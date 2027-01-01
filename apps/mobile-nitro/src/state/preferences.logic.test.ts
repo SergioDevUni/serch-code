@@ -11,7 +11,11 @@ import {
 
 describe("decodePreferences", () => {
   it("defaults a missing or unreadable file", () => {
-    expect(decodePreferences(undefined).serchPrioritySidebar).toBe(false);
+    expect(decodePreferences(undefined)).toMatchObject({
+      theme: "dark",
+      darkThemeId: "serch-horizon-planet",
+      serchPrioritySidebar: false,
+    });
     expect(
       decodePreferences('{"collapsedPrioritySections":["working","working","invalid",null]}')
         .collapsedPrioritySections,
@@ -45,6 +49,8 @@ describe("decodePreferences", () => {
     ).toEqual({
       ...DEFAULT_PREFERENCES,
       theme: "dark",
+      lightThemeId: "t3-code",
+      darkThemeId: "t3-code",
       followUpBehavior: "steer",
       projectGroupingMode: "separate",
       toolCallVisibility: "zen",

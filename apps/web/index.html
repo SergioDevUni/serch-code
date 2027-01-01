@@ -51,7 +51,23 @@
         };
         // Keep this small boot-time copy in sync with the built-in palettes so
         // the selected theme is visible before the app has mounted.
+        const horizon = {
+          light: {
+            background: "#fafafb",
+            foreground: "#1b1c1f",
+            accent: "#1d1e21",
+            chrome: "#f3f3f5",
+          },
+          dark: {
+            background: "#0c0d0f",
+            foreground: "#f0f0f1",
+            accent: "#e1e2e4",
+            chrome: "#08090a",
+          },
+        };
         const BUILT_IN_THEME_PALETTES = {
+          "serch-horizon": horizon,
+          "serch-horizon-planet": horizon,
           "t3-chat": {
             light: {
               background: "oklch(0.982446 0.010114 325.653)",
@@ -133,6 +149,8 @@
           "system",
           "light",
           "dark",
+          "serch-horizon",
+          "serch-horizon-planet",
           "t3-chat",
           "grove",
           "ocean",
@@ -219,7 +237,15 @@
         };
 
         try {
-          const storedTheme = window.localStorage.getItem("t3code:theme");
+          const savedTheme = window.localStorage.getItem("t3code:theme");
+          const fresh =
+            savedTheme === null &&
+            [
+              THEME_HALVES_STORAGE_KEY,
+              THEME_FOLLOW_SYSTEM_STORAGE_KEY,
+              THEME_APPEARANCE_MODE_STORAGE_KEY,
+            ].every((key) => window.localStorage.getItem(key) === null);
+          const storedTheme = savedTheme ?? (fresh ? "serch-horizon-planet" : "system");
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const LEGACY_THEME_IDS = {
             "t3-chat-dark": "t3-chat",
@@ -229,8 +255,7 @@
             "t3-iris": "iris",
           };
           const isLegacyT3ChatDark = storedTheme === "t3-chat-dark";
-          const themeId =
-            storedTheme === null ? "" : (LEGACY_THEME_IDS[storedTheme] ?? storedTheme);
+          const themeId = LEGACY_THEME_IDS[storedTheme] ?? storedTheme;
           const legacyMode = isLegacyT3ChatDark ? "dark" : null;
           const builtInModes = BUILT_IN_THEME_MODES[themeId] ?? null;
           const customTheme = builtInModes ? null : findCustomTheme(themeId);
@@ -255,7 +280,11 @@
           );
           const storedFollowSystem = window.localStorage.getItem(THEME_FOLLOW_SYSTEM_STORAGE_KEY);
           const preferenceMode =
-            theme === "light" || theme === "dark" ? theme : (legacyMode ?? baseAppearance);
+            theme === "light" || theme === "dark"
+              ? theme
+              : fresh
+                ? "dark"
+                : (legacyMode ?? baseAppearance);
           const appearanceMode = isThemePreferenceMode(storedAppearanceMode)
             ? storedAppearanceMode
             : storedFollowSystem === "true"

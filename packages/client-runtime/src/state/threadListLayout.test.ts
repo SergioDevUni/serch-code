@@ -135,6 +135,42 @@ it("counts a settled plan on an idle runtime and clears dated attention after a 
 });
 
 describe("buildThreadListItems", () => {
+  it("lifts only the requesting or working chat and restores its group after completion", () => {
+    const group = { id: "release", name: "Release" };
+    const base = {
+      ...active!,
+      group,
+      runtime: null,
+      latestRun: null,
+      hasPendingApprovals: false,
+      hasPendingUserInput: false,
+      pendingGuestMessageCount: 0,
+      pendingSubagentRequest: null,
+      remoteWorking: false,
+    };
+    const sibling = { ...base, id: ThreadId.make("sibling") };
+    const layout = (hasPendingApprovals: boolean, remoteWorking: boolean) =>
+      buildThreadListItems({
+        threads: [sibling, { ...base, hasPendingApprovals, remoteWorking }],
+        now: NOW,
+        environmentId: null,
+        searchQuery: "",
+        workingShelfEnabled: true,
+        serchFlatSidebar: true,
+      });
+    const original = layout(false, false);
+    for (const [current, section] of [
+      [layout(true, true), "needsYou"],
+      [layout(false, true), "working"],
+    ] as const) {
+      expect(current.priorityHeaders).toEqual([{ section, count: 1, index: 0, collapsed: false }]);
+      expect(current.items.map((row) => row.thread.id)).toEqual([base.id, sibling.id]);
+      expect(current.items[0]?.outline).toBeUndefined();
+      expect(current.groupHeadings).toHaveLength(1);
+      expect(current.groupHeadings?.[0]?.index).toBe(1);
+    }
+    expect(layout(false, false)).toEqual(original);
+  });
   it("promotes a pinned group once, counts only its request and replaces a collapsed Working shelf", () => {
     const base = {
       ...active!,
