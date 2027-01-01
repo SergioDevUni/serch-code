@@ -3068,9 +3068,9 @@ code {
   outline: 1px dashed var(--border);
   outline-offset: -1px;
 }
-ul:has(> [data-moving-thread="group"]) > li {
+ul:has(> [data-moving-thread]) > li {
+  --sidebar-shift: 0px !important;
   transform: none !important;
-  translate: none !important;
   transition: none !important;
 }
 [data-move-destination],
