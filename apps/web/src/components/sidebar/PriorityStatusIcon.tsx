@@ -15,16 +15,15 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { cn } from "~/lib/utils";
-import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 
 function WorkingWaveform() {
   return (
-    <span ref={observeVisibleAnimation} className="flex size-full justify-center gap-px">
-      {[-900, -600, -300, 0].map((delay) => (
+    <span className="flex size-full items-center justify-center gap-px">
+      {[0.45, 1, 0.72, 0.55].map((height) => (
         <span
-          key={delay}
+          key={height}
           className="w-0.75 rounded-full bg-current"
-          style={{ animationDelay: `${delay}ms` }}
+          style={{ height: `${height * 100}%` }}
         />
       ))}
     </span>
@@ -53,7 +52,7 @@ const cues = {
   input: { transform: ["none", "rotate(-16deg)", "none"] },
   action: lift,
   request: { transform: ["translateX(3px)", "none"] },
-  working: null,
+  working: { transform: ["scaleY(.5)", "scaleY(1.15)", "none"] },
   preparing: { transform: ["rotate(-90deg)", "none"] },
   waiting: { transform: ["rotate(-180deg)", "none"] },
   done: { transform: ["scale(.7)", "scale(1.13)", "none"] },

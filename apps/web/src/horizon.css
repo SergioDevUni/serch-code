@@ -107,15 +107,6 @@
 [data-priority-icon="working"] {
   color: light-dark(#007693, #5cdbf6);
 }
-[data-priority-icon="working"] > span > span {
-  animation: priority-wave 1.2s ease-in-out infinite;
-  animation-play-state: var(--visible-animation-state, paused);
-}
-@keyframes priority-wave {
-  50% {
-    transform: scaleY(0.25);
-  }
-}
 [data-priority-row="attention"][data-priority-status="approval"][data-testid="sidebar-row-outline"] {
   box-shadow: inset 3px 0 var(--warning-foreground);
   background-image: linear-gradient(
