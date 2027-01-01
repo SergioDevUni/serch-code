@@ -3061,6 +3061,21 @@ code {
 [data-sidebar-lift] * {
   pointer-events: none !important;
 }
+[data-moving-thread] {
+  opacity: 0.4;
+  transform: none !important;
+  pointer-events: none;
+  outline: 1px dashed var(--border);
+  outline-offset: -1px;
+}
+[data-moving-thread="group"]:not([data-sidebar-lift]) {
+  opacity: 0;
+}
+[data-move-destination] {
+  outline: 1px solid var(--move-accent);
+  outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--move-accent) 14%, var(--sidebar));
+}
 [data-lift-chip] {
   opacity: 0;
 }

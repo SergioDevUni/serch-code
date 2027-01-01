@@ -164,6 +164,11 @@ import {
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useMoveThreadToProject } from "../hooks/useMoveThreadToProject";
+import {
+  SidebarMoveTargets,
+  type SidebarMoveTargetsHandle,
+  useSidebarGroupMove,
+} from "./sidebar/SidebarMoveTargets";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
@@ -1335,10 +1340,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     /** The group the dragged thread would join or stay in. */
     readonly targetGroup: string | null;
     readonly touchLift: boolean;
+    readonly singleThread: boolean;
     readonly contextDrag: boolean;
     /** How far drop hints and a row turning into a card can reach past the list end. */
     readonly reach: number;
   } | null>(null);
+  const moveTargets = useRef<SidebarMoveTargetsHandle>(null);
+  const groupMove = useSidebarGroupMove();
   const liftRef = useRef<ReturnType<typeof liftSidebarRows>>(null);
   const dragSensorRef = useRef<SidebarPointerSensor | null>(null);
   const contextDragKeyRef = useRef<string | null>(null);
@@ -2387,8 +2395,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const moveThreadContextDrag = (point: { x: number; y: number }) => {
     const lift = liftRef.current;
-    if (lift) {
-      const { chip } = lift.move(point);
+    const lifted = lift?.move(point);
+    const destination = moveTargets.current?.resolve(point, false);
+    if (destination) {
+      if (!lift && destination === "project") {
+        setDragState((current) =>
+          current && !current.contextDrag ? { ...current, contextDrag: true } : current,
+        );
+        restoreDragScroll();
+      }
+      showFolderMoveTarget(null);
+      endThreadContextDrag();
+      return true;
+    }
+    if (lift && lifted) {
+      const { chip } = lifted;
       if (chip) {
         const members = groupDragThreads(lift.key);
         moveThreadContextDragGhost(point, {
@@ -2674,6 +2695,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       activeKey,
       activeSection,
       touchLift: liftRef.current?.touch === true,
+      singleThread: !draggedGroup && contextDragThreads().length === 1,
       targetSection: activeSection,
       targetGroup: outlines.get(activeKey)?.group.id ?? null,
       contextDrag: false,
@@ -3169,7 +3191,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
       }
       if (group) {
-        await run(
+        const updated = await run(
           setThreadGroup({
             environmentId: activeThread.environmentId,
             input: {
@@ -3180,6 +3202,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }),
           gt`Failed to update the thread group`,
         );
+        if (updated) groupMove.moved(activeThread, group.to);
       }
     })();
   };
@@ -3349,7 +3372,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           folderProjection?.parents.get(thread) === over.dataset.projectFolder &&
           readEnvironmentThreadGroupsEnabled(thread.environmentId)
         )
-          void setThreadGroups(ungrouped([thread]));
+          void groupMove.move(thread, null);
         return;
       }
       const id = over?.dataset.sidebarRow;
@@ -3362,7 +3385,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         readEnvironmentThreadGroupsEnabled(thread.environmentId) &&
         destination.section === sectionByThreadKey.get(key)
       ) {
-        void setThreadGroups([{ thread, group: destination.group }]);
+        void groupMove.move(thread, destination.group);
         return;
       }
       if (outline && destination?.group.id === outline.group.id) return;
@@ -3370,6 +3393,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
+    if (moveTargets.current?.resolve(point, true)) return true;
     if (liftRef.current) {
       dropLift(liftRef.current, point);
       return true;
@@ -4151,6 +4175,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+  const movingThread =
+    dragState?.singleThread && !isSearchingThreads
+      ? threadByKey.get(dragState.activeKey)
+      : undefined;
   return (
     <SidebarFolderDrop>
       {badgeHost && attentionCount > 0
@@ -4190,6 +4218,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               if (showRecentSearches) clearSearchHighlight();
             }}
           >
+            {movingThread && dragState && (
+              <SidebarMoveTargets
+                ref={moveTargets}
+                sourceKey={dragState.activeKey}
+                thread={movingThread}
+                projects={projects}
+                groupForRow={(id) => {
+                  const destination = groupOutlines.get(id);
+                  return destination?.section === dragState.activeSection
+                    ? destination.group
+                    : undefined;
+                }}
+                onGroup={(group) => {
+                  if (checkThreadOperations([movingThread], undefined, messages))
+                    void groupMove.move(movingThread, group);
+                }}
+              />
+            )}
             <SidebarThreadHeader
               hasProjects={projects.length > 0 || excludedIds.length > 0}
               projectScope={
