@@ -1,56 +1,74 @@
-<img src="assets/serch/mark.svg" width="72" alt="Serch Code" />
-
-# Serch Code
-
-[![Latest stable T3 Code release](https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/stable.svg)](https://github.com/pingdotgg/t3code/releases/latest)
-[![Latest Serch Code release](https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/windows.svg)](https://github.com/SergioDevUni/serch-code/releases/latest)
-[![Stable release sync status](https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/sync.svg)](https://github.com/SergioDevUni/serch-code/releases/latest)
-[![Automatic Windows updates](https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/updates.svg)](https://github.com/SergioDevUni/serch-code/actions/workflows/serch-windows.yml)
-
-**[Download Serch Code for Windows x64](https://github.com/SergioDevUni/serch-code/releases/latest)**
-
-Serch Code checks for **stable T3 Code releases** every six hours. GitHub’s “commits behind” count includes unreleased development work. The **Stable sync** badge shows whether the published Windows build includes the latest stable T3 Code release.
-
-SergioDevUni maintains Serch Code as an independent, unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code). Serch Code has no affiliation with or endorsement from T3 Tools.
-
-[Release history](https://github.com/SergioDevUni/serch-code/releases) · [Build status](https://github.com/SergioDevUni/serch-code/actions/workflows/serch-windows.yml) · [Fork maintenance](docs/operations/fork-updates.md)
-
-Serch Code adds a configurable Antigravity planner and executor, session token and cache statistics, and a DeepSeek icon for local DSH providers.
-
-Install the Windows build from this repository once. Subsequent releases appear in the sidebar’s **Update** menu. The installer is unsigned. The official desktop updater cannot switch an existing installation to Serch Code.
-
-Serch Code starts fresh. To copy an existing default Windows profile, close both apps and their servers, then choose **Serch Code - Import T3 Code data** from Start. Read the [import and backup notes](docs/operations/fork-updates.md#optional-local-import) first.
-
-For development, follow [the development guide](docs/operations/00_development.md) from the `custom` branch. The `main` branch mirrors upstream.
-
-Source code is available under the [MIT license](LICENSE). Upstream [trademarks and branding](TRADEMARK.md) remain the property of their respective owners.
-
-<details>
-<summary>Original T3 Code documentation and downloads (upstream project)</summary>
-
 <p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
+  <img src="assets/serch/mark.svg" width="80" height="80" alt="" />
 </p>
 
-<h1 align="center">T3 Code</h1>
-
-<p align="center">The open-source control plane for coding agents.</p>
+<h1 align="center">Serch Code</h1>
 
 <p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
+  <strong>A Windows workspace for coding agents</strong><br />
+  Group chats by project, see which agents need you, and review their changes in one place.
+</p>
+
+<p align="center">
+  <a href="https://github.com/SergioDevUni/serch-code/releases/latest"><strong>Download for Windows x64</strong></a>
+  · <a href="#first-run">First run</a>
+  · <a href="https://github.com/SergioDevUni/serch-code/releases">Release notes</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/SergioDevUni/serch-code/releases/latest"><img src="https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/windows.svg" alt="Latest Serch Code release" /></a>
+  <a href="https://github.com/pingdotgg/t3code/releases/latest"><img src="https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/stable.svg" alt="Latest stable T3 Code release" /></a>
+  <a href="https://github.com/SergioDevUni/serch-code/releases/latest"><img src="https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/sync.svg" alt="Stable release sync status" /></a>
+  <a href="https://github.com/SergioDevUni/serch-code/actions/workflows/serch-windows.yml"><img src="https://raw.githubusercontent.com/SergioDevUni/serch-code/release-status/updates.svg" alt="Windows release workflow" /></a>
+</p>
+
+[SergioDevUni](https://github.com/SergioDevUni) maintains Serch Code as an independent, unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code). T3 Tools, Inc. has no affiliation with Serch Code and does not endorse it.
+
+## Keep track of parallel work
+
+Say Codex is running tests, Claude Code needs approval for a command, and you’re reviewing a third chat. **Needs you** brings the approval to the top of the sidebar. **Working** keeps the test run in view. The rest of your chats stay in their project folders.
+
+- **Group related chats.** Right-click a conversation and choose **Add to group…** under **Organize** if shown. Give the group an icon and color so you can spot related threads across projects.
+- **Give an agent precise context.** Drag a conversation from the sidebar into a draft to reference it. Open an image in chat and select the area you want to comment on.
+- **Check limits before choosing a model.** Preview subscription limits in the model picker or Usage panel when your provider reports them. Open thread details for session token and cache usage.
+- **Split planning and execution.** In Antigravity, choose a model and effort level for the planner and executor separately.
+- **Review the work.** Give a thread its own Git worktree, inspect the diff, then commit and push from the workspace.
+
+## First run
+
+1. Open the [latest Windows release](https://github.com/SergioDevUni/serch-code/releases/latest) and download the **Serch-Code-…-x64.exe** installer under **Assets**. The installer is unsigned.
+2. Launch **Serch Code** and connect an agent from the welcome screen or **Settings → Providers**. Use your existing account or API key. See [provider setup](docs/user/install.md#providers) for Codex, Claude Code, Antigravity, OpenCode, and other agents.
+3. Open a project folder and start a conversation. When a new Serch Code version is available, use **Update** in the sidebar.
+
+> **Coming from T3 Code?** Serch Code starts with a separate profile. To copy your existing Windows data, close both apps and their servers, then open **Serch Code - Import T3 Code data** from the Start menu. Import replaces your Serch Code profile and saves a backup. Read the [import and restore instructions](docs/operations/fork-updates.md#optional-local-import) first.
+
+## Make it yours
+
+| In Settings           | What you can change                                                                                                                 |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **General → Sidebar** | **Project folders** and **Needs you & Working above** are on by default. Turn off folders to switch to the **Priority sidebar**.    |
+| **Labs**              | Turn **Thread groups** on or off for the selected server. **Group color background** tints rows on this device. Both start enabled. |
+| **Appearance**        | Choose **Horizon** or **Horizon Planet**, set the appearance to **Dark** or **Light**, and adjust the **Flat workspace frame**.     |
+
+## Releases and development
+
+The [Windows workflow](https://github.com/SergioDevUni/serch-code/actions/workflows/serch-windows.yml) checks for stable upstream releases every six hours. The [compatibility check](https://github.com/SergioDevUni/serch-code/actions/workflows/serch-compatibility.yml) tests the fork against upstream development separately. A green compatibility check can include changes that haven’t shipped yet.
+
+Develop on `custom`. The `main` branch mirrors upstream. Start with the [development guide](docs/operations/00_development.md) or read [how releases work](docs/operations/fork-updates.md).
+
+[Permission modes](docs/user/permission-modes.md) · [Source control](docs/user/source-control.md) · [Remote access](docs/user/remote-access.md) · [MIT license](LICENSE) · [Trademark policy](TRADEMARK.md)
+
+<details>
+<summary>Upstream reference · T3 Code documentation and downloads</summary>
+
+The links below belong to the original T3 Code project. For Serch Code, use the [Windows release above](https://github.com/SergioDevUni/serch-code/releases/latest).
+
+<p align="center">
   <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
   <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
   <a href="https://app.t3.codes">Web</a> ·
   <a href="./docs/README.md">Docs</a> ·
   <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
-</p>
-
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
 </p>
 
 T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
