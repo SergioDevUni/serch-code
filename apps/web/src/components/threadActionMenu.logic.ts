@@ -159,6 +159,7 @@ export type SidebarThreadMenuState = Omit<
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
+  readonly touch?: boolean;
 };
 
 /**
@@ -498,13 +499,15 @@ export function buildSidebarThreadMenuItems(
             },
           ]
         : []),
-      ...submenuOrSingle(
-        {
-          id: "organize",
-          label: resolve(msg({ context: "submenu, organize the thread" })`Organize`),
-        },
-        organize,
-      ),
+      ...(state.touch
+        ? organize
+        : submenuOrSingle(
+            {
+              id: "organize",
+              label: resolve(msg({ context: "submenu, organize the thread" })`Organize`),
+            },
+            organize,
+          )),
     ],
     [
       ...(state.canPopout

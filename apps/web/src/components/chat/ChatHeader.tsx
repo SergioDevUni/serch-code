@@ -192,6 +192,7 @@ export const ChatHeader = memo(function ChatHeader({
   }, [
     // Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
     activeProjectName,
+    threadGroup?.name,
     activeThreadTitle,
     originTitle,
     interfaceFont,
@@ -327,6 +328,7 @@ export const ChatHeader = memo(function ChatHeader({
       ref={breadcrumbContainerRef}
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
+        threadGroup && "@container/thread-header",
         rightPanelOpen ? "pr-10" : "pr-24",
       )}
       onContextMenu={handleHeaderContextMenu}
@@ -334,6 +336,11 @@ export const ChatHeader = memo(function ChatHeader({
       <WorkspaceBreadcrumb
         ariaLabel={gt`Thread breadcrumb`}
         className="flex-1 overflow-clip [overflow-clip-margin:2px]"
+        listClassName={
+          threadGroup
+            ? "@max-sm/thread-header:grid @max-sm/thread-header:grid-cols-[fit-content(50%)_auto_minmax(0,1fr)] @max-sm/thread-header:gap-x-1.5 @max-sm/thread-header:gap-y-0 @max-sm/thread-header:text-xs"
+            : undefined
+        }
       >
         {activeProject ? (
           <>
@@ -377,17 +384,24 @@ export const ChatHeader = memo(function ChatHeader({
         ) : null}
         {threadGroup ? (
           <>
-            <WorkspaceBreadcrumbItem>
-              <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground">
+            <WorkspaceBreadcrumbItem
+              className={cn("shrink", !activeProject && "@max-sm/thread-header:col-span-full")}
+            >
+              <SharedTooltipTrigger
+                label={threadGroup.name}
+                render={
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground" />
+                }
+              >
                 <ThreadGroupIcon
                   icon={threadGroup.icon}
                   colorKey={groupColorKey(activeThreadEnvironmentId, threadGroup.id)}
                   className="size-3.5 shrink-0"
                 />
                 <WorkspaceBreadcrumbText>{threadGroup.name}</WorkspaceBreadcrumbText>
-              </span>
+              </SharedTooltipTrigger>
             </WorkspaceBreadcrumbItem>
-            <WorkspaceBreadcrumbSeparator>
+            <WorkspaceBreadcrumbSeparator className="@max-sm/thread-header:hidden">
               <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
             </WorkspaceBreadcrumbSeparator>
           </>
@@ -427,7 +441,13 @@ export const ChatHeader = memo(function ChatHeader({
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
-        <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
+        <WorkspaceBreadcrumbItem
+          current
+          className={cn(
+            "min-w-10 flex-1 @max-sm/thread-header:text-sm",
+            originTitle === null && "@max-sm/thread-header:col-span-full",
+          )}
+        >
           {renamingTitle !== null ? (
             <input
               autoFocus

@@ -3519,7 +3519,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ? buildGroupMenuItems(
                     {
                       grouped: selectedThreads.some((thread) => thread.group),
-                      groups,
+                      groups: window.matchMedia("(pointer: coarse)").matches ? [] : groups,
                       disabled: !canOperateThreads(selectedThreads),
                     },
                     messages,
@@ -3756,6 +3756,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const api = readLocalApi();
         if (!api) return;
         const threadKey = scopedThreadKey(threadRef);
+        const touch = window.matchMedia("(pointer: coarse)").matches;
         const selectionState = useThreadSelectionStore.getState();
         // Search results are not selectable rows, so they always act on their own thread.
         if (
@@ -3821,7 +3822,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 // With Labs off, an open window still offers its way back.
                 canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
                 isPoppedOut: wasPoppedOut,
-                ...(threadKey === routeThreadKey
+                touch,
+                ...(!touch && threadKey === routeThreadKey
                   ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
                   : {}),
                 supports: {

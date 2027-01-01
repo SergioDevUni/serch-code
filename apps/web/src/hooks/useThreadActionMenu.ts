@@ -133,7 +133,7 @@ export function useThreadActionMenu(input: {
   });
 
   /** The thread's menu as of now, and a runner for its actions. Null until the thread loads. */
-  const readMenu = (shortcutLabel?: ThreadActionMenuState["shortcutLabel"]) => {
+  const readMenu = (surface: "palette" | "menu" = "palette") => {
     if (threadRef === null) return null;
     const thread = readThreadShell(threadRef);
     if (!thread) return null;
@@ -160,7 +160,7 @@ export function useThreadActionMenu(input: {
         canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
         isPoppedOut: wasPoppedOut,
         canRename: onStartRename !== undefined,
-        ...(groups ? { grouped: !!thread.group, groups } : {}),
+        ...(groups ? { grouped: !!thread.group, groups: surface === "palette" ? groups : [] } : {}),
         branch: thread.branch ?? null,
         isPinned: thread.pinnedAt != null,
         isSettled: supports.settlement && thread.settledOverride === "settled",
@@ -178,7 +178,9 @@ export function useThreadActionMenu(input: {
         canContinueElsewhere:
           threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
         canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-        ...(shortcutLabel ? { shortcutLabel } : {}),
+        ...(surface === "menu" && shortcutLabel && !window.matchMedia("(pointer: coarse)").matches
+          ? { shortcutLabel }
+          : {}),
       },
       m,
     );
@@ -459,7 +461,7 @@ export function useThreadActionMenu(input: {
     void (async () => {
       const api = readLocalApi();
       if (!api || threadRef === null) return;
-      const menu = readMenu(shortcutLabel);
+      const menu = readMenu("menu");
       if (!menu) {
         failureToast(
           m(msg("Thread actions unavailable")),

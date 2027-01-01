@@ -414,7 +414,8 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
       </Dialog>
     );
   }
-  const title = removing ? gt`Ungroup threads` : gt`Add to group`;
+  const moving = request.threads.some((thread) => thread.group);
+  const title = removing ? gt`Ungroup threads` : moving ? gt`Move to group` : gt`Add to group`;
   const submit = () => {
     if (busy) return;
     if (removing) return void apply(null);
@@ -453,7 +454,7 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
               <Input
                 aria-label={gt`Group name`}
                 autoFocus
-                placeholder={gt`Group name`}
+                placeholder={groups.length ? gt`Search groups…` : gt`Group name`}
                 value={name}
                 maxLength={80}
                 onChange={(event) => setName(event.target.value)}
@@ -472,7 +473,7 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
                       type="button"
                       disabled={busy}
                       onClick={() => void apply(g)}
-                      className="flex h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent"
+                      className="flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent pointer-coarse:h-11"
                     >
                       <ThreadGroupIcon
                         colorKey={
@@ -481,7 +482,7 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
                             : undefined
                         }
                         icon={g.icon}
-                        className="size-4 shrink-0 text-muted-foreground"
+                        className="size-4 shrink-0 [&_svg]:text-inherit!"
                       />
                       <span className="truncate" dir={textDirection(g.name)}>
                         {g.name}
@@ -496,7 +497,7 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
               <T>Cancel</T>
             </Button>
             <Button type="submit" disabled={busy || (!removing && groupName === null)}>
-              {removing ? title : namedGroup ? gt`Add to group` : gt`Create group`}
+              {removing || namedGroup ? title : gt`Create group`}
             </Button>
           </DialogFooter>
         </form>

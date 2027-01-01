@@ -85,6 +85,25 @@ describe("buildThreadActionMenuItems", () => {
 });
 
 describe("buildSidebarThreadMenuItems", () => {
+  it("keeps touch organization actions directly reachable and respects permissions", () => {
+    for (const canOperate of [true, false]) {
+      const items = buildSidebarThreadMenuItems({
+        ...baseState,
+        confirmsDelete: true,
+        grouped: true,
+        canMoveWorkspace: true,
+        touch: true,
+        canOperate,
+      });
+      expect(items.some((item) => item.id === "organize")).toBe(false);
+      for (const id of ["group", "ungroup", "move-workspace"]) {
+        const action = items.find((item) => item.id === id);
+        expect(action).toBeDefined();
+        expect(!!action?.disabled).toBe(!canOperate);
+      }
+    }
+  });
+
   it.each([false, true])("gates transcript copying in both menus (available: %s)", (available) => {
     const state = { ...baseState, canCopyTranscriptPath: available, confirmsDelete: true };
     for (const menu of [buildSidebarThreadMenuItems(state), buildThreadActionMenuItems(state)]) {

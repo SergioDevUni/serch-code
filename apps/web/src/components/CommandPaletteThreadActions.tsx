@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import {
@@ -27,6 +28,9 @@ import {
 } from "lucide-react";
 
 import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
+import { groupColorKey } from "../localCustomColors";
+import { environmentThreadShells } from "../state/threads";
+import { ThreadGroupIcon } from "./ProjectFavicon";
 import {
   ADDON_ICON_CLASS,
   ITEM_ICON_CLASS,
@@ -76,19 +80,33 @@ export function useCommandPaletteThreadActions(input: {
   readonly projectCwd: string | null;
 }): Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> {
   const { readMenu } = useThreadActionMenu({ ...input, canShareWithGuest: false });
+  const groups = useAtomValue(environmentThreadShells.listedThreadGroupsAtom);
   const menu = readMenu();
   if (!menu) return [];
+  const groupIcons = new Map(groups.map((group) => [group.id, group] as const));
 
   const toPaletteItem = (
     item: ContextMenuItem<ThreadActionMenuId>,
   ): CommandPaletteActionItem | CommandPaletteSubmenuItem | null => {
     if (SKIPPED.has(item.id)) return null;
     const Icon = item.icon ? ICONS[item.icon] : undefined;
+    const group = item.id.startsWith("group:")
+      ? groupIcons.get(item.id.slice("group:".length))
+      : undefined;
     const shared = {
       value: `thread-action:${item.id}`,
       searchTerms: [...(SEARCH_TERMS[item.id] ?? [])],
       title: item.label,
-      icon: Icon ? <Icon className={ITEM_ICON_CLASS} /> : null,
+      icon:
+        group && input.threadRef ? (
+          <ThreadGroupIcon
+            icon={group.icon}
+            colorKey={groupColorKey(input.threadRef.environmentId, group.id)}
+            className="size-4 shrink-0 [&_svg]:text-inherit!"
+          />
+        ) : Icon ? (
+          <Icon className={ITEM_ICON_CLASS} />
+        ) : null,
       ...(item.detail ? { description: item.detail } : {}),
       ...(item.disabled ? { disabled: true } : {}),
     };

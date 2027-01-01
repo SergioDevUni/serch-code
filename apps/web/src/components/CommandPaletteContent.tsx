@@ -4,6 +4,7 @@ import { type ComponentProps, type ReactNode, type RefObject, useRef } from "rea
 
 import { Command, CommandFooter, CommandInput, CommandPanel } from "./ui/command";
 import { Kbd, KbdGroup } from "./ui/kbd";
+import { cn } from "../lib/utils";
 
 /**
  * Keeps typing out of the composer behind the modal: a view that replaces another
@@ -96,8 +97,13 @@ export function CommandPaletteContent({
         >
           {children}
         </CommandPanel>
-        <CommandFooter className="max-sm:flex-col max-sm:items-start">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <CommandFooter
+          className={cn(
+            "max-sm:flex-col max-sm:items-start",
+            !footerTrailing && "pointer-coarse:hidden",
+          )}
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 pointer-coarse:hidden">
             <KbdGroup>
               <Kbd>
                 <ArrowUpIcon />
