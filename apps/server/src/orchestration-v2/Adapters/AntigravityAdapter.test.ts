@@ -852,17 +852,15 @@ describe("Antigravity Orchestrator", () => {
           onPrompt: Effect.fnUntraced(function* (_, __, ctrl) {
             const index = ctrl.prompts().length;
             const blank = index === 1 || index === 3;
-            if (blank) {
-              // Planner step 20, text field 1, containing two spaces.
-              yield* profile.appendStep(
-                15,
-                3,
-                Buffer.from([0xa2, 0x01, 0x04, 0x0a, 0x02, 0x20, 0x20]),
-              );
-            } else {
-              yield* profile.writePlannerStep(index);
-            }
-            yield* ctrl.emitSessionUpdate(u.msg(blank ? "  " : "Recovered reply."));
+            const reply = blank ? "  " : "Recovered reply.";
+            // Keep every step in the same log schema. Planner field 20 contains text field 1.
+            const text = Buffer.from(reply);
+            yield* profile.appendStep(
+              15,
+              3,
+              Buffer.concat([Buffer.from([0xa2, 0x01, text.length + 2, 0x0a, text.length]), text]),
+            );
+            yield* ctrl.emitSessionUpdate(u.msg(reply));
             yield* ctrl.emitSessionUpdate(AGY_USAGE);
             return END_TURN;
           }),

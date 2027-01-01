@@ -5,7 +5,14 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { Browser, BrowserContext, BrowserType, CDPSession, Page } from "playwright-core";
+import type {
+  Browser,
+  BrowserContext,
+  BrowserType,
+  CDPSession,
+  ConsoleMessage,
+  Page,
+} from "playwright-core";
 
 import { rawAsset } from "../rawAsset.ts";
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
@@ -66,22 +73,44 @@ const consoleListenersFor = (context: ConsoleContext, event: string) => {
 
 // A public console subscription gives every argument a dispatcher owned by the page, even
 // after its frame detaches. Observe the same messages before Playwright serializes handles.
-export const observePageConsole = (page: Page, receive: ConsoleListener) => {
-  if (page.isClosed()) return;
+const observeInProcessConsole = (page: Page, receive: ConsoleListener) => {
   const impl = implOf<{ readonly browserContext?: ConsoleContext }>(page);
   const context = impl?.browserContext;
   const event = context?.constructor.Events?.Console;
-  if (!impl || !context || !event || typeof context.on !== "function") {
-    page.on("console", (message) =>
-      receive(message.type(), message.text(), message.args().length > 0),
-    );
-    return;
-  }
+  if (!impl || !context || !event || typeof context.on !== "function") return false;
 
   const listeners = consoleListenersFor(context, event);
   listeners.set(impl, receive);
   page.once("close", () => listeners.delete(impl));
+  return true;
 };
+
+// Upstream replays buffered diagnostics during tab setup and installs a pair of live listeners.
+// Only replace the console subscription from that pair. Other observers belong to the host.
+export function beginPageDiagnostics(page: Page) {
+  const emitter = page as Page & {
+    listeners(event: "console"): Array<(message: ConsoleMessage) => void>;
+    listeners(event: "pageerror"): Array<(error: Error) => void>;
+  };
+  const consoleBefore = new Set(emitter.listeners("console"));
+  const errorsBefore = new Set(emitter.listeners("pageerror"));
+  return (receive: ConsoleListener, onError: (error: Error) => void) => {
+    if (page.isClosed()) return;
+    const consoles = emitter.listeners("console").filter((handler) => !consoleBefore.has(handler));
+    const errors = emitter.listeners("pageerror").filter((handler) => !errorsBefore.has(handler));
+    const inProcess = observeInProcessConsole(page, receive);
+    if (consoles.length === 1 && errors.length === 1) {
+      if (inProcess) page.off("console", consoles[0]!);
+      return;
+    }
+    page.on("pageerror", onError);
+    if (!inProcess) {
+      page.on("console", (message) =>
+        receive(message.type(), message.text(), message.args().length > 0),
+      );
+    }
+  };
+}
 
 interface NetworkRequest {
   url(): string;

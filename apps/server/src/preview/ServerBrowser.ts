@@ -95,7 +95,7 @@ import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import {
   grantPreviewPermissions,
-  observePageConsole,
+  beginPageDiagnostics,
   observePageNetwork,
   type PageNetworkObserver,
   pagePainting,
@@ -1402,22 +1402,6 @@ const make = Effect.gen(function* () {
       working: 0,
       caughtUp: Promise.resolve(),
     };
-    observePageConsole(page, (level, text, hasArgs) => {
-      pushBounded(tab.consoleEntries, {
-        level,
-        text: ServerBrowserPage.consoleText(text, hasArgs).slice(0, 2_000),
-        timestamp: new Date().toISOString(),
-      });
-    });
-    // Playwright reports what a page throws and never catches here, not as a console message.
-    page.on("pageerror", (error) => {
-      pushBounded(tab.consoleEntries, {
-        level: "error",
-        text: `Uncaught ${String(error)}`.slice(0, 2_000),
-        timestamp: new Date().toISOString(),
-        source: "exception",
-      });
-    });
     if (!desktop)
       cdp.on("Fetch.authRequired", (event) =>
         requestAuth(tab, event.requestId, event.authChallenge),
@@ -1431,6 +1415,7 @@ const make = Effect.gen(function* () {
     cdp.on("Runtime.bindingCalled", ({ name, executionContextId }) => {
       if (name === TITLE_BINDING) return titleChanged(tab, executionContextId);
     });
+    const observeDiagnostics = beginPageDiagnostics(page);
     if (!desktop) {
       await page.setViewportSize(fixedViewportSize(tab.setting) ?? UNATTACHED_FILL_VIEWPORT);
     }
@@ -1474,6 +1459,23 @@ const make = Effect.gen(function* () {
         return false;
       }
     };
+    observeDiagnostics(
+      (level, text, hasArgs) => {
+        pushBounded(tab.consoleEntries, {
+          level,
+          text: ServerBrowserPage.consoleText(text, hasArgs).slice(0, 2_000),
+          timestamp: new Date().toISOString(),
+        });
+      },
+      (error) => {
+        pushBounded(tab.consoleEntries, {
+          level: "error",
+          text: `Uncaught ${String(error)}`.slice(0, 2_000),
+          timestamp: new Date().toISOString(),
+          source: "exception",
+        });
+      },
+    );
     const navigationGenerations = new WeakMap<object, number>();
     const navigation: PageNetworkObserver["navigation"] = (request) => {
       if (appLinkUrl(request.url()) !== null) {

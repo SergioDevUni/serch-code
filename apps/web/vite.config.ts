@@ -173,7 +173,7 @@ const browserTestProject = {
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
+      provider: playwright({ contextOptions: { locale: "en-US" } }),
       instances: [{ browser: "chromium" }],
       screenshotFailures: false,
       commands: {

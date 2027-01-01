@@ -368,7 +368,8 @@ export function ThreadDetailsContext({
   const m = useMessages();
   const locale = useFormattingLocale();
   const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
-  const contextCount = (n: number) => compact.format(n).replace(/K$/, "k");
+  const contextCount = (n: number) =>
+    compact.format(n).replace(/[KM]$/, (unit) => unit.toLowerCase());
   const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
   // NVDA splits browse mode lines at 100 characters, so the spoken details stay shorter than the tooltip.
   const description = [
@@ -424,7 +425,7 @@ export function ThreadDetailsContext({
           stacked
           value={
             maxTokens !== null
-              ? `${contextCount(usage.usedTokens)} / ${contextCount(maxTokens)}${used === null ? "" : `  ${used}%`}`
+              ? `${contextCount(usage.usedTokens)} / ${contextCount(maxTokens)}`
               : usedTokens
           }
           ariaValue={used !== null ? gt`${{ used }}% used` : gt`${{ usedTokens }} tokens used`}
@@ -775,7 +776,14 @@ export function UsageRow({
                     : "text-foreground/80",
           )}
         >
-          {stacked ? <bdi dir="ltr">{value}</bdi> : value}
+          {stacked ? (
+            <bdi dir="ltr">
+              <span>{value}</span>
+              {fill !== null ? `  ${fill}%` : null}
+            </bdi>
+          ) : (
+            value
+          )}
         </span>
       </TooltipTrigger>
       {/* Rows sit 8px inside the card; clear its edge instead of overlapping it. */}

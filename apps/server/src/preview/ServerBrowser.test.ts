@@ -176,6 +176,7 @@ function makeContext(onClose?: (context: BrowserContext) => void, initialUrl = "
   let closed = false;
   let contextClosed = false;
   const page = {
+    listeners: (name: string) => events.listeners(name),
     on: (name: string, callback: (...args: unknown[]) => void) => events.on(name, callback),
     once: (name: string, callback: (...args: unknown[]) => void) => events.once(name, callback),
     off: (name: string, callback: (...args: unknown[]) => void) => events.off(name, callback),
@@ -3256,11 +3257,13 @@ it.effect("keeps console diagnostics when the in-process console hook is unavail
       contexts[0]!.page.emit("console", {
         type: () => "log",
         text: () => "data:text/plain,from-page",
+        timestamp: () => 1,
         args: () => [{}],
       });
       contexts[0]!.page.emit("console", {
         type: () => "warning",
         text: () => "Blocked data:text/plain,private",
+        timestamp: () => 2,
         args: () => [],
       });
       const { consoleEntries } = yield* broker.invoke<PreviewAutomationSnapshot>({
@@ -3316,7 +3319,7 @@ it.live("a snapshot keeps page errors and network diagnostics scoped to the obse
         operation: "snapshot",
         input: { pixelsRequired: false },
       });
-      expect(consoleEntries.map(({ level, text }) => ({ level, text })).slice(-2)).toEqual([
+      expect(consoleEntries.map(({ level, text }) => ({ level, text }))).toEqual([
         { level: "error", text: "Cart failed to load" },
         { level: "error", text: "Uncaught ReferenceError: cart is not defined" },
       ]);
