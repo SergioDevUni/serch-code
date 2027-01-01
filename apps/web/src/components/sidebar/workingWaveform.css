@@ -1,0 +1,17 @@
+@media (prefers-reduced-motion: no-preference) {
+  [data-priority-icon="working"] > span > span {
+    animation: working-wave 1s ease-in-out infinite;
+    animation-play-state: var(--visible-animation-state, paused);
+  }
+}
+
+@keyframes working-wave {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+
+  50% {
+    transform: scaleY(1);
+  }
+}
