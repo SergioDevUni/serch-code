@@ -150,7 +150,7 @@ export function priceSessionTurn(
     const speedUnknown = matched.length
       ? matched[index]?.unresolvedServiceTierTurnId !== undefined
       : source.unknownSpeed;
-    const effective = rate && ratesAt(rate, record.speed, record.totals, record.modelCalls);
+    const effective = rate && ratesAt(rate, record.speed, record);
     if (rate && effective && record.reportedCostUsd === null) {
       if (speedUnknown && (rate.fast || rate.ultrafast)) return unknown;
       if (

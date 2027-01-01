@@ -12431,16 +12431,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const startedAt = yield* DateTime.now;
             const nativeTurnId = `${requestedSessionId}:turn:${turnInput.providerTurnOrdinal}`;
             const providerTurnId = deriveProviderTurnId(nativeTurnId);
-            const completed = yield* Deferred.make<void, never>();
-            const promptWireSettled = yield* Deferred.make<void, never>();
-            const promptDispatched = yield* Deferred.make<void, never>();
-            const promptStarted = yield* Deferred.make<void, never>();
             const originalPrompt = promptParts?.prompt;
             const handoff = prepareModelHandoff(
               promptParts,
               configuredHandoff,
               turnInput.runtimePolicy.interactionMode === "plan",
             );
+            const completed = yield* Deferred.make<void, never>();
+            const promptWireSettled = yield* Deferred.make<void, never>();
+            const promptDispatched = yield* Deferred.make<void, never>();
+            const promptStarted = yield* Deferred.make<void, never>();
             const rememberedContextUsage = (yield* Ref.get(contextUsageBySessionId)).get(
               requestedSessionId,
             );

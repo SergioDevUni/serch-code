@@ -524,49 +524,52 @@ function UserMessageBubbleContent(props: {
   const quoteColor = props.citations.length
     ? messageChipColor(theme, REFERENCE_ACCENTS.citation, theme.userBubbleForeground)
     : theme.userBubbleForeground;
+  const citations =
+    props.citations.length > 0 ? (
+      <View layout={{ gap: 6 }}>
+        {props.citations.map(({ citation, start }) => (
+          <View
+            key={start}
+            layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}
+          >
+            <Pressable
+              onPress={() =>
+                openAssistantCitationSheet({
+                  citation,
+                  onOpenThread: (target) => goToCitedMessage(navigation, threadRef, target),
+                })
+              }
+              layout={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                maxWidth: "100%",
+              }}
+            >
+              <Icon name="text.bubble" size={11} color={quoteColor} />
+              <Text
+                fontSize={12}
+                fontWeight="medium"
+                color={quoteColor}
+                numberOfLines={1}
+                iosRenderer="label"
+                layout={FLEX_SHRINK}
+              >
+                {quotePreview(citation)}
+              </Text>
+            </Pressable>
+            {citation.comment ? (
+              <Text fontSize={13} color={theme.userBubbleForeground}>
+                {citation.comment}
+              </Text>
+            ) : null}
+          </View>
+        ))}
+      </View>
+    ) : null;
   return (
     <>
-      {props.citations.length > 0 ? (
-        <View layout={{ gap: 6 }}>
-          {props.citations.map(({ citation, start }) => (
-            <View
-              key={start}
-              layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}
-            >
-              <Pressable
-                onPress={() =>
-                  openAssistantCitationSheet({
-                    citation,
-                    onOpenThread: (target) => goToCitedMessage(navigation, threadRef, target),
-                  })
-                }
-                layout={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 4,
-                  maxWidth: "100%",
-                }}
-              >
-                <Icon name="text.bubble" size={11} color={quoteColor} />
-                <Text
-                  fontSize={12}
-                  fontWeight="medium"
-                  color={quoteColor}
-                  numberOfLines={1}
-                  iosRenderer="label"
-                >
-                  {quotePreview(citation)}
-                </Text>
-              </Pressable>
-              {citation.comment ? (
-                <Text fontSize={13} color={theme.userBubbleForeground}>
-                  {citation.comment}
-                </Text>
-              ) : null}
-            </View>
-          ))}
-        </View>
-      ) : null}
+      {citations}
       {props.bubbleAttachments.map((attachment) =>
         isImageAttachment(attachment) ? (
           <AttachmentImage

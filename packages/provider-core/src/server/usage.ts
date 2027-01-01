@@ -24,6 +24,8 @@ export interface UsageRecord {
   readonly speed: UsageSpeed;
   /** Number of underlying model requests summed into a turn summary when > 1. */
   readonly modelCalls?: number;
+  /** A whole turn's total over an unknown number of requests, so no long-context rate applies. */
+  readonly requestSizeUnknown?: true;
   readonly unresolvedServiceTierTurnId?: string;
   readonly dedupeKey: string | null;
 }
