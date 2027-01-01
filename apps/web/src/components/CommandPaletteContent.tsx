@@ -45,7 +45,7 @@ type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children
   readonly inputAccessory?: ReactNode;
   readonly inputProps: ComponentProps<typeof CommandInput>;
   readonly pendingSelectionRef?: RefObject<PendingInputSelection | null>;
-  readonly panelSize?: "list" | "tall-list" | "fill";
+  readonly panelSize?: "list" | "tall-list" | "fill" | "new-thread";
   readonly showBackHint?: boolean;
   readonly testId?: string;
 };
@@ -83,12 +83,15 @@ export function CommandPaletteContent({
           {inputAccessory}
         </div>
         <CommandPanel
+          data-new-thread-picker={panelSize === "new-thread" ? "" : undefined}
           className={
-            panelSize === "fill"
-              ? "flex min-h-0 flex-1 flex-col"
-              : panelSize === "tall-list"
-                ? "max-h-[min(34rem,76vh)]"
-                : "flex max-h-[min(28rem,70vh)] min-h-0 flex-col"
+            panelSize === "new-thread"
+              ? "flex max-h-156 min-h-0 flex-col"
+              : panelSize === "fill"
+                ? "flex min-h-0 flex-1 flex-col"
+                : panelSize === "tall-list"
+                  ? "max-h-[min(34rem,76vh)]"
+                  : "flex max-h-[min(28rem,70vh)] min-h-0 flex-col"
           }
         >
           {children}

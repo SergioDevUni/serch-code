@@ -115,6 +115,7 @@ function commandPaletteRowsAreEqual(previous: CommandPaletteRow, next: CommandPa
       previous.kind === "label" &&
       next.kind === "label" &&
       previous.label === next.label &&
+      previous.labelDetail === next.labelDetail &&
       previous.first === next.first
     );
   }
@@ -176,7 +177,18 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
         renderItem={({ item: row }) =>
           row.kind === "label" ? (
             <div className={row.first ? undefined : "pt-1.5"}>
-              <CommandListHeading>{row.label}</CommandListHeading>
+              <CommandListHeading>
+                {row.labelDetail ? (
+                  <span className="flex w-full items-center justify-between gap-2">
+                    {row.label}
+                    <span className="truncate font-normal text-muted-foreground">
+                      {row.labelDetail}
+                    </span>
+                  </span>
+                ) : (
+                  row.label
+                )}
+              </CommandListHeading>
             </div>
           ) : row.itemIndex === null ? (
             <DisabledCommandPaletteResultRow item={row.item} />

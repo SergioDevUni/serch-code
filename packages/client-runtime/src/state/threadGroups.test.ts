@@ -1,7 +1,40 @@
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
-import { createThreadGroupDestinationsCache, threadGroupDestinations } from "./threadGroups.ts";
+import {
+  countThreadStart,
+  mostUsedThreadTargets,
+  createThreadGroupDestinationsCache,
+  threadGroupDestinations,
+  type NewThreadUsage,
+} from "./threadGroups.ts";
+
+it("ranks project copies and groups together by starts, breaking ties by latest start", () => {
+  const usage: Record<string, NewThreadUsage[string]> = {};
+  const group = { id: "work", name: "Work" };
+  for (const [environment, project, day, grouped] of [
+    ["local", "web", "01", true],
+    ["remote", "web", "02", false],
+    ["local", "api", "03", true],
+    ["local", "docs", "04", false],
+  ] as const) {
+    countThreadStart(usage, {
+      environmentId: EnvironmentId.make(environment),
+      projectId: ProjectId.make(project),
+      createdAt: "2026-01-" + day,
+      group: grouped ? group : null,
+    });
+  }
+  expect(
+    mostUsedThreadTargets(usage, [
+      { item: "web", keys: ["project:local:web", "project:remote:web"] },
+      { item: "work", keys: ["group:work"] },
+      { item: "api", keys: ["project:local:api"] },
+      { item: "docs", keys: ["project:local:docs"] },
+    ]),
+  ).toEqual(["work", "web", "docs"]);
+  expect(mostUsedThreadTargets(usage, [{ item: "unused", keys: ["group:unused"] }])).toEqual([]);
+});
 
 describe("threadGroupDestinations", () => {
   it("offers a new thread only where one can start, and names machines when they differ", () => {

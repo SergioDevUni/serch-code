@@ -58,9 +58,11 @@ function CommandDialogBackdrop({ className, ...props }: CommandDialogPrimitive.B
   );
 }
 
-const COMMAND_POPUP_CLASS = "pointer-events-auto max-h-105 max-w-xl text-foreground";
+const COMMAND_POPUP_CLASS =
+  "pointer-events-auto max-h-105 max-w-xl text-foreground has-[[data-new-thread-picker]]:max-h-180";
 
 const COMMAND_VIEWPORT_CLASS =
+  "sm:has-[[data-new-thread-picker]]:pt-[max(6vh,calc(var(--command-titlebar-height)+--spacing(2)))] sm:has-[[data-new-thread-picker]]:pb-[6vh] " +
   "pointer-events-none fixed inset-0 z-50 flex flex-col items-center px-4 [-webkit-app-region:no-drag] pt-[max(--spacing(4),4vh,calc(var(--command-titlebar-height)+--spacing(2)))] pb-[max(--spacing(4),4vh)] sm:pt-[max(min(25vh,calc(90vh-26.25rem)),10vh,calc(var(--command-titlebar-height)+--spacing(2)))] sm:pb-[10vh]";
 
 // Short desktop windows would put the search field under the native window controls.

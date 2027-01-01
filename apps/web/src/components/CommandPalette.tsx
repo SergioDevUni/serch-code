@@ -117,6 +117,8 @@ import { useActiveCopyReferenceTarget } from "../hooks/useActiveCopyReferenceTar
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { copyActiveReference, resolveActiveReferenceCopyTarget } from "../lib/copyThreadReference";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
+import { selectDraftThreadGroup } from "../lib/draftThreadGroup";
+import { useNewThreadPickerGroups } from "./CommandPaletteThreadGroups";
 import {
   queueWorkspaceFocusFromPalette,
   restoreWorkspaceFocusFromPalette,
@@ -563,7 +565,8 @@ function OpenCommandPaletteDialog(props: {
   const updateProject = useOrchestrationCommand(projectEnvironment.update, {
     label: "project unarchive",
   });
-  const { scratchEnvironmentId, scratchWorkspaceRootFor, startScratchThread } = useScratchProject();
+  const { scratchEnvironmentId, scratchWorkspaceRootFor, startScratchThread, openScratchProject } =
+    useScratchProject();
   const startTriage = useStartTriage();
   const lookupRepository = useAtomQueryRunner(sourceControlEnvironment.repository, {
     reportFailure: false,
@@ -666,6 +669,7 @@ function OpenCommandPaletteDialog(props: {
     query: deferredQuery,
   });
   const currentView = viewStack.at(-1)?.view ?? null;
+  const newThreadPickerOpen = currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP;
   const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
   const [previousThreadSearchQuery, setPreviousThreadSearchQuery] = useState(threadSearchQuery);
   if (previousThreadSearchQuery !== threadSearchQuery) {
@@ -1134,6 +1138,11 @@ function OpenCommandPaletteDialog(props: {
 
   const currentProjectEntry =
     currentProjectId === null ? undefined : projectPickerEntries.find((entry) => entry.isPreferred);
+  const groupDraftId =
+    paletteRouteTarget?.kind === "draft" && activeDraftThread && !activeDraftThread.promotedTo
+      ? paletteRouteTarget.draftId
+      : null;
+  const selectedGroup = groupDraftId ? activeDraftThread?.group : undefined;
   const openingOrderThreadItems = useOrderWhileOpen(
     buildNewThreadInProjectItems({
       entries: projectPickerEntries,
@@ -1146,7 +1155,18 @@ function OpenCommandPaletteDialog(props: {
       locationByEnvironmentId: projectEnvironmentLocationById,
       pin: projectPin,
       runProject: async (project) => {
-        await handleNewThread(scopeProjectRef(project.environmentId, project.id));
+        const target = projectByKey.get(`${project.environmentId}:${project.id}`);
+        if (selectedGroup && groupDraftId && target && moveDraftToProject(groupDraftId, target))
+          return;
+        const ref = scopeProjectRef(project.environmentId, project.id);
+        if (
+          selectedGroup &&
+          serverConfigs.get(project.environmentId)?.settings?.threadGroupsEnabled
+        ) {
+          await handleNewThread(ref, { group: selectedGroup });
+        } else {
+          await handleNewThread(ref);
+        }
       },
       noProject:
         scratchTargetEnvironmentId === null
@@ -1154,7 +1174,15 @@ function OpenCommandPaletteDialog(props: {
           : {
               title: gt`No project`,
               shortcutCommand: "chat.newWithoutProject",
-              run: () => startScratchThread(scratchTargetEnvironmentId),
+              run: async () => {
+                if (!selectedGroup || !groupDraftId)
+                  return startScratchThread(scratchTargetEnvironmentId);
+                const scratch = await openScratchProject(scratchTargetEnvironmentId);
+                if (!scratch || moveDraftToProject(groupDraftId, scratch)) return;
+                await handleNewThread(scopeProjectRef(scratch.environmentId, scratch.id), {
+                  group: selectedGroup,
+                });
+              },
             },
     }),
     rowOrderKey("new-thread-in"),
@@ -2230,7 +2258,7 @@ function OpenCommandPaletteDialog(props: {
         ? addProjectEntryGroups()
         : currentView?.groups[0]?.value === "environments"
           ? addProjectEnvironmentGroups
-          : currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP
+          : newThreadPickerOpen
             ? [
                 {
                   value: NEW_THREAD_IN_GROUP,
@@ -2254,7 +2282,7 @@ function OpenCommandPaletteDialog(props: {
       activeGroups,
       query: deferredQuery,
       isInSubmenu: currentView !== null,
-      ...(deferredQuery.trim().length > 0
+      ...(!newThreadPickerOpen && deferredQuery.trim().length > 0
         ? {
             allOptions: {
               rootGroups,
@@ -2295,7 +2323,7 @@ function OpenCommandPaletteDialog(props: {
     messages,
   );
   // Jump shortcuts number the project rows as shown, so a pin cannot move a number to another row.
-  const filteredGroups = searchedGroups.map((group) => {
+  const filteredProjects = searchedGroups.map((group) => {
     if (group.value !== NEW_THREAD_IN_GROUP) return group;
     const jumpItems = new Map(
       enumerateCommandPaletteItems(
@@ -2308,6 +2336,37 @@ function OpenCommandPaletteDialog(props: {
       ).map((item) => [item.value, item] as const),
     );
     return { ...group, items: group.items.map((item) => jumpItems.get(item.value) ?? item) };
+  });
+
+  const groupProject =
+    newThreadPickerOpen &&
+    contextualProjectRef &&
+    serverConfigs.get(contextualProjectRef.environmentId)?.settings?.threadGroupsEnabled &&
+    connectedEnvironmentIds.has(contextualProjectRef.environmentId) &&
+    readEnvironmentScope(contextualProjectRef.environmentId, AuthOrchestrationOperateScope)
+      ? contextualProjectRef
+      : null;
+  const filteredGroups = useNewThreadPickerGroups({
+    open: newThreadPickerOpen,
+    environmentId: groupProject?.environmentId,
+    projectName: currentProjectGroup?.displayName,
+    query: deferredQuery.trim(),
+    sections: filteredProjects,
+    projects: projectThreadItems,
+    selectedGroup,
+    projectKeys: (value) =>
+      projectGroupByTargetKey
+        .get(value.slice("new-thread-in:".length))
+        ?.memberProjectRefs.map((ref) => `project:${ref.environmentId}:${ref.projectId}`) ?? [],
+    select: async (group, toggle) => {
+      if (!groupProject) return;
+      if (groupDraftId)
+        selectDraftThreadGroup(
+          groupDraftId,
+          toggle && selectedGroup?.id === group.id ? null : group,
+        );
+      else await handleNewThread(groupProject, { group });
+    },
   });
 
   function captureProjectViewCurrent(): () => boolean {
@@ -3103,8 +3162,9 @@ function OpenCommandPaletteDialog(props: {
   const autoHighlightsFirstRow =
     !isBrowsing && !isRemoteProjectCloneFlow && newProjectFlow === null;
 
-  const inputPlaceholder =
-    workspaceFolder !== null
+  const inputPlaceholder = groupProject
+    ? gt`Search projects and groups…`
+    : workspaceFolder !== null
       ? gt`Choose a workspace folder`
       : newProjectFlow !== null
         ? gt`Project name`
@@ -3676,6 +3736,7 @@ function OpenCommandPaletteDialog(props: {
 
   return (
     <CommandPaletteContent
+      panelSize={groupProject ? "new-thread" : "list"}
       key={`${viewStack.length}-${browseGeneration}-${isBrowsing}-${newProjectFlow ? "new-project" : (addProjectCloneFlow?.step ?? "none")}`}
       aria-label={gt`Command palette`}
       autoHighlight={autoHighlightsFirstRow ? "always" : false}

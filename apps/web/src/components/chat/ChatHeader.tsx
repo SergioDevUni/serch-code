@@ -40,7 +40,9 @@ import { primaryServerKeybindingsAtom } from "../../state/server";
 import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { ProjectFavicon } from "../ProjectFavicon";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { groupColorKey } from "~/localCustomColors";
+import { ProjectFavicon, ThreadGroupIcon } from "../ProjectFavicon";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -58,6 +60,7 @@ interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
+  threadGroup?: ThreadGroup | null | undefined;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
@@ -90,6 +93,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
+  threadGroup,
   activeThreadLinkOrigin,
   isServerThread,
   activeProject,
@@ -365,6 +369,23 @@ export const ChatHeader = memo(function ChatHeader({
                   {projectLabel}
                 </SharedTooltipTrigger>
               )}
+            </WorkspaceBreadcrumbItem>
+            <WorkspaceBreadcrumbSeparator>
+              <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
+            </WorkspaceBreadcrumbSeparator>
+          </>
+        ) : null}
+        {threadGroup ? (
+          <>
+            <WorkspaceBreadcrumbItem>
+              <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground">
+                <ThreadGroupIcon
+                  icon={threadGroup.icon}
+                  colorKey={groupColorKey(activeThreadEnvironmentId, threadGroup.id)}
+                  className="size-3.5 shrink-0"
+                />
+                <WorkspaceBreadcrumbText>{threadGroup.name}</WorkspaceBreadcrumbText>
+              </span>
             </WorkspaceBreadcrumbItem>
             <WorkspaceBreadcrumbSeparator>
               <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>

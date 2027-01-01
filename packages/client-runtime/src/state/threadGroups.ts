@@ -386,6 +386,50 @@ export function threadGroupSearch(query: string) {
         lowercaseName.includes(lowercaseQuery) || foldedName.includes(foldedQuery);
 }
 
+export type NewThreadUsage = Readonly<Record<string, { count: number; last: string }>>;
+
+export function countThreadStart(
+  usage: Record<string, { count: number; last: string }>,
+  thread: {
+    environmentId: EnvironmentId;
+    projectId: ProjectId;
+    group?: ThreadGroup | null | undefined;
+    createdAt: string;
+  },
+) {
+  const add = (key: string) => {
+    const prior = usage[key];
+    usage[key] = {
+      count: (prior?.count ?? 0) + 1,
+      last: prior && prior.last > thread.createdAt ? prior.last : thread.createdAt,
+    };
+  };
+  add(`project:${thread.environmentId}:${thread.projectId}`);
+  if (thread.group) add(`group:${thread.group.id}`);
+}
+
+export function mostUsedThreadTargets<T>(
+  usage: NewThreadUsage,
+  targets: readonly { item: T; keys: readonly string[] }[],
+) {
+  return targets
+    .map(({ item, keys }) => {
+      let count = 0;
+      let last = "";
+      for (const key of keys) {
+        const stat = usage[key];
+        if (!stat) continue;
+        count += stat.count;
+        if (stat.last > last) last = stat.last;
+      }
+      return { item, count, last };
+    })
+    .filter(({ count }) => count > 0)
+    .sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))
+    .slice(0, 3)
+    .map(({ item }) => item);
+}
+
 export interface ThreadGroupDestination {
   readonly projectRef: ScopedProjectRef;
   readonly projectLabel: string;

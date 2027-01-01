@@ -9,7 +9,8 @@ import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { T, useGT, Var } from "gt-react";
-import { FolderPlusIcon, ListTreeIcon } from "lucide-react";
+import { FolderPlusIcon } from "lucide-react";
+import { DraftGroupPicker } from "./DraftGroupPicker";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
@@ -89,8 +90,8 @@ export function DraftHeroHeadline({
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
     draftId ? isTriagePrompt(store.getComposerDraft(draftId)?.prompt ?? "") : false,
   );
-  const groupName = useComposerDraftStore((store) =>
-    draftId ? (store.getDraftSession(draftId)?.group?.name ?? null) : null,
+  const draftGroup = useComposerDraftStore((store) =>
+    draftId ? store.getDraftSession(draftId)?.group : undefined,
   );
   // A machine with Thread groups off starts the thread ungrouped, so the draft names no group.
   const sendsToGroup =
@@ -271,12 +272,14 @@ export function DraftHeroHeadline({
           {isScratchDraft ? projectSelector : orStartWithoutProject}
         </p>
       )}
-      {groupName === null || !sendsToGroup ? null : (
-        <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">
-          <ListTreeIcon aria-hidden className="size-4 shrink-0" />
-          <span className="min-w-0 truncate">{gt`In group ${{ name: groupName }}`}</span>
-        </p>
-      )}
+      {draftId && activeProjectRef && sendsToGroup ? (
+        <DraftGroupPicker
+          key={draftId}
+          draftId={draftId}
+          environmentId={activeProjectRef.environmentId}
+          group={draftGroup}
+        />
+      ) : null}
     </div>
   );
 }

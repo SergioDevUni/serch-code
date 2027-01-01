@@ -48,10 +48,17 @@ type Request =
   | { kind: "add"; threads: readonly Thread[] }
   | { kind: "rename" | "dissolve"; threads: readonly Thread[]; group: ThreadGroup };
 
-const useRequest = create<{ request: (Request & { key: string }) | null }>(() => ({
-  request: null,
-}));
-export function openThreadGroupDialog(request: Request) {
+interface NewGroupRequest {
+  kind: "create";
+  name: string;
+  onSelect: (group: ThreadGroup) => void;
+}
+const useRequest = create<{ request: ((Request | NewGroupRequest) & { key: string }) | null }>(
+  () => ({
+    request: null,
+  }),
+);
+export function openThreadGroupDialog(request: Request | NewGroupRequest) {
   useRequest.setState({ request: { ...request, key: randomUUID() } });
 }
 
@@ -63,8 +70,91 @@ export function ThreadGroupDialogHost() {
   };
   return (
     <DialogWindow key={request.key} onWindowClosed={close}>
-      <ThreadGroupDialog request={request} close={close} />
+      {request.kind === "create" ? (
+        <NewDraftGroup request={request} close={close} />
+      ) : (
+        <ThreadGroupDialog request={request} close={close} />
+      )}
     </DialogWindow>
+  );
+}
+
+const draftIcons = [
+  { kind: "lucide", name: "hammer", color: "orange" },
+  { kind: "lucide", name: "star", color: "blue" },
+  { kind: "lucide", name: "telescope", color: "violet" },
+  { kind: "lucide", name: "rocket", color: "green" },
+  { kind: "lucide", name: "database", color: "cyan" },
+  { kind: "lucide", name: "bug", color: "red" },
+] as const satisfies readonly ThreadGroup["icon"][];
+
+function NewDraftGroup({ request, close }: { request: NewGroupRequest; close: () => void }) {
+  const gt = useGT();
+  const [name, setName] = useState(request.name);
+  const [icon, setIcon] = useState<ThreadGroup["icon"]>(draftIcons[0]);
+  const groups = useAtomValue(searchableGroupsAtom);
+  const normalized = threadGroupName(name);
+  const existing = groups.find((entry) => entry.lowercaseName === normalized?.toLowerCase())?.group;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogPopup className="sm:max-w-sm">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!normalized) return;
+            close();
+            request.onSelect(
+              existing ?? { id: randomUUID(), name: normalized, ...(icon ? { icon } : {}) },
+            );
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              <T>Create group</T>
+            </DialogTitle>
+          </DialogHeader>
+          <DialogPanel>
+            <Input
+              autoFocus
+              aria-label={gt`Group name`}
+              placeholder={gt`Group name`}
+              value={name}
+              maxLength={80}
+              onChange={(e) => setName(e.currentTarget.value)}
+            />
+            <div className="mt-3 flex flex-wrap gap-2">
+              {draftIcons.map((choice) => (
+                <Button
+                  type="button"
+                  key={choice.name}
+                  aria-label={choice.name}
+                  aria-pressed={choice === icon}
+                  variant={choice === icon ? "outline" : "ghost"}
+                  size="icon-sm"
+                  disabled={!!existing}
+                  onClick={() => setIcon(choice)}
+                >
+                  <ThreadGroupIcon icon={choice} className="size-4" />
+                </Button>
+              ))}
+            </div>
+          </DialogPanel>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={close}>
+              <T>Cancel</T>
+            </Button>
+            <Button type="submit" disabled={!normalized}>
+              {existing ? gt`Add to group` : gt`Create group`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
   );
 }
 

@@ -276,6 +276,7 @@ export interface CommandPaletteSubmenuItem extends CommandPaletteItem {
 export interface CommandPaletteGroup {
   readonly value: string;
   readonly label: string;
+  readonly labelDetail?: string | undefined;
   readonly items: ReadonlyArray<CommandPaletteActionItem | CommandPaletteSubmenuItem>;
 }
 
@@ -333,6 +334,7 @@ export type CommandPaletteRow =
       readonly kind: "label";
       readonly key: string;
       readonly label: string;
+      readonly labelDetail?: string | undefined;
       readonly first: boolean;
     }
   | {
@@ -352,6 +354,7 @@ export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGrou
         kind: "label",
         key: `group:${group.value}`,
         label: group.label,
+        ...(group.labelDetail ? { labelDetail: group.labelDetail } : {}),
         first: rows.length === 0,
       });
     }

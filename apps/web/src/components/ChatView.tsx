@@ -4260,6 +4260,13 @@ export default function ChatView(props: ChatViewProps) {
             <ChatHeader
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
+              threadGroup={
+                serverConfig?.settings.threadGroupsEnabled
+                  ? isServerThread
+                    ? activeThreadShell?.group
+                    : draftThread?.group
+                  : undefined
+              }
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
               activeThreadLinkOrigin={
