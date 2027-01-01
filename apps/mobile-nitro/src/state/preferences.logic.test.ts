@@ -71,7 +71,6 @@ describe("decodePreferences", () => {
       reviewDefaultSection: "latest-turn",
       composerEnterBehavior: "newline",
       projectGroupingMode: "repository_path",
-      sidebarThreadGroupTint: true,
       threadListFilters: { environmentId: null, projectKey: "repo:github.com/t3/code" },
       threadSearchHistory: ["flaky deploy", "sidebar"],
       pullRequestListFilters: {
@@ -114,6 +113,7 @@ describe("decodePreferences", () => {
         },
       ],
       serchPrioritySidebar: true,
+      sidebarThreadGroupTint: false,
       collapsedPrioritySections: ["needsYou", "idle"],
       workingShelfEnabled: false,
       boringSidebarEnabled: true,

@@ -45,6 +45,7 @@ import {
   useServerConfigEnvironmentIds,
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
+import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useEnvironmentIdentities } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
@@ -386,6 +387,38 @@ it("shows attention and working threads above project folders by default", async
   expect(sections[0]?.textContent).toContain("Needs you");
   expect(sections[1]?.textContent).toContain("Working");
   expect(sections[2]?.textContent).toContain("Atlas");
+});
+
+it("keeps the title being typed until a folder row can move to Working", async () => {
+  using stack = new DisposableStack();
+  for (const scope of [vi.mocked(readEnvironmentScope), vi.mocked(useEnvironmentScope)]) {
+    scope.mockReturnValue(true);
+    stack.defer(() => scope.mockRestore());
+  }
+  const proj = project("Atlas");
+  const thread = threadShell(proj.id, 1);
+  vi.mocked(useProjects).mockReturnValue([proj]);
+  stack.defer(() => vi.mocked(useProjects).mockReset());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockReset());
+  const show = (remoteWorking: boolean) => {
+    vi.mocked(useQuietThreadShells).mockReturnValue([{ ...thread, remoteWorking }]);
+    return (
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>
+    );
+  };
+  await using screen = await render(show(false));
+  const row = () =>
+    screen.container.querySelector<HTMLElement>(`[data-sidebar-row="local:${thread.id}"]`);
+  await act(() => row()!.focus());
+  await userEvent.keyboard("{F2}New");
+  await screen.rerender(show(true));
+  await userEvent.keyboard("er");
+  await expect.element(screen.getByRole("textbox", { name: "Thread title" })).toHaveValue("Newer");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("heading", { name: /Working/ })).toBeVisible();
+  await vi.waitFor(() => expect(row()).toBeNull());
 });
 
 it("keeps folder branches independent while group actions cover hidden projects", async () => {

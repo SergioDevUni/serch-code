@@ -555,6 +555,8 @@ function routeThreadOnly(
 function useSidebarThreads(input: {
   readonly serchFolders: boolean;
   readonly liftActivity: boolean;
+  readonly renamingFolderKey: string | null;
+  readonly renameActivity: "needsYou" | "working" | null;
   readonly priorityEnabled: boolean;
   readonly countAttention: boolean;
   readonly projectScopeKey: string | null;
@@ -716,7 +718,7 @@ function useSidebarThreads(input: {
     input.serchFolders
       ? "serch-code:collapsed-folder-sections"
       : "serch-code:collapsed-priority-sections",
-    [],
+    input.serchFolders && !workingShelfExpanded ? ["working"] : [],
     CollapsedPrioritySections,
   );
   const folderProjection =
@@ -730,12 +732,16 @@ function useSidebarThreads(input: {
             open: (thread) => threadShellKey(thread) === routeRowThreadKey,
             collapsed: collapsedPriority,
             lift: input.liftActivity
-              ? (thread) =>
-                  threadNeedsAttention(withVisit(thread), partition.snoozeNow)
-                    ? "needsYou"
-                    : showWorking && isThreadWorking(thread)
-                      ? "working"
-                      : null
+              ? (thread) => {
+                  if (
+                    input.renamingFolderKey !== null &&
+                    input.renamingFolderKey === threadShellKey(thread)
+                  )
+                    return input.renameActivity;
+                  if (threadNeedsAttention(withVisit(thread), partition.snoozeNow))
+                    return "needsYou";
+                  return showWorking && isThreadWorking(thread) ? "working" : null;
+                }
               : null,
           },
         )
@@ -1271,6 +1277,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const queuePendingFileDrop = useSidebarPendingFileDropStore((s) => s.queuePendingFileDrop);
   const clearPendingFileDrop = useSidebarPendingFileDropStore((s) => s.clearPendingFileDrop);
   const [renamingThreadRef, setRenamingThreadRef] = useState<ScopedThreadRef | null>(null);
+  const [renameActivity, setRenameActivity] = useState<"needsYou" | "working" | null>(null);
   const canOperateRenamingThread = useEnvironmentScope(
     renamingThreadRef?.environmentId ?? null,
     AuthOrchestrationOperateScope,
@@ -1644,6 +1651,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     priorityEnabled,
     serchFolders,
     liftActivity,
+    renamingFolderKey: renamingThreadKey,
+    renameActivity,
     countAttention: badgeHost != null,
     projectScopeKey,
     scopedProjectKeys,
@@ -1960,6 +1969,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // The ref write stops the compiler memoizing this, and every row receives it.
   const startThreadRename = useStableCallback((threadRef: ScopedThreadRef, title: string) => {
     if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
+    // Moving between a folder and an activity section remounts the editor and selects its text.
+    const row = threadByKey.get(scopedThreadKey(threadRef));
+    setRenameActivity(
+      row && folderProjection?.needsYou.threads.includes(row)
+        ? "needsYou"
+        : row && folderProjection?.working.threads.includes(row)
+          ? "working"
+          : null,
+    );
     setRenamingThreadRef(threadRef);
     setRenamingTitle(title);
     renamingOriginalTitleRef.current = title;
