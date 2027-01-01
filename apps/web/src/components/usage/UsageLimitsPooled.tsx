@@ -56,6 +56,8 @@ import {
   resetCreditChoices,
 } from "@t3tools/shared/usageLimitsCopy";
 
+export { accountInitials };
+
 function accountHue(email: string): number {
   let hash = 0;
   for (let index = 0; index < email.length; index += 1) {
