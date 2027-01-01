@@ -617,12 +617,20 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
 }) {
   const label = options.role === "reader" ? "Database reader" : "Database writer";
   const readOnly = options.readOnly;
+  // The slot has one active worker. Never carry unsent savepoints across a restart.
+  const pendingSavepoints: string[] = [];
+  const releaseWorker = (worker: NodeWorkerThreads.Worker) => {
+    if (current?.worker !== worker) return;
+    pendingSavepoints.length = 0;
+    current = undefined;
+  };
+
+  type WorkerConnection = SqlConnection.Connection & { readonly retireIdle: () => boolean };
   let current:
     | {
         readonly worker: NodeWorkerThreads.Worker;
-        readonly connection: SqlConnection.Connection;
+        readonly connection: WorkerConnection;
         readonly started: Promise<WorkerStartup>;
-        readonly retireIdle: () => boolean;
       }
     | undefined;
   let nextRequestId = 0;
@@ -642,8 +650,6 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         settings: [...settings.values()],
       },
     });
-    // Materialize nested savepoints with the next statement; empty jobs need no worker round trip.
-    const pendingSavepoints: string[] = [];
     let announce: (startup: WorkerStartup) => void = () => {};
     const started = new Promise<WorkerStartup>((resolve) => {
       announce = resolve;
@@ -662,7 +668,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     const stop = (message: string) => {
       stoppedMessage = message;
       announce({ type: "unavailable", message });
-      if (current?.worker === worker) current = undefined;
+      releaseWorker(worker);
       for (const [id, request] of pending) {
         request.resume(
           request.endsTransaction
@@ -708,12 +714,12 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     worker.on("error", (cause) => stop(`${label} failed: ${cause.message}`));
     worker.on("exit", (code) => stop(`${label} exited with code ${code}`));
 
+    const endsStoppedTransaction = (sql: string) =>
+      readOnly ? endsReadTransaction(sql) : /^\s*ROLLBACK\b/i.test(sql);
     const request = (input: WorkerRequest) =>
       Effect.withFiber<ReadonlyArray<any>, SqlError.SqlError>((fiber) => {
         // A COMMIT that never reached a writer must fail; only its ROLLBACK is moot.
-        const endsTransaction =
-          "sql" in input &&
-          (readOnly ? endsReadTransaction(input.sql) : /^\s*ROLLBACK\b/i.test(input.sql));
+        const endsTransaction = "sql" in input && endsStoppedTransaction(input.sql);
         if (stoppedMessage !== undefined) {
           return endsTransaction
             ? Effect.succeed([])
@@ -776,7 +782,20 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         );
       });
 
-    const connection = Function.identity<SqlConnection.Connection>({
+    const connection = Function.identity<WorkerConnection>({
+      retireIdle() {
+        // An interrupted read can still be draining its last reply after releasing the slot.
+        if (pending.size > 0) return false;
+        if (!ready) {
+          retire(worker);
+          return true;
+        }
+        releaseWorker(worker);
+        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
+        worker.postMessage({ type: "close" });
+        return true;
+      },
+
       execute(sql, params, rowTransform) {
         const effect = request({ sql, params, cached: true, values: false, raw: false });
         return rowTransform ? Effect.map(effect, rowTransform) : effect;
@@ -847,25 +866,23 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
             }),
           );
         });
-        return rowTransform ? Effect.map(effect, rowTransform) : effect;
+        // A late SAVEPOINT or ROLLBACK must not mutate the replacement writer's queue.
+        const active = Effect.suspend(() =>
+          current?.worker === worker
+            ? effect
+            : endsStoppedTransaction(sql)
+              ? Effect.succeed([])
+              : Effect.fail(
+                  failedWith({ message: stoppedMessage ?? `${label} is closed` }, "execute"),
+                ),
+        );
+        return rowTransform ? Effect.map(active, rowTransform) : active;
       },
       executeStream(_sql, _params) {
         return Stream.die(new UnsupportedNodeSqliteOperationError());
       },
     });
-    const retireIdle = () => {
-      // An interrupted read can still be draining its last reply after releasing the slot.
-      if (pending.size > 0) return false;
-      if (!ready) {
-        retire(worker);
-        return true;
-      }
-      current = undefined;
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
-      worker.postMessage({ type: "close" });
-      return true;
-    };
-    current = { worker, connection, started, retireIdle };
+    current = { worker, connection, started };
     return current;
   };
 
@@ -887,7 +904,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
   );
 
   const retire = (worker: NodeWorkerThreads.Worker) => {
-    if (current?.worker === worker) current = undefined;
+    releaseWorker(worker);
     void worker.terminate();
   };
 
@@ -931,7 +948,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         );
       },
     );
-  }).pipe((acquire) => ({ acquire, retireIdle: () => current?.retireIdle() ?? true }));
+  }).pipe((acquire) => ({ acquire, retireIdle: () => current?.connection.retireIdle() ?? true }));
 });
 
 const startFailure = (error: SqlError.SqlError) => {

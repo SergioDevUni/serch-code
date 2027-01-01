@@ -462,12 +462,6 @@ it("updates the draft base branch instead of checking out a previous worktree wh
   });
 });
 
-it("keeps the machine picker for a project on multiple machines", async () => {
-  using fixture = setup({ workspaceRoot: "/work/repo", folder: "/work/repo" });
-  await using _screen = await render(<Panel fixture={fixture} onMachines draftEnvMode="local" />);
-  await expect.element(page.getByText("This Mac", { exact: true }).first()).toBeVisible();
-});
-
 it("names the Changes row's line counts in words for screen readers", async () => {
   using fixture = setup({
     workspaceRoot: "/work/repo",
@@ -585,4 +579,10 @@ it("gives screen readers the context row's details in its name, on an element wi
   // NVDA browse mode ignores the name of an element without a role.
   await expect.element(row).toHaveAttribute("role");
   await expect.element(row).toHaveAccessibleName(/cached.*output.*compact/i);
+});
+
+it("keeps the machine picker for a project on multiple machines", async () => {
+  using fixture = setup({ workspaceRoot: "/work/repo", folder: "/work/repo" });
+  await using _screen = await render(<Panel fixture={fixture} onMachines draftEnvMode="local" />);
+  await expect.element(page.getByText("This Mac", { exact: true }).first()).toBeVisible();
 });

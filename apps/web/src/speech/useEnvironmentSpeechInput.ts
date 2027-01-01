@@ -312,8 +312,15 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     press.settle();
   };
   const latestSetupRef = useRef(setup);
+  const testUnavailable =
+    input.testModel !== undefined &&
+    (onDevice ||
+      cloudProvider !== undefined ||
+      rawAudio ||
+      input.testModel.environmentId !==
+        (prepared?.environmentId ?? destination.localDefaultEnvironmentId));
   const latest = {
-    input,
+    input: testUnavailable ? { ...input, disabled: true } : input,
     cleanupPrepared,
     session,
     destinationSession,
@@ -616,15 +623,6 @@ export function useEnvironmentSpeechInput(input: HookInput) {
 
   const start = useStableCallback(async () => {
     if (latestRef.current.input.disabled || (session && voiceInputBlocksSubmission(session.state)))
-      return;
-    if (
-      input.testModel &&
-      (onDevice ||
-        cloudProvider ||
-        rawAudio ||
-        input.testModel.environmentId !==
-          (prepared?.environmentId ?? destination.localDefaultEnvironmentId))
-    )
       return;
     if (session !== destinationSession && session?.state.phase === "error") session.cancel();
     if (rawAudio) {

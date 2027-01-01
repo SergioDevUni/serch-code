@@ -3,7 +3,7 @@ import {
   getMobileThemeVariables,
   themeColorToNativeColor,
   type NitroThemeId,
-} from "@t3tools/shared/mobileTheme";
+} from "../../ui/nitroTheme.ts";
 
 export type TerminalAppearanceScheme = "light" | "dark";
 

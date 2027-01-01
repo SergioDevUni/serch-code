@@ -87,7 +87,7 @@ interface Outline {
   readonly id: string;
   readonly group: ThreadGroup;
   readonly members: readonly Thread[];
-  readonly actionMembers?: readonly Thread[];
+  readonly visibleMembers: readonly Thread[];
   readonly projectKey?: string;
   readonly foldKey?: string;
   /** The Settled page lists only some of the group's loaded settled threads. */
@@ -174,6 +174,7 @@ function sidebarOutlines(
         group: icon ? { ...group, icon } : group,
         section,
         members,
+        visibleMembers: members,
         partial:
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
@@ -196,8 +197,7 @@ function sidebarOutlines(
           entry = {
             ...outline,
             id: `${id}:${branch.projectKey}`,
-            members: branch.members,
-            actionMembers: members,
+            visibleMembers: branch.members,
             projectKey: branch.projectKey,
             foldKey: branch.foldKey,
             active: branch.members.some(
@@ -301,10 +301,10 @@ export function SidebarThreadGroup(props: {
   tint: ProjectIconColor | undefined;
 }) {
   const gt = useGT();
-  const { group, active, collapsed, members, id, section } = props.outline;
+  const { group, active, collapsed, visibleMembers: members, id, section } = props.outline;
   const trigger = useRef<HTMLButtonElement>(null);
   const [pane, setPane] = useState<"main" | "new" | "snooze" | "ungroup">("main");
-  const targets = props.outline.actionMembers ?? members;
+  const targets = props.outline.members;
 
   const isHere = (ref: ScopedProjectRef) =>
     ref.environmentId === members[0]?.environmentId && ref.projectId === members[0]?.projectId;
@@ -557,9 +557,9 @@ export function SidebarThreadGroup(props: {
               className={status?.className ?? "text-warning-foreground"}
             />
           ) : null}
-          {props.outline.actionMembers ? (
+          {props.outline.visibleMembers !== props.outline.members ? (
             <span>
-              {members.length} / {props.outline.actionMembers.length}
+              {members.length} / {targets.length}
             </span>
           ) : promoted && !status ? (
             <span className="sr-only">{gt`Needs you`}</span>

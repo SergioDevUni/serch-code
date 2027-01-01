@@ -40,6 +40,23 @@ function acpPathIsWithinRoot(path: string, root: string): boolean {
 
 // Canonicalize existing ancestors for symlink-aware checks of new paths; fail closed on errors.
 function acpCanonicalPathForContainment(path: string): string | undefined {
+  // Windows collapses ".." before realpath opens the directory. A link at that boundary
+  // makes the lexical and physical parents disagree, so don't auto-approve either reading.
+  if (NodePath.sep === "\\" && path.includes("..")) {
+    const root = NodePath.parse(path).root;
+    let prefix = root;
+    for (const part of path.slice(root.length).split(/[\\/]+/)) {
+      if (part === "..") {
+        try {
+          if (NodeFS.lstatSync(prefix, { throwIfNoEntry: false })?.isSymbolicLink())
+            return undefined;
+        } catch {
+          return undefined;
+        }
+      }
+      prefix = NodePath.join(prefix, part);
+    }
+  }
   // realpath must resolve symlinks before ..; lexical normalization can hide traversal.
   let candidate = path;
   const missingSuffix: Array<string> = [];

@@ -55,6 +55,7 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { ThreadStatusPill } from "./ThreadStatusPill.tsx";
 import { useMentionedModels } from "./mentionLinks.ts";
 import { useMissingWorkspace } from "./useThreadWorkspace.ts";
 
@@ -416,5 +417,15 @@ export function openQueueSheet(target: QueueTarget): void {
     "",
     () => {},
     () => appAtomRegistry.set(targetAtom, null),
+  );
+}
+
+export function QueuedPill(props: { readonly target: QueueTarget; readonly count: number }) {
+  return (
+    <ThreadStatusPill
+      threadRef={props.target}
+      queuedCount={props.count}
+      onOpenQueue={() => openQueueSheet(props.target)}
+    />
   );
 }

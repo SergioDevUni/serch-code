@@ -4,6 +4,7 @@ import {
   isSerchPrioritySection,
   ThreadSwipePreferences,
 } from "@t3tools/client-runtime/state/thread-list";
+import { SERCH_THEME_IDS } from "@t3tools/shared/themePalettes";
 import { ModelOptionMemory } from "@t3tools/client-runtime/model-option-memory";
 import { ReviewPromptHistory } from "@t3tools/client-runtime/app-store";
 import { HostPressureDismissal } from "@t3tools/client-runtime/host-pressure-dismissals";
@@ -20,7 +21,7 @@ import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
 import { SidebarProjectGroupingMode, ToolCallVisibility } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { NITRO_THEME_IDS, type NitroThemeId } from "@t3tools/shared/mobileTheme";
+import { MOBILE_THEME_IDS, type MobileThemeId } from "@t3tools/shared/mobileTheme";
 
 import { NAVIGATION_TAB_ORDER, type NavigationTab } from "../navigation/navigationTabs.ts";
 
@@ -157,8 +158,11 @@ export const ThemePreference = Schema.Literals(["auto", "light", "dark"]);
 export type ThemePreference = typeof ThemePreference.Type;
 
 /** apps/mobile's color themes, including Android Material You. */
-export const ThemeId = Schema.Literals(NITRO_THEME_IDS);
-export type ThemeId = NitroThemeId;
+export const ThemeId = Schema.Literals(MOBILE_THEME_IDS);
+export type ThemeId = MobileThemeId;
+
+export const NitroThemeId = Schema.Union([ThemeId, Schema.Literals(SERCH_THEME_IDS)]);
+export type NitroThemeId = typeof NitroThemeId.Type;
 
 export const MobileFontId = Schema.Literals(["system", "dm-sans", "geist-mono"]);
 export type MobileFontId = typeof MobileFontId.Type;
@@ -320,7 +324,7 @@ const Preferences = Schema.Struct({
   openThreadsAtLastUserMessage: Schema.Boolean,
   /** Fill usage limit bars from 0% to 100% used instead of draining remaining allowance. */
   usageLimitsShowUsed: Schema.Boolean,
-});
+}).mapFields((fields) => ({ ...fields, lightThemeId: NitroThemeId, darkThemeId: NitroThemeId }));
 export type Preferences = typeof Preferences.Type;
 
 /** The RN app's defaults, so both clients start out alike. */
@@ -447,6 +451,7 @@ function decodeUniqueKeys(value: unknown, fallback: ReadonlyArray<string>): Read
 
 /** Reads a saved preferences file, keeping each valid field and defaulting the rest. */
 export function decodePreferences(raw: string | undefined): Preferences {
+  const ThemeId = Preferences.fields.lightThemeId;
   const parsed = raw === undefined ? Option.none() : decodeJson(raw);
   const record =
     Option.isSome(parsed) && typeof parsed.value === "object" && parsed.value !== null

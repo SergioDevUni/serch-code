@@ -1218,7 +1218,6 @@ function TranscriptionTest(props: {
   const gt = useGT();
   const [transcript, setTranscript] = useState<string | null>(null);
   const draft = transcript ?? "";
-  const [showTranscript, setShowTranscript] = useState(false);
   const draftRef = useRef(draft);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft to the asynchronous transcription controller
   useEffect(() => {
@@ -1247,43 +1246,69 @@ function TranscriptionTest(props: {
   const testing = props.testing === props.card.model.id;
   const blocked = speech.busyElsewhere;
   const searchTarget = setting("transcription-test");
+  const setShowTranscript = (show: boolean) => {
+    if (show) {
+      draftRef.current = "";
+      setTranscript(null);
+    }
+    props.setTesting(show ? props.card.model.id : null);
+  };
+  const testLabel = (
+    <>
+      <MicIcon />
+      {gt`Test model`}
+    </>
+  );
   return (
     <SettingsSearchTarget {...(props.card.model.active ? searchTarget : {})} hidden={props.hidden}>
       <ModelCard
         {...props.card}
         busy={props.card.busy || live || speech.busyElsewhere}
         testControls={
-          <Button
-            size="sm"
-            variant={live ? "destructive-outline" : "outline"}
-            disabled={live ? phase !== "recording" : !speech.available || blocked}
-            title={blocked ? gt`Voice input is busy` : undefined}
-            onClick={() => {
-              if (live) {
-                void speech.stop();
-                return;
-              }
-              props.setTesting(props.card.model.id);
-              setTranscript(null);
-              setShowTranscript(true);
-              void speech.start();
-            }}
-          >
-            {live ? (
-              <>
+          <>
+            {live && (
+              <Button
+                size="sm"
+                variant="destructive-outline"
+                disabled={phase !== "recording"}
+                onClick={() => void speech.stop()}
+              >
                 <span className="size-2 rounded-xs bg-current" />
                 {gt`Stop`}
-              </>
-            ) : (
-              <>
-                <MicIcon />
-                {gt`Test model`}
-              </>
+              </Button>
             )}
-          </Button>
+            {speech.available ? (
+              speech.state.phase === "idle" ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setShowTranscript(true);
+                    void speech.start();
+                  }}
+                >
+                  {testLabel}
+                </Button>
+              ) : null
+            ) : null}
+            {!live && (!speech.available || phase === "error") && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!speech.available || blocked}
+                title={blocked ? gt`Voice input is busy` : undefined}
+                onClick={() => {
+                  setShowTranscript(true);
+                  void speech.start();
+                }}
+              >
+                {testLabel}
+              </Button>
+            )}
+          </>
         }
       >
-        {showTranscript && testing ? (
+        {testing ? (
           <div className="mt-3 flex items-start gap-3 rounded-lg border border-border/60 bg-muted/30 py-1 ps-3 pe-1">
             <div className="min-w-0 flex-1 py-1.5">
               {phase === "error" ? (
@@ -1329,7 +1354,6 @@ function TranscriptionTest(props: {
               aria-label={gt`Close model test`}
               onClick={() => {
                 speech.cancel();
-                props.setTesting(null);
                 setShowTranscript(false);
               }}
             >

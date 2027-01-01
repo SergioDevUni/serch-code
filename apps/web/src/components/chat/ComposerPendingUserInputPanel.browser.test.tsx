@@ -45,23 +45,6 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
   );
 }
 
-it("returns focus on Escape and ignores answer shortcuts until the question is reopened", async () => {
-  const toggle = vi.fn(() => true);
-  await using screen = await render(panel(toggle));
-  const question = screen.getByRole("button", { name: /Rollout/ });
-  await expect.element(question).toHaveAttribute("aria-expanded", "true");
-  screen
-    .getByRole("button", { name: /Incremental/ })
-    .element()
-    .focus();
-  await userEvent.keyboard("{Escape}1");
-  await expect.element(question).toHaveFocus();
-  await expect.element(question).toHaveAttribute("aria-expanded", "false");
-  expect(toggle).not.toHaveBeenCalled();
-  await userEvent.keyboard("{Enter}1");
-  expect(toggle.mock.calls).toEqual([["question", "Incremental"]]);
-});
-
 it.each<{ focus: string; control: ReactNode; toggles: boolean }>([
   { focus: "a page button", control: <button type="button" aria-label="Focused" />, toggles: true },
   {
@@ -256,4 +239,21 @@ it("shows the next question from the top after the previous one was scrolled", a
 
   const current = document.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
   expect(current.scrollTop).toBe(0);
+});
+
+it("returns focus on Escape and ignores answer shortcuts until the question is reopened", async () => {
+  const toggle = vi.fn(() => true);
+  await using screen = await render(panel(toggle));
+  const question = screen.getByRole("button", { name: /Rollout/ });
+  await expect.element(question).toHaveAttribute("aria-expanded", "true");
+  screen
+    .getByRole("button", { name: /Incremental/ })
+    .element()
+    .focus();
+  await userEvent.keyboard("{Escape}1");
+  await expect.element(question).toHaveFocus();
+  await expect.element(question).toHaveAttribute("aria-expanded", "false");
+  expect(toggle).not.toHaveBeenCalled();
+  await userEvent.keyboard("{Enter}1");
+  expect(toggle.mock.calls).toEqual([["question", "Incremental"]]);
 });

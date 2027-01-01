@@ -1872,9 +1872,17 @@ function CheckoutGitActionsControl({
                 <T>Changes</T>
               </span>
               {changesBaseLabel ? (
-                <bdi className="sr-only" dir="ltr">
+                <SharedTooltipTrigger
+                  render={
+                    // The row tooltip already shows the base next to the line counts.
+                    <bdi dir="ltr" className="sr-only" />
+                  }
+                  label={<bdi dir="ltr">{changesBaseLabel}</bdi>}
+                  className="max-w-96 break-words"
+                  disabled
+                >
                   {changesBaseLabel}
-                </bdi>
+                </SharedTooltipTrigger>
               ) : null}
               {resolvedChangesTotals ? (
                 <span

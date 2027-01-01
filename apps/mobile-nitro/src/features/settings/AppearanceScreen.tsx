@@ -3,6 +3,8 @@ import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
   getMobileThemePreviewColors,
   NITRO_THEME_OPTIONS,
+  getNitroThemePreviewColors,
+  isSerchThemeId,
   type MobileThemeAppearance,
 } from "@t3tools/shared/mobileTheme";
 import { mixThemePreviewBase } from "@t3tools/shared/themePreview";
@@ -29,7 +31,7 @@ import {
   TERMINAL_FONT_SIZE_STEP,
   type MobileFontId,
   type MobileMonoFontId,
-  type ThemeId,
+  type NitroThemeId as ThemeId,
   type ThemePreference,
 } from "../../state/preferences.logic.ts";
 import { useAppearanceTypography } from "../../ui/fonts.ts";
@@ -244,7 +246,9 @@ function orbGradient(
   if (stops === undefined) {
     const colors =
       system === null
-        ? getMobileThemePreviewColors(themeId, appearance)
+        ? isSerchThemeId(themeId)
+          ? getNitroThemePreviewColors(themeId, appearance)
+          : getMobileThemePreviewColors(themeId, appearance)
         : { canvas: system.surface, accent: system.primary, messageAction: system.tertiary };
     stops = [colors.accent, mixThemePreviewBase(colors, appearance), colors.messageAction];
     orbGradients.set(key, stops);

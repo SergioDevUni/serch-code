@@ -104,8 +104,8 @@ import {
   offerablePromptSuggestion,
 } from "@t3tools/provider-core/server/promptSuggestion";
 import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpBridge.ts";
-import { prepareModelHandoff, type AcpModelHandoff } from "./modelHandoff.ts";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
+import { prepareModelHandoff, type AcpModelHandoff } from "./modelHandoff.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import {
@@ -2153,16 +2153,16 @@ interface ActiveAcpTurn {
   openingInstructions: AcpDeliveredInstructions | undefined;
   /** The turn already resent a prompt after a resumable outcome failure. */
   outcomeResumed: boolean;
+  pendingHandoff: AcpModelHandoff | undefined;
+  plannerModel?: string;
+  /** Direct prompt steers must not race a planner or the switch to its executor. */
+  readonly executorDispatched: Deferred.Deferred<void> | undefined;
   /** Clock millis just before `session/prompt` was handed to the runtime. */
   promptSentAt: number | null;
   /** Completed when an update after dispatch matches `cancelAfterPromptStarts.isStart`. */
   readonly promptStarted: Deferred.Deferred<void, never>;
   promptUsage: EffectAcpSchema.Usage | undefined;
   promptUsageCount: number;
-  pendingHandoff: AcpModelHandoff | undefined;
-  plannerModel?: string;
-  /** Direct prompt steers must not race a planner or the switch to its executor. */
-  readonly executorDispatched: Deferred.Deferred<void> | undefined;
   backgroundFinalizeGeneration: number;
   unsettledReplyVerifyGeneration: number;
   unsettledReplyVerifyFiber: Fiber.Fiber<void> | undefined;
@@ -12530,12 +12530,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               promptSequence: 0,
               openingInstructions: promptParts?.sentInstructions,
               outcomeResumed: false,
+              pendingHandoff: handoff,
+              executorDispatched: handoff ? yield* Deferred.make<void>() : undefined,
               promptSentAt: null,
               promptStarted,
               promptUsage: undefined,
               promptUsageCount: 0,
-              pendingHandoff: handoff,
-              executorDispatched: handoff ? yield* Deferred.make<void>() : undefined,
               backgroundFinalizeGeneration: 0,
               unsettledReplyVerifyGeneration: 0,
               unsettledReplyVerifyFiber: undefined,

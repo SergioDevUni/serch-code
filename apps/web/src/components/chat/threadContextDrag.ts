@@ -1,5 +1,11 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useSyncExternalStore,
+} from "react";
 
 import { SidebarPointerSensor } from "../Sidebar.pointer";
 import {
@@ -42,19 +48,32 @@ export function useThreadContextDrop(
   environmentId: EnvironmentId,
   targetKey: string,
   onDrop: (refs: ReadonlyArray<ThreadContextDropRef>, isActive: () => boolean) => void,
-  mentions?: ComposerMentionDragHandlers,
+  mentions?: {
+    readonly handlers: ComposerMentionDragHandlers;
+    readonly active: boolean;
+    readonly setActive: (active: boolean) => void;
+  },
 ) {
   const onEnter = useEffectEvent((event: DragEvent) => {
-    if (!isInsideRestingComposerControlScope(event.target)) mentions?.onDragEnter(event);
+    if (!isInsideRestingComposerControlScope(event.target)) mentions?.handlers.onDragEnter(event);
   });
   const onOver = useEffectEvent((event: DragEvent) => {
-    if (!isInsideRestingComposerControlScope(event.target)) mentions?.onDragOver(event);
+    if (!isInsideRestingComposerControlScope(event.target)) mentions?.handlers.onDragOver(event);
   });
   const onMention = useEffectEvent((event: DragEvent) => {
-    if (!isInsideRestingComposerControlScope(event.target)) mentions?.onDrop(event);
+    if (!isInsideRestingComposerControlScope(event.target)) mentions?.handlers.onDrop(event);
   });
-  const onText = useEffectEvent((text: string) => mentions?.insertText(text));
+  const onText = useEffectEvent((text: string) => mentions?.handlers.insertText(text));
   const handleDrop = useEffectEvent(onDrop);
+  const clearMention = useEffectEvent(() => mentions?.setActive(false));
+  const over = mentions?.active;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the highlight belongs to the enclosing workspace, outside the composer
+  useLayoutEffect(() => {
+    if (!over) return;
+    const target = composerDropTarget(targetRef.current);
+    target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
+    return () => target?.removeAttribute(DROP_OVER_ATTRIBUTE);
+  }, [over, targetRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes the target element to thread-context drop events and marks old drops inactive
   useEffect(() => {
     const target = composerDropTarget(targetRef.current);
@@ -65,29 +84,26 @@ export function useThreadContextDrop(
       if (typeof detail === "string") onText(detail);
       else handleDrop(detail, () => active);
     };
-    const clear = () => target.removeAttribute(DROP_OVER_ATTRIBUTE);
     const leave = (event: DragEvent) => {
       if (!event.dataTransfer || !dataTransferHasComposerMention(event.dataTransfer.types)) return;
       if (event.relatedTarget && target.contains(event.relatedTarget as Node)) return;
-      clear();
+      clearMention();
     };
-    const view = target.ownerDocument.defaultView;
     target.setAttribute(DROP_TARGET_ATTRIBUTE, "true");
     target.addEventListener(THREAD_CONTEXT_DROP_EVENT, listener);
     target.addEventListener("dragenter", onEnter, true);
     target.addEventListener("dragover", onOver, true);
     target.addEventListener("dragleave", leave, true);
     target.addEventListener("drop", onMention, true);
-    view?.addEventListener("dragend", clear, true);
     return () => {
       active = false;
-      clear();
+      target.removeAttribute(DROP_OVER_ATTRIBUTE);
+      clearMention();
       target.removeAttribute(DROP_TARGET_ATTRIBUTE);
       target.removeEventListener("dragenter", onEnter, true);
       target.removeEventListener("dragover", onOver, true);
       target.removeEventListener("dragleave", leave, true);
       target.removeEventListener("drop", onMention, true);
-      view?.removeEventListener("dragend", clear, true);
       target.removeEventListener(THREAD_CONTEXT_DROP_EVENT, listener);
     };
   }, [
@@ -176,12 +192,6 @@ export function dropThreadContext(
 
 function composerDropTarget(form: HTMLElement | null) {
   return form?.closest<HTMLElement>("[data-chat-workspace-drop-target]") ?? form;
-}
-
-export function setMentionDragActive(form: HTMLElement | null, active: boolean) {
-  const target = composerDropTarget(form);
-  if (active) target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
-  else target?.removeAttribute(DROP_OVER_ATTRIBUTE);
 }
 
 export function dropThreadContextOnChat(threads: readonly ThreadContextDropRef[], doc: Document) {

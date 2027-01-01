@@ -8,11 +8,13 @@ import {
   DEFAULT_MOBILE_THEME_ID,
   getMobileThemeColors,
   getMobileThemeVariables,
+} from "../../ui/nitroTheme.ts";
+import {
   type MobileThemeAppearance,
+  type NitroThemeId as ThemeId,
   nativeColors,
 } from "@t3tools/shared/mobileTheme";
 import { preferencesAtom } from "../../state/preferences.ts";
-import type { ThemeId } from "../../state/preferences.logic.ts";
 import {
   materialYouPaletteToMobileThemeVariables,
   readSystemColorPalettes,

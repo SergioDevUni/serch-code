@@ -32,10 +32,6 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 ## Models, planning, and goals
 
 - Models (including Claude and GPT when included in your plan) and thinking levels come from your Antigravity account.
-- **Orchestrator** pairs a planner with an executor. Select the model and open the pair next to it in the composer. Pick each role's model and effort independently. On mobile, choose the combined model and effort under each role in model options.
-- T3 coordinates the handoff in the same Antigravity session, using your existing permission mode. A normal request uses two prompts and can consume more quota. The planner is instructed to plan without making changes. Both roles have the same tool permissions. Plan mode and native slash commands skip the handoff. Identical choices run directly as a single agent.
-- Select **Orchestrator** for the configurable pair. A starred **Orchestrator (Neon)** or **Orchestrator (Carbon)** is a native preset with fixed roles. Existing chats keep their native presets.
-- If the account's saved catalog lacks effort levels, open **Settings → Providers** and refresh provider status. T3 checks each selection against the live Antigravity catalog before sending.
 - Use `/plan` for planning, `/compact` to summarize (if supported by your runtime), or `/clear` for a fresh session.
 - **Edit from here** starts a fresh Antigravity session with the kept conversation history.
 - **Native goals**: Send `/goal <objective>` when supported by your runtime. Use **Stop** to interrupt, then tell Antigravity to stop pursuing it before starting new work (`pause`/`resume`/`clear` are not supported).
@@ -49,6 +45,13 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 - **Global rules**: `~/.gemini/AGENTS.md`, `~/.gemini/GEMINI.md` and the rule files in `~/.gemini/config/rules` apply to every Antigravity thread.
 - **Global MCP servers**: Servers in `~/.gemini/config/mcp_config.json` are available in Antigravity threads. A new session gives its profile MCP servers up to 10 seconds to finish starting before the first turn. While that file lists servers, Antigravity does not write titles or commit messages, so T3 Code uses another provider for them when one is ready.
 - **Attachments**: Images go directly to the model; PDFs and text files load as documents; videos and other files pass a saved file path (supported videos go natively to Gemini models). Audio goes directly when your Antigravity version accepts audio input and the file is AAC, FLAC, MP3, M4A or MP4 audio, OGG, WAV, or WebM. Each audio file can be up to 20 MiB, and images, audio, and documents in one message share a 50 MiB limit. Audio that does not meet these limits passes a saved file path.
+
+## Pair a planner and executor
+
+- **Orchestrator** pairs a planner with an executor. Select the model and open the pair next to it in the composer. Pick each role's model and effort independently. On mobile, choose the combined model and effort under each role in model options.
+- T3 coordinates the handoff in the same Antigravity session, using your existing permission mode. A normal request uses two prompts and can consume more quota. The planner is instructed to plan without making changes. Both roles have the same tool permissions. Plan mode and native slash commands skip the handoff. Identical choices run directly as a single agent.
+- Select **Orchestrator** for the configurable pair. A starred **Orchestrator (Neon)** or **Orchestrator (Carbon)** is a native preset with fixed roles. Existing chats keep their native presets.
+- If the account's saved catalog lacks effort levels, open **Settings → Providers** and refresh provider status. T3 checks each selection against the live Antigravity catalog before sending.
 
 ## Multiple accounts and removal
 

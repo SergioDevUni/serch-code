@@ -6,6 +6,8 @@ import {
   flattenThemeColor,
   getMobileThemeVariables,
   type MobileThemeAppearance,
+} from "./nitroTheme.ts";
+import {
   type MobileThemeVariables,
   themeColorWithAlpha,
   themeColorWithContrast,
@@ -15,7 +17,7 @@ import { Platform } from "nitro-ui-core";
 import { Appearance } from "nitro-ui-renderer";
 
 import { preferencesAtom } from "../state/preferences.ts";
-import type { ThemeId } from "../state/preferences.logic.ts";
+import type { NitroThemeId as ThemeId } from "../state/preferences.logic.ts";
 import {
   materialYouPaletteToMobileThemeVariables,
   readSystemColorPalettes,

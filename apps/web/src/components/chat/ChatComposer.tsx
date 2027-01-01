@@ -264,7 +264,7 @@ import {
   environmentContextReference,
 } from "~/lib/composerContextRecords";
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
-import { useThreadContextDrop, setMentionDragActive } from "./threadContextDrag";
+import { useThreadContextDrop } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
@@ -1464,6 +1464,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [composerHighlightedSearchKey, setComposerHighlightedSearchKey] = useState<string | null>(
     null,
   );
+  const [isDragOverComposer, setIsDragOverComposer] = useState(false);
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
   const isMobileViewport = useMediaQuery("max-sm");
@@ -4448,10 +4449,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return inserted && confirmReferenceDrop();
     },
     setDragActive: (active) =>
-      setMentionDragActive(
-        composerFormRef.current,
-        active && canOperateThread && canInsertComposerText,
-      ),
+      setIsDragOverComposer(active && canOperateThread && canInsertComposerText),
     onInsertRejected: () => {
       toastManager.add({
         type: "error",
@@ -4594,9 +4592,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       confirmReferenceDrop();
     },
-    composerMentionDragHandlers,
+    {
+      handlers: composerMentionDragHandlers,
+      active: isDragOverComposer,
+      setActive: setIsDragOverComposer,
+    },
   );
 
+  // Escape can cancel without dragleave; clear highlights on bubbling dragend.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window dragend listener clears the drop highlight when a drag is cancelled without dragleave
+  useEffect(() => {
+    const window = composerFormRef.current?.ownerDocument.defaultView ?? globalThis.window;
+    if (!isDragOverComposer) return;
+    const onWindowDragEnd = () => {
+      setIsDragOverComposer(false);
+    };
+    window.addEventListener("dragend", onWindowDragEnd);
+    return () => window.removeEventListener("dragend", onWindowDragEnd);
+  }, [isDragOverComposer]);
   const handleInterruptPrimaryAction = () => {
     void onInterrupt();
   };
