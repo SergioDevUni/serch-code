@@ -62,10 +62,15 @@ function useConnectedEnvironments(): ReadonlyArray<LabsEnvironment> {
 /** apps/mobile's Labs page: per-machine betas, each machine's own setting deciding. */
 export function LabsScreen() {
   const m = useMessages();
-  const groupTint = useAtomValue(preferencesAtom, (prefs) => prefs.sidebarThreadGroupTint);
+  const groupTint = useAtomValue(
+    preferencesAtom,
+    (prefs) => "sidebarThreadGroupTint" in prefs && prefs.sidebarThreadGroupTint === true,
+  );
   const priority = useAtomValue(preferencesAtom, (prefs) => prefs.serchPrioritySidebar);
   const folders = useAtomValue(preferencesAtom, (prefs) => prefs.boringSidebarEnabled);
   const boringSidebarEnabled = priority ? { readOnly: folders } : folders;
+  void groupTint;
+  void boringSidebarEnabled;
   const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
   const noticeDismissed = useAtomValue(preferencesAtom, (prefs) => prefs.labsWarningAccepted);
   const environments = useConnectedEnvironments();

@@ -245,8 +245,22 @@ export const withoutDataPayload = (url: string) => {
  * accepts any type and a payload can hold any character. What a page logs itself is its own
  * text, like anything else it shows, so it stays.
  */
-export const consoleText = (text: string, hasArgs: boolean) =>
-  hasArgs ? text : text.replace(/(?<![a-z\d])data:[^,;]*[,;][\s\S]*/i, withoutDataPayload);
+type ConsoleMessageLike = {
+  readonly text: () => string;
+  readonly args: () => ReadonlyArray<unknown>;
+};
+
+export function consoleText(message: ConsoleMessageLike): string;
+export function consoleText(text: string, hasArgs: boolean): string;
+export function consoleText(textOrMessage: string | ConsoleMessageLike, hasArgs?: boolean): string {
+  const [text, argsPresent] =
+    typeof textOrMessage === "string"
+      ? [textOrMessage, Boolean(hasArgs)]
+      : [textOrMessage.text(), textOrMessage.args().length > 0];
+  return argsPresent
+    ? text
+    : text.replace(/(?<![a-z\d])data:[^,;]*[,;][\s\S]*/i, withoutDataPayload);
+}
 
 // Split on LF alone: a value keeps any U+2028 that a multiline regex would treat as a line end.
 const withoutTreeDataPayloads = (tree: string) =>

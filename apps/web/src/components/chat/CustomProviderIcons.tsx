@@ -19,15 +19,31 @@ const DeepSeekWhaleIcon: Icon = ({ style, ...props }) => (
   </svg>
 );
 
+export function hasCustomLocalAcpIcon(input: {
+  readonly displayName: string;
+  readonly acpRegistryAgentId?: string | undefined;
+}): boolean {
+  return (
+    input.acpRegistryAgentId?.trim().toLowerCase() === "dsh" ||
+    /deepseek|\bdsh\b/i.test(input.displayName)
+  );
+}
+
+export function CustomLocalAcpIcon({
+  displayName,
+  acpRegistryAgentId,
+  ...props
+}: {
+  readonly displayName: string;
+  readonly acpRegistryAgentId?: string | undefined;
+} & React.ComponentProps<Icon>) {
+  if (!hasCustomLocalAcpIcon({ displayName, acpRegistryAgentId })) return null;
+  return <DeepSeekWhaleIcon {...props} />;
+}
+
 export function getCustomLocalAcpIcon(input: {
   readonly displayName: string;
   readonly acpRegistryAgentId?: string | undefined;
 }): Icon | null {
-  if (
-    input.acpRegistryAgentId?.trim().toLowerCase() === "dsh" ||
-    /deepseek|\bdsh\b/i.test(input.displayName)
-  ) {
-    return DeepSeekWhaleIcon;
-  }
-  return null;
+  return hasCustomLocalAcpIcon(input) ? DeepSeekWhaleIcon : null;
 }

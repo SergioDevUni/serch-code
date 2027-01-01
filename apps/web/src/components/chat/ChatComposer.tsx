@@ -4419,20 +4419,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
     return true;
   };
-  const composerMentionDragHandlers = makeComposerMentionDragHandlers({
-    insertMentionAtEnd: (text) => {
-      if (!canOperateThread || !canInsertComposerText) return false;
-      if (
-        (" " + promptRef.current.replace(/\s/g, " ") + " ").includes(
-          " " + text.trim().replace(/\s/g, " ") + " ",
-        )
+  const insertMentionAtEndStable = useStableCallback((text: string) => {
+    if (!canOperateThread || !canInsertComposerText) return false;
+    if (
+      (" " + promptRef.current.replace(/\s/g, " ") + " ").includes(
+        " " + text.trim().replace(/\s/g, " ") + " ",
       )
-        return confirmReferenceDrop(true);
-      return (
-        insertComposerTextAtEndStable(text, { ensureLeadingBoundary: true }) &&
-        confirmReferenceDrop()
-      );
-    },
+    )
+      return confirmReferenceDrop(true);
+    return (
+      insertComposerTextAtEndStable(text, { ensureLeadingBoundary: true }) && confirmReferenceDrop()
+    );
+  });
+  const composerMentionDragHandlers = makeComposerMentionDragHandlers({
+    insertMentionAtEnd: insertMentionAtEndStable,
     insertPullRequestAtEnd: (pullRequest) => {
       if (!canOperateThread || !canInsertComposerText || questionAttachmentTarget !== null)
         return false;
@@ -4602,7 +4602,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Escape can cancel without dragleave; clear highlights on bubbling dragend.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window dragend listener clears the drop highlight when a drag is cancelled without dragleave
   useEffect(() => {
-    const window = composerFormRef.current?.ownerDocument.defaultView ?? globalThis.window;
     if (!isDragOverComposer) return;
     const onWindowDragEnd = () => {
       setIsDragOverComposer(false);

@@ -27,7 +27,7 @@ import {
   officialAcpRegistryIconUrlForAgentId,
   resolveOfficialAcpRegistryIconUrl,
 } from "../settings/AcpRegistryIcon";
-import { getCustomLocalAcpIcon } from "./CustomProviderIcons";
+import { CustomLocalAcpIcon, hasCustomLocalAcpIcon } from "./CustomProviderIcons";
 
 const PROVIDER_ICON_BY_PROVIDER: Partial<Record<ProviderDriverKind, Icon>> = {
   [ProviderDriverKind.make("codex")]: OpenAI,
@@ -121,13 +121,13 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
     agentId: props.acpRegistryAgentId,
     iconUrl: props.acpRegistryIconUrl,
   });
-  const CustomLocalAcpIcon =
-    isAcpRegistry && !acpRegistryIconUrl
-      ? getCustomLocalAcpIcon({
-          displayName: props.displayName,
-          acpRegistryAgentId: props.acpRegistryAgentId,
-        })
-      : null;
+  const showCustomLocalAcpIcon =
+    isAcpRegistry &&
+    !acpRegistryIconUrl &&
+    hasCustomLocalAcpIcon({
+      displayName: props.displayName,
+      acpRegistryAgentId: props.acpRegistryAgentId,
+    });
 
   const compact = props.size === "compact";
   const tab = providerInstanceTabMetrics(compact ? 14 : 20);
@@ -181,8 +181,13 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
       data-provider-accent-color={accentColor}
     >
       {isAcpRegistry ? (
-        CustomLocalAcpIcon ? (
-          <CustomLocalAcpIcon className={cn("size-5 shrink-0", iconClassName)} aria-hidden />
+        showCustomLocalAcpIcon ? (
+          <CustomLocalAcpIcon
+            displayName={props.displayName}
+            acpRegistryAgentId={props.acpRegistryAgentId}
+            className={cn("size-5 shrink-0", iconClassName)}
+            aria-hidden
+          />
         ) : (
           <AcpRegistryAgentIcon
             className={cn("size-5 rounded-none bg-transparent", iconClassName)}

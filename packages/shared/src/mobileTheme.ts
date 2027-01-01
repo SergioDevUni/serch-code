@@ -76,15 +76,22 @@ function normalizeMobileThemeId(value: unknown): MobileThemeId {
     : DEFAULT_MOBILE_THEME_ID;
 }
 
-export function isSerchThemeId(id: NitroThemeId): id is SerchThemeId {
-  return SERCH_THEME_IDS.some((themeId) => themeId === id);
+export function isSerchThemeId(id: unknown): id is SerchThemeId {
+  return typeof id === "string" && SERCH_THEME_IDS.some((themeId) => themeId === id);
 }
+
+type TrailingMobileThemeArgs<
+  Fn extends (themeId: never, appearance: MobileThemeAppearance, ...args: never[]) => unknown,
+> = Fn extends (themeId: never, appearance: MobileThemeAppearance, ...args: infer Rest) => unknown
+  ? Rest
+  : [];
 
 export function getNitroThemeColors(
   themeId: Exclude<NitroThemeId, "material-you">,
   appearance: MobileThemeAppearance,
+  ...rest: TrailingMobileThemeArgs<typeof getMobileThemeColors>
 ): ThemeColors {
-  if (!isSerchThemeId(themeId)) return getMobileThemeColors(themeId, appearance);
+  if (!isSerchThemeId(themeId)) return getMobileThemeColors(themeId, appearance, ...rest);
   const theme =
     SERCH_BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
   return getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
@@ -93,8 +100,9 @@ export function getNitroThemeColors(
 export function getNitroThemeVariables(
   themeId: Exclude<NitroThemeId, "material-you">,
   appearance: MobileThemeAppearance,
+  ...rest: TrailingMobileThemeArgs<typeof getMobileThemeVariables>
 ): MobileThemeVariables {
-  if (!isSerchThemeId(themeId)) return getMobileThemeVariables(themeId, appearance);
+  if (!isSerchThemeId(themeId)) return getMobileThemeVariables(themeId, appearance, ...rest);
   const colors = getNitroThemeColors(themeId, appearance);
   return createMobileThemeVariables(colors, appearance, colors.surfaceRaised, [
     colors.messageAction,
@@ -105,13 +113,26 @@ export function getNitroThemeVariables(
 export function getNitroThemePreviewColors(
   themeId: NitroThemeId,
   appearance: MobileThemeAppearance,
+  ...rest: TrailingMobileThemeArgs<typeof getMobileThemePreviewColors>
 ): ThemePreviewColors {
-  if (!isSerchThemeId(themeId)) return getMobileThemePreviewColors(themeId, appearance);
+  if (!isSerchThemeId(themeId)) return getMobileThemePreviewColors(themeId, appearance, ...rest);
   const colors = getNitroThemeColors(themeId, appearance);
   return {
     canvas: themeColorToNativeColor(colors.canvas),
     accent: themeColorToNativeColor(colors.accent),
     messageAction: themeColorToNativeColor(colors.messageAction),
+  };
+}
+
+export type NitroThemeIds = Readonly<Record<MobileThemeAppearance, NitroThemeId>>;
+
+export function resolveNitroThemeIds(
+  preferences: Parameters<typeof resolveMobileThemeIds>[0],
+): NitroThemeIds {
+  const base = resolveMobileThemeIds(preferences);
+  return {
+    light: isSerchThemeId(preferences.lightThemeId) ? preferences.lightThemeId : base.light,
+    dark: isSerchThemeId(preferences.darkThemeId) ? preferences.darkThemeId : base.dark,
   };
 }
 

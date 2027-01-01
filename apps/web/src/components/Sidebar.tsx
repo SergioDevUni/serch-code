@@ -244,10 +244,10 @@ import {
   planSidebarThreadDrop,
   resolveAdjacentThreadId,
   resolveSidebarSweepKeys,
-  resolveThreadLastVisitedAt,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
   resolveSidebarReorderableThreadKeys,
+  resolveThreadLastVisitedAt,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
   shouldNavigateAfterThreadPark,
@@ -1108,11 +1108,15 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : scopedThreadKey(ref);
 }
 
+function readSidebarThreadGroupTint(settings: object): boolean {
+  return "sidebarThreadGroupTint" in settings && settings.sidebarThreadGroupTint === true;
+}
+
 function useSidebarView(priority: boolean, boring: boolean) {
   const [folders] = useSidebarProjectFolders();
   const [above] = useSidebarPriorityAboveFolders();
   const view = sidebarView(priority, folders, above, boring);
-  const tint = useClientSettings((settings) => settings.sidebarThreadGroupTint);
+  const tint = useClientSettings((settings) => readSidebarThreadGroupTint(settings));
   return { ...view, groupTintEnabled: view.projectFolders || tint };
 }
 
@@ -1216,6 +1220,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     liftActivity,
     boring,
   } = useSidebarView(priorityEnabled, boringSidebarEnabled);
+  void groupTintEnabled;
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
   );

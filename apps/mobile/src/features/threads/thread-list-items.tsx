@@ -49,11 +49,7 @@ import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
-import { serverEnvironment } from "../../state/server";
-import {
-  canCopyTranscriptPath,
-  threadChipCopyTarget,
-} from "@t3tools/client-runtime/thread-reference";
+import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import {
@@ -1703,13 +1699,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       ? baseAccessibilityLabel
       : `${baseAccessibilityLabel}, ${hostPressure.title}`;
 
-  const supportsTranscriptPath = useAtomValue(
-    serverEnvironment.configValueAtom(thread.environmentId),
-    (config) => canCopyTranscriptPath(thread, config),
-  );
-  const locateTranscript = useAtomCommand(threadEnvironment.transcriptPath, {
-    reportFailure: false,
-  });
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
   const handleAcknowledgeWoke = useCallback(() => {
@@ -2053,9 +2042,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     const copyActions: MenuAction[] = [
       { id: "copy-thread", title: gt`Copy thread`, image: "text.bubble" },
       { id: "copy-thread-id", title: gt`Copy thread ID`, image: "doc.on.doc" },
-      ...(supportsTranscriptPath
-        ? [{ id: "copy-transcript-path", title: gt`Copy transcript path`, image: "doc.text" }]
-        : []),
     ];
     const archiveAction = localized(LEGACY_MENU_ACTIONS[0]!);
     const shared = {
@@ -2130,7 +2116,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     );
   }, [
     autoSettleMenuItems,
-    supportsTranscriptPath,
     canShareWithGuest,
     canContinueElsewhere,
     canMoveWorkspace,
@@ -2205,18 +2190,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           if (!didCopy) Dialog.alert(target.failureTitle, gt`Try copying this thread again.`);
         });
       }
-      if (nativeEvent.event === "copy-transcript-path") {
-        void locateTranscript({
-          environmentId: thread.environmentId,
-          input: { threadId: thread.id },
-        }).then((result) => {
-          if (result._tag === "Success" && result.value) {
-            copyTextWithHaptic(result.value, { target: "transcript path" });
-          } else {
-            Dialog.alert(gt`Could not copy`, gt`Transcript unavailable`);
-          }
-        });
-      }
       if (nativeEvent.event === "copy-thread-id") {
         copyTextWithHaptic(thread.id, { target: "thread-id" });
       }
@@ -2281,7 +2254,6 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       handleUnsettle,
       handleUnsnooze,
       markThreadUnread,
-      locateTranscript,
       setCustomSnoozeOpen,
       snoozePresets,
       props.snoozePresets,

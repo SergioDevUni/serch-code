@@ -322,10 +322,6 @@ export function CommandPalette(props: {
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
-  const canViewSessionUsage =
-    activeThreadRef !== null &&
-    serverConfigs.get(activeThreadRef.environmentId)?.environment.capabilities.sessionUsage ===
-      true;
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
   const contentMatchByKey = useMemo(
@@ -510,15 +506,6 @@ export function CommandPalette(props: {
           run: () => navigation.navigate("ThreadGuestShare", activeThreadRef),
         });
       }
-      if (canViewSessionUsage) {
-        actions.push({
-          key: "sessionUsage",
-          kind: "action",
-          title: gt`Session usage`,
-          searchTerms: ["usage", "tokens", "cost", "cache", "speed", "session"],
-          run: () => navigation.navigate("ThreadSessionUsage", activeThreadRef),
-        });
-      }
       if (
         canMoveWorkspace &&
         activeThread != null &&
@@ -620,7 +607,6 @@ export function CommandPalette(props: {
     environments.length,
     canTriage,
     canShareWithGuest,
-    canViewSessionUsage,
     canMoveThreads,
     canMoveWorkspace,
     navigation,

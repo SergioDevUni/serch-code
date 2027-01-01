@@ -2,9 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
   getMobileThemePreviewColors,
-  NITRO_THEME_OPTIONS,
-  getNitroThemePreviewColors,
-  isSerchThemeId,
+  // Keep Nitro theme overrides separate from upstream mobileTheme additions.
+  MOBILE_THEME_OPTIONS,
+} from "../../ui/nitroTheme.ts";
+import {
+  // Keep upstream mobileTheme additions on their own lines.
   type MobileThemeAppearance,
 } from "@t3tools/shared/mobileTheme";
 import { mixThemePreviewBase } from "@t3tools/shared/themePreview";
@@ -246,9 +248,7 @@ function orbGradient(
   if (stops === undefined) {
     const colors =
       system === null
-        ? isSerchThemeId(themeId)
-          ? getNitroThemePreviewColors(themeId, appearance)
-          : getMobileThemePreviewColors(themeId, appearance)
+        ? getMobileThemePreviewColors(themeId, appearance)
         : { canvas: system.surface, accent: system.primary, messageAction: system.tertiary };
     stops = [colors.accent, mixThemePreviewBase(colors, appearance), colors.messageAction];
     orbGradients.set(key, stops);
@@ -585,7 +585,7 @@ export function AppearanceScreen() {
   const terminalFontSizeFormat = fontSizeFormat(locale);
   const systemColorsAvailable = isSystemColorsAvailable();
   const systemPalettes = systemColorsAvailable ? readSystemColorPalettes() : null;
-  const availableThemes = NITRO_THEME_OPTIONS.filter(
+  const availableThemes = MOBILE_THEME_OPTIONS.filter(
     (option) => option.id !== "material-you" || systemColorsAvailable,
   );
   const themeRows = Array.from({ length: Math.ceil(availableThemes.length / 2) }, (_, row) =>

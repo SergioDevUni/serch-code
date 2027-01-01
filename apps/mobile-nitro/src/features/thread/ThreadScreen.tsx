@@ -176,12 +176,15 @@ import { HorizonPlanetBackground } from "./HorizonPlanetBackground.tsx";
 import { LinkedThreadScreen } from "./LinkedThreadScreen.tsx";
 import { threadLinkStep } from "./messageLinks.ts";
 import { ProviderSubagentBar } from "./ProviderSubagentBar.tsx";
-import { QueuedPill } from "./QueueSheet.tsx";
 import { PendingApprovalCard } from "./RequestCards.tsx";
-import { ThreadAgentsScreen, useThreadHasSubagents } from "./ThreadAgentsScreen.tsx";
+import {
+  ThreadAgentsScreen,
+  ThreadInlineWorkflowCards,
+  ThreadStatusPills,
+  useThreadHasSubagents,
+} from "./ThreadAgentsScreen.tsx";
 import {
   ThreadInspectorPreviewContext,
-  ThreadAgentsActionContext,
   type ThreadInspectorPreviewTarget,
 } from "./threadInspectorContext.ts";
 import { BackgroundWorkLines } from "./ThreadBackgroundWorkScreen.tsx";
@@ -1270,6 +1273,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
         : navigation.push("ThreadReview", { environmentId, threadId }),
     [canUseInspectorColumn, environmentId, navigation, openInspectorMode, threadId],
   );
+  const toggleAgentsInspector = useCallback(
+    () => toggleInspectorMode("agents"),
+    [toggleInspectorMode],
+  );
   const runHandlersRef = useRef({ stop, resume });
   useLayoutEffect(() => {
     runHandlersRef.current = { stop, resume };
@@ -1301,7 +1308,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   );
   const composerAccessory = useMemo(
     () => (
-      <ThreadAgentsActionContext.Provider value={hasSubagents ? openAgents : null}>
+      <>
         {shell && missingWorkspace ? (
           <MissingWorkspaceCard thread={shell} workspace={missingWorkspace} />
         ) : null}
@@ -1331,7 +1338,13 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             onClose={accessory === "background" ? hideAccessory : null}
           />
         ) : null}
-        <QueuedPill target={threadRef} count={runControls.queuedCount} />
+        <ThreadInlineWorkflowCards threadRef={threadRef} />
+        <ThreadStatusPills
+          threadRef={threadRef}
+          queuedCount={runControls.queuedCount}
+          hasSubagents={hasSubagents}
+          onOpenAgents={canUseInspectorColumn ? toggleAgentsInspector : undefined}
+        />
         <PendingReviewComments threadRef={threadRef} onOpenReview={openThreadReview} />
         {approval ? (
           <PendingApprovalCard
@@ -1341,17 +1354,17 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             canOperate={canOperate}
           />
         ) : null}
-      </ThreadAgentsActionContext.Provider>
+      </>
     ),
     [
-      hasSubagents,
-      openAgents,
       accessory,
       approval,
       backgroundTasks.length,
       canOperate,
+      canUseInspectorColumn,
       environmentId,
       guestShare,
+      hasSubagents,
       hideAccessory,
       missingWorkspace,
       openThreadReview,
@@ -1359,6 +1372,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       shell,
       sideChatsShown,
       threadRef,
+      toggleAgentsInspector,
     ],
   );
 

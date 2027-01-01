@@ -1,8 +1,6 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { createContext, useContext } from "react";
 
-export const ThreadAgentsActionContext = createContext<(() => void) | null>(null);
-
 export type ThreadInspectorPreviewTarget =
   | {
       readonly type: "thread";
