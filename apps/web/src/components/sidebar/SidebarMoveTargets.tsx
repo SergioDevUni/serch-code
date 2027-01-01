@@ -82,6 +82,18 @@ export function SidebarMoveTargets({
   const gt = useGT();
   const tray = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<(Hover & { left: number; top: number }) | null>(null);
+  const headings = useRef<HTMLElement[]>([]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Cache mounted heading nodes for this drag, outside the tray.
+  useLayoutEffect(() => {
+    const source = tray.current?.ownerDocument.querySelector(
+      `[data-thread-item="${CSS.escape(sourceKey)}"]`,
+    );
+    const list = source?.closest("ul");
+    if (list)
+      headings.current = Array.from(
+        list.querySelectorAll<HTMLElement>('[data-sidebar-row^="group:"]'),
+      );
+  }, [sourceKey]);
   const move = useMoveThreadToProject();
   const current = projects.find(
     (p) => p.environmentId === thread.environmentId && p.id === thread.projectId,
@@ -102,11 +114,10 @@ export function SidebarMoveTargets({
       const root = tray.current;
       if (!root) return null;
       const doc = root.ownerDocument;
-      const hit = doc
-        .elementsFromPoint(point.x, point.y)
-        .find((el) => root.contains(el) || el.closest('[data-sidebar-row^="group:"]'));
+      const hits = doc.elementsFromPoint(point.x, point.y);
+      const hit = hits.find((el) => root.contains(el));
       let next: Hover | null = null;
-      const inTray = hit && root.contains(hit);
+      const inTray = hit !== undefined;
       if (inTray) {
         const row = hit.closest<HTMLElement>("[data-project-target]");
         if (row && enabled) {
@@ -120,7 +131,18 @@ export function SidebarMoveTargets({
           next = { row, name: project?.title ?? search };
         }
       } else {
-        const row = hit?.closest<HTMLElement>('[data-sidebar-row^="group:"]');
+        // Sortable peers translate across the pointer. Hit test their untransformed slots.
+        const list = headings.current[0]?.closest("ul");
+        const bounds = list && hits.includes(list) ? list.getBoundingClientRect() : null;
+        const scale = list && bounds && list.offsetWidth ? bounds.width / list.offsetWidth : 1;
+        const row =
+          bounds &&
+          headings.current.find((heading) => {
+            const item = heading.closest("li");
+            if (!item || !item.offsetHeight) return false;
+            const y = (point.y - bounds.top) / scale - item.offsetTop;
+            return y >= 0 && y < item.offsetHeight;
+          });
         const group = row && groupForRow(row.dataset.sidebarRow!);
         if (
           row &&
@@ -136,6 +158,9 @@ export function SidebarMoveTargets({
         if (!next) setHover(null);
         else {
           const box = next.row.getBoundingClientRect();
+          const item = next.group && next.row.closest("li");
+          const transform = item && getComputedStyle(item).transform;
+          if (transform && transform !== "none") box.y -= new DOMMatrixReadOnly(transform).m42;
           const right = root.getBoundingClientRect().right;
           setHover({
             ...next,

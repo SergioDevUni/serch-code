@@ -3068,10 +3068,13 @@ code {
   outline: 1px dashed var(--border);
   outline-offset: -1px;
 }
-[data-moving-thread="group"]:not([data-sidebar-lift]) {
-  opacity: 0;
+ul:has(> [data-moving-thread="group"]) > li {
+  transform: none !important;
+  translate: none !important;
+  transition: none !important;
 }
-[data-move-destination] {
+[data-move-destination],
+[data-lift-over][data-move-destination] {
   outline: 1px solid var(--move-accent);
   outline-offset: -1px;
   background-color: color-mix(in srgb, var(--move-accent) 14%, var(--sidebar));
