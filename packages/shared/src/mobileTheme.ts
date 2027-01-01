@@ -47,7 +47,6 @@ export type MobileThemeAppearance = ThemeAppearance;
 export type MobileThemeMode = MobileThemeAppearance | "system";
 export type MobileThemeIds = Readonly<Record<MobileThemeAppearance, MobileThemeId>>;
 
-export const NITRO_THEME_IDS = [...MOBILE_THEME_IDS, ...SERCH_THEME_IDS] as const;
 export type NitroThemeId = MobileThemeId | SerchThemeId;
 
 export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
@@ -121,18 +120,6 @@ export function getNitroThemePreviewColors(
     canvas: themeColorToNativeColor(colors.canvas),
     accent: themeColorToNativeColor(colors.accent),
     messageAction: themeColorToNativeColor(colors.messageAction),
-  };
-}
-
-export type NitroThemeIds = Readonly<Record<MobileThemeAppearance, NitroThemeId>>;
-
-export function resolveNitroThemeIds(
-  preferences: Parameters<typeof resolveMobileThemeIds>[0],
-): NitroThemeIds {
-  const base = resolveMobileThemeIds(preferences);
-  return {
-    light: isSerchThemeId(preferences.lightThemeId) ? preferences.lightThemeId : base.light,
-    dark: isSerchThemeId(preferences.darkThemeId) ? preferences.darkThemeId : base.dark,
   };
 }
 

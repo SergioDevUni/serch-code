@@ -1,7 +1,9 @@
 import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type { DESKTOP_DOWNLOAD_URL } from "../branding";
 
 const FALLBACK_TRIAGE_COMMAND = "npx t3 triage";
-const DOWNLOAD_URL = "https://t3.codes/download";
+// Boot recovery must work even when loading branding or its desktop IPC fails.
+const DOWNLOAD_URL: typeof DESKTOP_DOWNLOAD_URL = "https://t3.codes/download";
 const ISSUE_URL = "https://github.com/pingdotgg/t3code/issues/new";
 const LAST_FAILURE_KEY = "t3code:boot-failed-at";
 const REPEAT_FAILURE_MS = 5 * 60_000;

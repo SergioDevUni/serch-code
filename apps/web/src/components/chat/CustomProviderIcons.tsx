@@ -40,10 +40,3 @@ export function CustomLocalAcpIcon({
   if (!hasCustomLocalAcpIcon({ displayName, acpRegistryAgentId })) return null;
   return <DeepSeekWhaleIcon {...props} />;
 }
-
-export function getCustomLocalAcpIcon(input: {
-  readonly displayName: string;
-  readonly acpRegistryAgentId?: string | undefined;
-}): Icon | null {
-  return hasCustomLocalAcpIcon(input) ? DeepSeekWhaleIcon : null;
-}

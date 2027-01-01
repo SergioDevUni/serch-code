@@ -8,7 +8,6 @@ export {
   getNitroThemePreviewColors as getMobileThemePreviewColors,
   getNitroThemeVariables as getMobileThemeVariables,
   NITRO_THEME_OPTIONS as MOBILE_THEME_OPTIONS,
-  resolveNitroThemeIds as resolveMobileThemeIds,
 } from "@t3tools/shared/mobileTheme";
 
 export function findCustomMobileTheme(

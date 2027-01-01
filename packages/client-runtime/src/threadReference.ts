@@ -8,8 +8,6 @@ import { resolveThreadCurrentPullRequestLink } from "./threadPullRequests.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
-export { canCopyTranscriptPath } from "./state/threadProviderInstance.ts";
-
 export interface ThreadReferenceCopyTarget {
   readonly kind: "pull-request" | "thread";
   /** The plain text: a PR URL, or a link that opens the thread from anywhere. */
