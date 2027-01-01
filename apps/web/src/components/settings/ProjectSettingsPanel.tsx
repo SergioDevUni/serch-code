@@ -326,28 +326,26 @@ function ProjectDetail({
     if (savingFaviconRef.current) return false;
     savingFaviconRef.current = true;
     setIsSavingFavicon(true);
-    try {
-      const result = await updateAllMembers(input, gt`Failed to update project icon`);
-      if (result._tag !== "Success") return false;
-      storeIconShade(
-        group.memberProjects.map(projectColorKey),
-        typeof input === "function" ? null : input.projectIcon,
-        shade,
-      );
-      for (const member of group.memberProjects) {
-        const update = typeof input === "function" ? input(member) : input;
-        if (update.faviconPath === undefined || update.projectIcon) continue;
-        refreshProjectFaviconUrl({
-          environmentId: member.environmentId,
-          cwd: member.workspaceRoot,
-          faviconPath: update.faviconPath,
-        });
-      }
-      return true;
-    } finally {
+    const result = await updateAllMembers(input, gt`Failed to update project icon`).finally(() => {
       savingFaviconRef.current = false;
       setIsSavingFavicon(false);
+    });
+    if (result._tag !== "Success") return false;
+    storeIconShade(
+      group.memberProjects.map(projectColorKey),
+      typeof input === "function" ? null : input.projectIcon,
+      shade,
+    );
+    for (const member of group.memberProjects) {
+      const update = typeof input === "function" ? input(member) : input;
+      if (update.faviconPath === undefined || update.projectIcon) continue;
+      refreshProjectFaviconUrl({
+        environmentId: member.environmentId,
+        cwd: member.workspaceRoot,
+        faviconPath: update.faviconPath,
+      });
     }
+    return true;
   };
 
   const hasMultipleCheckouts = group.memberProjects.length > 1;
