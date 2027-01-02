@@ -358,6 +358,16 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
+const workingExpandedKey = "t3code:sidebar:working-expanded";
+
+function selectFreshWorkingSection(stack: DisposableStack) {
+  const previous = localStorage.getItem(workingExpandedKey);
+  localStorage.removeItem(workingExpandedKey);
+  stack.defer(() => {
+    if (previous !== null) localStorage.setItem(workingExpandedKey, previous);
+  });
+}
+
 function selectCardSidebar(stack: DisposableStack, folders = false) {
   const key = "serch-code:sidebar-project-folders";
   const previous = localStorage.getItem(key);
@@ -372,6 +382,7 @@ it.each([false, true])(
   "shows attention and working threads first (project folders %s)",
   async (folders) => {
     using stack = new DisposableStack();
+    selectFreshWorkingSection(stack);
     if (folders) selectCardSidebar(stack, true);
     const activeProject = project("Atlas");
     vi.mocked(useProjects).mockReturnValue([activeProject]);
@@ -395,38 +406,47 @@ it.each([false, true])(
   },
 );
 
-it("keeps the title being typed until a folder row can move to Working", async () => {
-  using stack = new DisposableStack();
-  selectCardSidebar(stack, true);
-  for (const scope of [vi.mocked(readEnvironmentScope), vi.mocked(useEnvironmentScope)]) {
-    scope.mockReturnValue(true);
-    stack.defer(() => scope.mockRestore());
-  }
-  const proj = project("Atlas");
-  const thread = threadShell(proj.id, 1);
-  vi.mocked(useProjects).mockReturnValue([proj]);
-  stack.defer(() => vi.mocked(useProjects).mockReset());
-  stack.defer(() => vi.mocked(useQuietThreadShells).mockReset());
-  const show = (remoteWorking: boolean) => {
-    vi.mocked(useQuietThreadShells).mockReturnValue([{ ...thread, remoteWorking }]);
-    return (
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>
-    );
-  };
-  await using screen = await render(show(false));
-  const row = () =>
-    screen.container.querySelector<HTMLElement>(`[data-sidebar-row="local:${thread.id}"]`);
-  await act(() => row()!.focus());
-  await userEvent.keyboard("{F2}New");
-  await screen.rerender(show(true));
-  await userEvent.keyboard("er");
-  await expect.element(screen.getByRole("textbox", { name: "Thread title" })).toHaveValue("Newer");
-  await userEvent.keyboard("{Escape}");
-  await expect.element(screen.getByRole("heading", { name: /Working/ })).toBeVisible();
-  await vi.waitFor(() => expect(row()).toBeNull());
-});
+it.each([false, true])(
+  "keeps the title being typed until the row can move to Working (project folders %s)",
+  async (folders) => {
+    using stack = new DisposableStack();
+    selectFreshWorkingSection(stack);
+    selectCardSidebar(stack, folders);
+    for (const scope of [vi.mocked(readEnvironmentScope), vi.mocked(useEnvironmentScope)]) {
+      scope.mockReturnValue(true);
+      stack.defer(() => scope.mockRestore());
+    }
+    const proj = project("Atlas");
+    const thread = threadShell(proj.id, 1);
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    stack.defer(() => vi.mocked(useProjects).mockReset());
+    stack.defer(() => vi.mocked(useQuietThreadShells).mockReset());
+    const show = (remoteWorking: boolean) => {
+      vi.mocked(useQuietThreadShells).mockReturnValue([{ ...thread, remoteWorking }]);
+      return (
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      );
+    };
+    await using screen = await render(show(false));
+    const row = () =>
+      screen.container.querySelector<HTMLElement>(`[data-sidebar-row="local:${thread.id}"]`);
+    await act(() => row()!.focus());
+    await userEvent.keyboard("{F2}New");
+    await screen.rerender(show(true));
+    await userEvent.keyboard("er");
+    await expect
+      .element(screen.getByRole("textbox", { name: "Thread title" }))
+      .toHaveValue("Newer");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(screen.getByRole("heading", { name: /Working/ })).toBeVisible();
+    await vi.waitFor(() => {
+      if (folders) expect(row()).toBeNull();
+      else expect(row()?.querySelector('[data-priority-icon="working"]')).toBeTruthy();
+    });
+  },
+);
 
 it("keeps folder branches independent while group actions cover hidden projects", async () => {
   using stack = new DisposableStack();
