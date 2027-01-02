@@ -573,6 +573,16 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
   },
   {
+    id: "serch-chat",
+    title: msg("Serch chat and sidebar"),
+    to: "/settings/labs",
+    searchTerms: [
+      msg(
+        "experimental priority groups activity pill questions approvals subagents side chats references Gemini",
+      ),
+    ],
+  },
+  {
     id: "boring-sidebar",
     title: msg("Boring sidebar (group by project)"),
     to: "/settings/labs",

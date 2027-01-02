@@ -372,6 +372,7 @@ import {
   useHasSoftwareKeyboard,
   useSoftwareKeyboardOpen,
 } from "../../hooks/useSoftwareKeyboardOpen";
+import { useSerchChat } from "~/hooks/useSerchChat";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { TimelineScrollKey } from "./pageScrollController";
 import { usePanelAnimationSettings } from "../../panelAnimations";
@@ -1663,10 +1664,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (request) => !heldRequestIds.has(request.requestId),
   );
   const hasRequests = visibleApprovals.length > 0 || pendingUserInputs.length > 0;
+  const [serchChat] = useSerchChat();
   const requestMore =
-    hasRequests &&
+    serchChat &&
+    visibleApprovals.length > 0 &&
     threadStatus &&
-    (threadStatus.primary.kind === "activity" || threadStatus.primary.kind === "background") ? (
+    (threadStatus.primary.kind === "activity" ||
+      threadStatus.primary.kind === "background" ||
+      threadStatus.primary.kind === "notice") ? (
       <MoreStatuses more={[threadStatus.primary, ...threadStatus.more]} />
     ) : null;
   const showCollapsedMobilePromptRow = isComposerCollapsedMobile;
@@ -5185,7 +5190,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   {visibleApprovals.map((approval, index) => (
                     <PendingApprovalCard
                       key={approval.requestId}
-                      dock
+                      dock={serchChat}
                       approval={approval}
                       activeThreadEnvironmentId={environmentId}
                       canOperateThread={canOperateThread}
@@ -5210,7 +5215,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onToggleOption={onSelectActivePendingUserInputOption}
                       onAdvance={onAdvanceActivePendingUserInput}
                       onDismiss={onDismissActivePendingUserInput}
-                      more={visibleApprovals.length === 0 ? requestMore : null}
                     />
                   </FileLinkOpenerContext>
                 </div>

@@ -189,8 +189,10 @@ describe("Serch Horizon theme contrast", () => {
     const horizonCss = NodeFS.readFileSync(new URL("./horizon.css", import.meta.url), "utf8");
     const planetBlock = extractCssBlock(horizonCss, ':root[data-theme-id="serch-horizon-planet"]');
     expect(planetBlock, ':root[data-theme-id="serch-horizon-planet"] block').not.toBeNull();
-    expect(planetBlock!).toContain("[data-thread-request]");
-    expect(planetBlock!).toContain("[data-thread-status-pill] [data-thread-now-line]");
+    expect(extractCssBlock(horizonCss, "[data-status-surface]")).toContain(
+      "background-color: var(--app-theme-surface-overlay)",
+    );
+    expect(planetBlock!).toContain("[data-thread-status-pill] [data-status-surface]");
     expect(planetBlock!).toContain("background-color: var(--app-theme-surface-raised)");
 
     const dockFiles = [
@@ -208,15 +210,15 @@ describe("Serch Horizon theme contrast", () => {
             const colors = getThemeColorsForAppearance(theme, appearance);
             if (!colors) continue;
             const bgRgb = parseOpaqueRgb(
-              colors.surfaceRaised,
-              `${theme.id} ${appearance}: surfaceRaised`,
+              colors.surfaceOverlay,
+              `${theme.id} ${appearance}: surfaceOverlay`,
             );
             const fgRgb = parseColor(colors[token]).rgb;
             const compositedFg = mixThemeRgbColors(bgRgb, fgRgb, alpha);
             const ratio = themeContrastRatio(compositedFg, bgRgb);
             expect(
               ratio,
-              `${relPath} ${match[0]} in ${theme.id} ${appearance} on surfaceRaised`,
+              `${relPath} ${match[0]} in ${theme.id} ${appearance} on surfaceOverlay`,
             ).toBeGreaterThanOrEqual(4.5);
           }
         }

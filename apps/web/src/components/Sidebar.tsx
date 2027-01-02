@@ -1714,21 +1714,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const setThreadGroups = useSetThreadGroups();
-  const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
-    useSidebarOutlines({
-      branches: folderProjection?.branches,
-      sections: [
-        ["pinned", listedPins],
-        ["active", boring ? [] : listedActive],
-        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-      ],
-      routeKey: routeRowThreadKey,
-      threadKeys: allOrderedThreadKeys,
-      settledThreads,
-      loadedThreads: threads,
-    });
+  const groupedRows = (rows: typeof listedActive) =>
+    priority
+      ? rows.filter((row) => !priority.attention.has(row) && !priority.working.has(row))
+      : rows;
+  const {
+    outlines,
+    groupIcons,
+    groupOutlines,
+    groupOutlinesByGroup,
+    toggleGroup,
+    orderedThreadKeys,
+  } = useSidebarOutlines({
+    branches: folderProjection?.branches,
+    sections: [
+      ["pinned", groupedRows(listedPins)],
+      ["active", boring ? [] : groupedRows(listedActive)],
+      ["working", !priority && workingShelfExpanded ? visibleWorkingThreads : []],
+      ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+      ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+    ],
+    routeKey: routeRowThreadKey,
+    threadKeys: allOrderedThreadKeys,
+    settledThreads,
+    loadedThreads: threads,
+  });
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     threadGroupPinTargets(
@@ -4519,6 +4529,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
                       const outline = outlines.get(threadKey);
+                      const rowProject =
+                        projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null;
+                      const rowTint = priority?.working.has(thread)
+                        ? (groupIconColor(
+                            thread.group ? groupIcons.get(thread.group.id) : undefined,
+                          ) ?? groupIconColor(rowProject?.projectIcon ?? undefined))
+                        : groupIconColor(outline?.group.icon);
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
@@ -4561,9 +4578,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               : null
                           }
                           activeGroup={outline?.active}
-                          groupTint={
-                            groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
-                          }
+                          groupTint={groupTintEnabled ? rowTint : undefined}
                           layout={rowLayout}
                           section={section}
                           navigationParent={
@@ -4611,9 +4626,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
-                          project={
-                            projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
-                          }
+                          project={rowProject}
                           projectIconFallbacks={projectIconFallbacksByKey.get(
                             `${thread.environmentId}:${thread.projectId}`,
                           )}

@@ -191,13 +191,6 @@ it("lets active option digits answer the question before type-to-focus types int
 
   expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
   expect(composerKeys).toEqual(["2", "a"]);
-
-  await userEvent.click(screen.getByTitle("Hide the question and its options"));
-  await userEvent.click(screen.getByLabelText("Timeline"));
-  await userEvent.keyboard("1");
-
-  expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
-  expect(composerKeys).toEqual(["2", "a", "1"]);
 });
 
 it("shows the next question from the top after the previous one was scrolled", async () => {
@@ -241,19 +234,13 @@ it("shows the next question from the top after the previous one was scrolled", a
   expect(current.scrollTop).toBe(0);
 });
 
-it("returns focus on Escape and ignores answer shortcuts until the question is reopened", async () => {
+it("keeps the question open and answerable after Escape", async () => {
   const toggle = vi.fn(() => true);
   await using screen = await render(panel(toggle));
-  const question = screen.getByRole("button", { name: /Rollout/ });
-  await expect.element(question).toHaveAttribute("aria-expanded", "true");
-  screen
-    .getByRole("button", { name: /Incremental/ })
-    .element()
-    .focus();
+  const option = screen.getByRole("button", { name: /Incremental/ });
+  await expect.element(option).toBeVisible();
+  option.element().focus();
   await userEvent.keyboard("{Escape}1");
-  await expect.element(question).toHaveFocus();
-  await expect.element(question).toHaveAttribute("aria-expanded", "false");
-  expect(toggle).not.toHaveBeenCalled();
-  await userEvent.keyboard("{Enter}1");
+  await expect.element(option).toBeVisible();
   expect(toggle.mock.calls).toEqual([["question", "Incremental"]]);
 });

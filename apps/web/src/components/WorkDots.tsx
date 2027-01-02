@@ -2,24 +2,16 @@ import { workDotPatterns, type WorkDotPattern } from "@t3tools/client-runtime/th
 import { observeVisibleAnimation } from "../lib/visibleAnimation";
 import "./workDots.css";
 
-export function WorkDots({
-  pattern = "run",
-  active = true,
-}: {
-  pattern?: WorkDotPattern;
-  active?: boolean;
-}) {
+const clockwisePhase = [0, 1, 2, 7, 8, 3, 6, 5, 4];
+
+export function WorkDots({ pattern = "run" }: { pattern?: WorkDotPattern }) {
   return (
-    <span
-      aria-hidden="true"
-      data-work-dots={active ? "active" : "still"}
-      ref={active ? observeVisibleAnimation : undefined}
-    >
-      {Array.from({ length: 9 }, (_, pos) => (
+    <span aria-hidden="true" data-work-dots="" ref={observeVisibleAnimation}>
+      {clockwisePhase.map((phase, pos) => (
         <span
-          key={pos}
+          key={phase}
           data-lit={workDotPatterns[pattern].includes(pos) || undefined}
-          style={{ animationDelay: `${((pos * 5) % 9) * -160}ms` }}
+          style={{ animationDelay: `${(phase - 8) * 160}ms` }}
         />
       ))}
     </span>

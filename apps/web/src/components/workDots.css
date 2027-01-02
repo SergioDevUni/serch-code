@@ -17,13 +17,14 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-work-dots="active"] > [data-lit] {
-    animation: work-dot-pulse 1.65s ease-in-out infinite;
+  [data-work-dots] > [data-lit] {
+    animation: work-dot-pulse 1.28s ease-in-out infinite;
     animation-play-state: var(--visible-animation-state, paused);
   }
 }
 @keyframes work-dot-pulse {
-  50% {
-    opacity: var(--work-dot-low, 0.26);
+  45%,
+  75% {
+    opacity: 0.16;
   }
 }

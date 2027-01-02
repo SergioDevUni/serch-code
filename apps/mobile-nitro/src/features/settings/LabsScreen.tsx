@@ -1,3 +1,4 @@
+import { useSerchLabels } from "../../i18n/serch.ts";
 import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
@@ -61,6 +62,7 @@ function useConnectedEnvironments(): ReadonlyArray<LabsEnvironment> {
 
 /** apps/mobile's Labs page: per-machine betas, each machine's own setting deciding. */
 export function LabsScreen() {
+  const labels = useSerchLabels();
   const m = useMessages();
   const groupTint = useAtomValue(
     preferencesAtom,
@@ -167,6 +169,17 @@ export function LabsScreen() {
           ))}
         </GroupedSection>
       )}
+      <GroupedSection
+        key="priority"
+        title={m(msg`Beta: ${{ feature: m(msg("Sidebar")) }}`)}
+        footer={labels.description}
+      >
+        <ToggleRow
+          title={labels.priority}
+          value={priority}
+          onChange={(serchPrioritySidebar) => void savePreferences({ serchPrioritySidebar })}
+        />
+      </GroupedSection>
       {environments.length === 0 ? null : (
         <GroupedSection
           key="compaction"

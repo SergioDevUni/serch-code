@@ -1,3 +1,4 @@
+import { useSerchChat } from "~/hooks/useSerchChat";
 import {
   composerRequiresModifier,
   composerShortcutEmpty,
@@ -485,9 +486,13 @@ import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
-import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
+import {
+  runningThreadActivity,
+  branchMismatchBannerItem,
+  extensionStatusBannerItem,
+} from "./chat/ThreadActivityBanners";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
-import { projectThreadStatus } from "./chat/ThreadStatusPill";
+import { projectThreadStatus, ThreadStatusPill } from "./chat/ThreadStatusPill";
 import { threadRuntimeIsActive, type ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
@@ -625,6 +630,7 @@ const selectShellWorktreePath = (shell: EnvironmentThreadShell | null) =>
   shell?.worktreePath ?? null;
 
 export default function ChatView(props: ChatViewProps) {
+  const [serchChat] = useSerchChat();
   const gt = useGT();
   const messages = useMessages();
   const {
@@ -3505,6 +3511,7 @@ export default function ChatView(props: ChatViewProps) {
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
   // Side chats do not nest or start from subagents, and older servers would fork a listed thread.
   const sideChatsOffered =
+    serchChat &&
     !embedded &&
     // A pop-out shows one conversation.
     !poppedOut &&
@@ -3958,13 +3965,34 @@ export default function ChatView(props: ChatViewProps) {
   ]);
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
-  const threadStatusDisplay =
-    composerMounted && !isDraftHeroState
-      ? projectThreadStatus(composerBannerItems, attentionNow, workNow, goalNow)
-      : null;
+  const currentWork =
+    workNow ??
+    (serchChat && isWorking && !attentionNow && !activePendingApproval && !activePendingUserInput
+      ? runningThreadActivity(
+          activeWorkStartedAt,
+          isCompacting
+            ? gt`Compacting…`
+            : phase === "connecting"
+              ? gt`Starting…`
+              : activeRuntime?.status === "waiting"
+                ? gt({ context: "status of background work" })`Waiting`
+                : gt`Working`,
+          messages,
+        )
+      : null);
+  const threadStatusDisplay = !isDraftHeroState
+    ? projectThreadStatus(
+        composerMounted ? composerBannerItems : [],
+        serchChat ? attentionNow : null,
+        serchChat ? (composerMounted ? currentWork : workNow) : null,
+        serchChat ? goalNow : null,
+        serchChat,
+      )
+    : null;
   const visibleBanners = threadStatusDisplay?.banners ?? composerBannerItems;
   const hasThreadNow =
-    !threadStatusDisplay && (attentionNow !== null || workNow !== null || goalNow !== null);
+    (!serchChat || !threadStatusDisplay) &&
+    (attentionNow !== null || workNow !== null || goalNow !== null);
   const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
   // The queue control is mounted for every server thread but joins the footer only while it shows
   // something, by its own rule: an optimistic message stops counting once the server has it.
@@ -4224,6 +4252,7 @@ export default function ChatView(props: ChatViewProps) {
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
+        data-serch-chat={serchChat ? undefined : "off"}
         style={
           {
             "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
@@ -4529,7 +4558,11 @@ export default function ChatView(props: ChatViewProps) {
                     <div
                       ref={setStatusHost}
                       className="mx-auto w-full max-w-(--chat-content-max-width) empty:hidden"
-                    />
+                    >
+                      {showProviderSubagentBar && threadStatusDisplay?.pill ? (
+                        <ThreadStatusPill key={routeThreadKey} status={threadStatusDisplay.pill} />
+                      ) : null}
+                    </div>
                     <ChildThreadApprovals
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}

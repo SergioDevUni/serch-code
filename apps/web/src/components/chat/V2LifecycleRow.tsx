@@ -613,10 +613,17 @@ function SubagentTimelineLink(props: {
             />
           }
         >
+          <EnvironmentSubagentAvatar
+            environmentId={props.parentRef.environmentId}
+            providerInstanceId={props.providerInstanceId}
+            driver={props.driver}
+            remote={remote}
+            plain
+          />
           <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <span
               className={cn(
-                "truncate text-xs font-normal text-muted-foreground transition-colors group-hover/subagent:text-foreground",
+                "truncate text-xs font-normal text-foreground",
                 showDetail && "sm:max-w-3/5 sm:shrink-0",
               )}
               dir={textDirection(props.title)}
@@ -634,7 +641,8 @@ function SubagentTimelineLink(props: {
           </span>
           <span
             className={cn(
-              "shrink-0 text-xs font-normal text-muted-foreground/70",
+              "shrink-0 text-xs font-normal text-muted-foreground",
+              liveStatus === "running" && timing.startedAt && !action && "sr-only",
               failed && "text-destructive-foreground",
             )}
           >

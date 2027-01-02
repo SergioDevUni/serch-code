@@ -51,7 +51,7 @@ function HighlightedCommand({ code, theme }: { code: string; theme: "light" | "d
   );
 }
 
-function CollapsibleCommand({ code }: { code: string }) {
+function CollapsibleCommand({ code, flat }: { code: string; flat: boolean }) {
   const resolvedTheme = useRenderedAppearance();
   const plain = <PlainWords code={code} />;
   const gt = useGT();
@@ -70,15 +70,20 @@ function CollapsibleCommand({ code }: { code: string }) {
         id={id}
         ref={measure}
         className={cn(
-          "font-mono whitespace-pre-wrap wrap-anywhere text-foreground/85",
+          "font-mono whitespace-pre-wrap wrap-anywhere",
+          flat ? "text-muted-foreground" : "text-foreground/85",
           !expanded && "line-clamp-4",
         )}
       >
-        <RenderErrorBoundary fallback={plain} resetKeys={[code]}>
-          <Suspense fallback={plain}>
-            <HighlightedCommand code={code} theme={resolvedTheme} />
-          </Suspense>
-        </RenderErrorBoundary>
+        {flat ? (
+          plain
+        ) : (
+          <RenderErrorBoundary fallback={plain} resetKeys={[code]}>
+            <Suspense fallback={plain}>
+              <HighlightedCommand code={code} theme={resolvedTheme} />
+            </Suspense>
+          </RenderErrorBoundary>
+        )}
       </div>
       {clipped || expanded ? (
         <InlineButton
@@ -99,23 +104,32 @@ export function ShellCommandBlock({
   command,
   status,
   children,
+  flat = false,
 }: {
   command: string | undefined;
   status?: ReactNode;
   children: ReactNode;
+  flat?: boolean;
 }) {
   const m = useMessages();
   const code = withVisibleControlCharacters(command?.trim() ?? "");
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-code text-(length:--font-size-code,var(--text-xs)) select-text">
+    <div
+      className={cn(
+        "text-(length:--font-size-code,var(--text-xs)) select-text",
+        !flat && "overflow-hidden rounded-lg border border-border bg-code",
+      )}
+    >
       {code || status ? (
-        <div className="flex items-baseline gap-2 bg-foreground/5 px-3 py-1.5">
+        <div className={cn("flex items-baseline gap-2", !flat && "bg-foreground/5 px-3 py-1.5")}>
           {code ? (
             <>
-              <span aria-hidden className="font-mono text-muted-foreground select-none">
-                $
-              </span>
-              <CollapsibleCommand code={code} />
+              {!flat ? (
+                <span aria-hidden className="font-mono text-muted-foreground select-none">
+                  $
+                </span>
+              ) : null}
+              <CollapsibleCommand code={code} flat={flat} />
             </>
           ) : null}
           {status}
@@ -124,7 +138,10 @@ export function ShellCommandBlock({
       <div
         role="region"
         aria-label={m(msg("Output"))}
-        className="border-t border-border px-3 py-1.5 font-mono whitespace-pre-wrap wrap-anywhere first:border-t-0 empty:hidden"
+        className={cn(
+          "font-mono whitespace-pre-wrap wrap-anywhere empty:hidden",
+          flat ? "not-first:mt-2" : "border-t border-border px-3 py-1.5 first:border-t-0",
+        )}
       >
         {children}
       </div>

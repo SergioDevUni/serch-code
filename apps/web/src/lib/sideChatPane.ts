@@ -1,3 +1,4 @@
+import { serchChatEnabled } from "../hooks/useSerchChat";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   resolveSideThreadOpenTarget,
@@ -46,7 +47,7 @@ export function resolveThreadOpenRoute(
   fromPopout: boolean,
 ): ScopedThreadRef {
   const parentThreadId = thread?.lineage.sideChat === true ? thread.lineage.parentThreadId : null;
-  if (parentThreadId === null) return threadRef;
+  if (parentThreadId === null || !serchChatEnabled()) return threadRef;
   const parentRef = scopeThreadRef(threadRef.environmentId, parentThreadId);
   if (isThreadPoppedOut(parentRef) || (fromPopout && isThreadPoppedOut(threadRef))) {
     return threadRef;
@@ -88,7 +89,7 @@ export function openSideThread(input: {
   const target = resolveSideThreadOpenTarget({
     preference: getClientSettings().sideThreadOpenTarget,
     intent: input.intent,
-    panelAvailable: canOpenThreadInPanel(threadRef, panelRef),
+    panelAvailable: serchChatEnabled() && canOpenThreadInPanel(threadRef, panelRef),
   });
   if (target === "panel" && panelRef !== null) {
     useRightPanelStore.getState().openThread(panelRef, threadRef.threadId);

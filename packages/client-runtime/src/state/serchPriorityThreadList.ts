@@ -6,7 +6,7 @@ import type { ThreadListPartition } from "./threadList.ts";
 import { hasUnseenCompletion, resolveThreadListRowStatus } from "./threadStatus.ts";
 import { hasUnseenRunFailure, resolveThreadListWokeAt } from "./threadSettled.ts";
 
-const SERCH_PRIORITY_SECTIONS = ["needsYou", "pinned", "groups", "working", "idle"] as const;
+const SERCH_PRIORITY_SECTIONS = ["needsYou", "working", "groups", "pinned", "idle"] as const;
 export type SerchPrioritySection = (typeof SERCH_PRIORITY_SECTIONS)[number];
 
 const prioritySection = Schema.Literals(SERCH_PRIORITY_SECTIONS);
@@ -106,32 +106,24 @@ export function projectPriorityThreadList(
   }));
   const buckets = new Map(sections.map((bucket) => [bucket.section, bucket.threads]));
   const attention = new Set<Thread>();
-  // Partitioning already places grouped pins together and makes group members adjacent.
+  const working = new Set<Thread>();
+  // Lift only the thread that needs attention or is running. Its siblings keep their group.
   for (const rows of [list.pinnedThreads, list.activeThreads, list.workingThreads]) {
-    for (let start = 0; start < rows.length;) {
-      const group = rows[start]!.group;
-      let end = start;
-      let section: SerchPrioritySection = group
-        ? "groups"
-        : rows === list.pinnedThreads
-          ? "pinned"
-          : rows === list.workingThreads
-            ? "working"
-            : "idle";
-      do {
-        const thread = rows[end++]!;
-        if (threadNeedsAttention(visited?.(thread) ?? thread, now)) {
-          attention.add(thread);
-          section = "needsYou";
-        } else if (section === "idle" && isThreadWorking(thread)) section = "working";
-      } while (group && rows[end]?.group?.id === group.id);
-      const bucket = buckets.get(section)!;
-      for (let i = start; i < end; i++) bucket.push(rows[i]!);
-      start = end;
+    for (const thread of rows) {
+      let section: SerchPrioritySection;
+      if (threadNeedsAttention(visited?.(thread) ?? thread, now)) {
+        attention.add(thread);
+        section = "needsYou";
+      } else if (isThreadWorking(thread)) {
+        working.add(thread);
+        section = "working";
+      } else if (thread.group) section = "groups";
+      else section = rows === list.pinnedThreads ? "pinned" : "idle";
+      buckets.get(section)!.push(thread);
     }
   }
   // Collapse after promotion so the badge still counts hidden requests and every heading can reopen.
   const populated = sections.filter(({ threads }) => threads.length > 0);
   for (const section of populated) if (section.collapsed) section.threads = [];
-  return { sections: populated, attention };
+  return { sections: populated, attention, working };
 }

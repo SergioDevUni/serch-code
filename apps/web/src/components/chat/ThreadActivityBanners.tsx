@@ -290,14 +290,14 @@ function backgroundWorkNowItem(
   const newest = rows
     .filter((row) => row.activity)
     .toSorted((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
-  const startedAtMs = only?.startedAtMs ?? null;
+  const startedAtMs = rows.reduce<number | null>(
+    (earliest, row) =>
+      row.startedAtMs === null ? earliest : Math.min(earliest ?? row.startedAtMs, row.startedAtMs),
+    null,
+  );
   return {
     id: `${forUser ? "user-action" : "background-work"}:${input.threadId}`,
-    icon: forUser ? (
-      <UserExclamationIcon className="text-info-foreground" />
-    ) : (
-      <WorkDots active={!presentation.waiting} />
-    ),
+    icon: forUser ? <UserExclamationIcon className="text-info-foreground" /> : <WorkDots />,
     title: forUser ? (
       <T>Waiting on you</T>
     ) : only && typeof only.label !== "string" && only.task.label !== only.task.kind ? (
@@ -376,6 +376,22 @@ function backgroundWorkNowItem(
   };
 }
 
+export function runningThreadActivity(
+  startedAt: string | null,
+  label: string,
+  resolve: MessageResolver,
+): ThreadNowItem {
+  const start = startedAt ? Date.parse(startedAt) : NaN;
+  return {
+    id: "current-run",
+    icon: <WorkDots />,
+    title: label,
+    description: Number.isFinite(start) ? (
+      <span className="tabular-nums" ref={tickLiveDuration(start, resolve, undefined)} />
+    ) : null,
+  };
+}
+
 /** The local checkout moved off the branch this thread last ran on. */
 export function branchMismatchBannerItem(
   input: {
@@ -416,10 +432,19 @@ export function branchMismatchBannerItem(
           <span className="shrink-0 font-normal text-muted-foreground">Branch changed from</span>
           <Var>{branchTooltip}</Var>
         </T>
+        <span aria-hidden>→</span>
+        <code dir="ltr" className="min-w-0 truncate">
+          {mismatch.currentBranch}
+        </code>
       </span>
     ),
     actions: (
-      <Button size="xs" variant="ghost" disabled={input.restoreDisabled} onClick={input.onRestore}>
+      <Button
+        size="sm-pill"
+        variant="secondary"
+        disabled={input.restoreDisabled}
+        onClick={input.onRestore}
+      >
         {input.restoring ? <T>Restoring...</T> : <T>Restore branch</T>}
       </Button>
     ),

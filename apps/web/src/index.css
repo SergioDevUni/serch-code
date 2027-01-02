@@ -3137,3 +3137,9 @@ ul:has(> [data-moving-thread]) > li {
     scale: 1;
   }
 }
+
+[data-serch-chat="off"] {
+  --context-chip-skill: var(--foreground);
+  --context-chip-thread: var(--foreground);
+  --context-chip-file: var(--foreground);
+}

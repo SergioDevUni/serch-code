@@ -78,6 +78,9 @@ const INLINE_ROW_LAYOUT = {
   gap: 4,
 };
 const PROVIDER_ROW_LAYOUT = {
+  minWidth: 16,
+  minHeight: 16,
+  justifyContent: "center" as const,
   flexDirection: "row" as const,
   alignItems: "center" as const,
 };
@@ -487,13 +490,11 @@ export function ThreadRowLines(props: {
   const itemNode = (token: SidebarRowToken) => {
     if (nodes.has(token)) return nodes.get(token);
     const node =
-      token.id === "time" && status !== null
-        ? status
-        : token.id === "projectIcon" &&
-            props.projectIconReplacement !== undefined &&
-            content.project !== null
-          ? props.projectIconReplacement
-          : renderThreadRowToken(token, content, theme, m);
+      token.id === "projectIcon" &&
+      props.projectIconReplacement !== undefined &&
+      content.project !== null
+        ? props.projectIconReplacement
+        : renderThreadRowToken(token, content, theme, m);
     nodes.set(token, node);
     return node;
   };
@@ -513,11 +514,7 @@ export function ThreadRowLines(props: {
 
   // The time ends the top line by default and then sits in the trailing slot, after the icons.
   const slotTime = layout.top.at(-1)?.id === "time" ? layout.top.at(-1) : undefined;
-  // A hidden time leaves the status in the trailing slot, so a status is never lost.
-  const timeShown = VISIBLE_ROW_LINES.some((line) =>
-    layout[line].some((token) => token.id === "time"),
-  );
-  const trailing = slotTime ? itemNode(slotTime) : timeShown ? null : status;
+  const trailing = status ?? (slotTime ? itemNode(slotTime) : null);
   const showsTopTrailing = trailing !== null || Boolean(props.topTrailing);
   // Lines under the title start where the title text does.
   const hasLeadingProjectIcon = layout[titleLine]

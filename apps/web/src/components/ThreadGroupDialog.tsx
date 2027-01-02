@@ -1,12 +1,14 @@
+import { useSerchChat } from "~/hooks/useSerchChat";
 import { groupColorKey, storeIconShade } from "../localCustomColors";
 import { useAtomValue } from "@effect/atom-react";
-import { randomUUID } from "../lib/utils";
+import { cn, randomUUID } from "../lib/utils";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   searchableThreadGroups,
+  threadGroupSummaries,
   threadGroupName,
   threadGroupSearch,
 } from "@t3tools/client-runtime/state/thread-groups";
@@ -14,9 +16,9 @@ import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/th
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
-import { T, useGT, useMessages } from "gt-react";
-import { ListTreeIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
+import { CornerDownLeftIcon, ListTreeIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { lazy, Suspense, useId, useState } from "react";
 import { create } from "zustand";
 
 import { environmentCatalog } from "../connection/catalog";
@@ -37,6 +39,7 @@ import {
   DialogFooter,
 } from "./ui/dialog";
 import { Input } from "./ui/input";
+import { Kbd } from "./ui/kbd";
 import { toastManager } from "./ui/toast";
 import { ThreadGroupIcon } from "./ProjectFavicon";
 
@@ -256,6 +259,185 @@ const createdGroupsAtom = Atom.family((created: readonly ThreadGroup[]) =>
   }),
 );
 
+const groupSummariesAtom = Atom.make((get) =>
+  threadGroupSummaries(get(environmentThreadShells.navigationThreadShellsAtom)),
+);
+
+function GroupResults({
+  name,
+  setName,
+  canCreate,
+  onCancel,
+  onCreate,
+  groups,
+  thread,
+  busy,
+  onSelect,
+}: {
+  name: string;
+  setName: (name: string) => void;
+  canCreate: boolean;
+  onCancel: () => void;
+  onCreate: () => void;
+  groups: readonly ThreadGroup[];
+  thread: Thread | undefined;
+  busy: boolean;
+  onSelect: (group: ThreadGroup) => void;
+}) {
+  const gt = useGT();
+  const [serchChat] = useSerchChat();
+  const summaries = useAtomValue(groupSummariesAtom);
+  const listId = useId();
+  const [highlight, setHighlight] = useState<string>();
+  const selected =
+    highlight === undefined
+      ? groups.find((group) => group.name.toLowerCase() === name.trim().toLowerCase())?.id
+      : highlight;
+  const active = groups.length
+    ? Math.max(
+        0,
+        groups.findIndex((group) => group.id === selected),
+      )
+    : -1;
+  const choose = (index: number) => {
+    const group = groups[index];
+    if (busy) return;
+    if (group) onSelect(group);
+    else if (canCreate) onCreate();
+  };
+  const optionId = (index: number) => listId + "-" + index;
+  return (
+    <>
+      <div className="mx-2 flex items-center border-b border-foreground/7 px-2 py-2.5 text-base">
+        <SearchIcon aria-hidden className="size-4.5 shrink-0 text-muted-foreground" />
+        <Input
+          unstyled
+          className="min-w-0 flex-1"
+          role="combobox"
+          aria-label={gt`Group name`}
+          aria-autocomplete="list"
+          aria-expanded={groups.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={active >= 0 ? optionId(active) : undefined}
+          autoFocus
+          placeholder={gt`Find or create a group…`}
+          value={name}
+          maxLength={80}
+          disabled={busy}
+          onChange={(event) => {
+            setName(event.target.value);
+            setHighlight(undefined);
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Enter") {
+              event.preventDefault();
+              choose(active);
+            } else if (groups.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+              event.preventDefault();
+              const next =
+                event.key === "ArrowDown"
+                  ? (active + 1) % groups.length
+                  : active <= 0
+                    ? groups.length - 1
+                    : active - 1;
+              setHighlight(groups[next]?.id);
+              event.currentTarget.ownerDocument
+                .getElementById(optionId(next))
+                ?.scrollIntoView({ block: "nearest" });
+            }
+          }}
+        />
+      </div>
+      <div
+        id={listId}
+        role="listbox"
+        aria-label={gt`Search groups`}
+        className="mx-2 my-2 max-h-[40dvh] overflow-y-auto overscroll-contain empty:hidden"
+      >
+        {groups.map((group, index) => {
+          const summary = summaries.get(group.id);
+          return (
+            <div
+              id={optionId(index)}
+              key={group.id}
+              role="option"
+              aria-selected={active === index}
+              aria-disabled={busy}
+              onPointerMove={() => {
+                if (index !== active) setHighlight(group.id);
+              }}
+              onClick={() => choose(index)}
+              className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-base aria-selected:bg-foreground/8 aria-disabled:cursor-default"
+            >
+              <span
+                className={
+                  serchChat
+                    ? "flex size-9 shrink-0 items-center justify-center rounded-lg bg-foreground/5 text-muted-foreground"
+                    : "text-muted-foreground"
+                }
+              >
+                <ThreadGroupIcon
+                  colorKey={thread ? groupColorKey(thread.environmentId, group.id) : undefined}
+                  icon={group.icon}
+                  className="size-4.5 [&_svg]:text-inherit!"
+                />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate leading-5" dir={textDirection(group.name)}>
+                  {group.name}
+                </span>
+                {serchChat && summary ? (
+                  <span className="block truncate text-sm leading-4.5 text-muted-foreground">
+                    {gt`${plural({ count: summary.count }, { one: part`${{ count: summary.count }} thread`, other: part`${{ count: summary.count }} threads` })}`}
+                    {summary.latestTitle ? (
+                      <>
+                        {" "}
+                        · <bdi>{summary.latestTitle}</bdi>
+                      </>
+                    ) : null}
+                  </span>
+                ) : null}
+              </span>
+              {serchChat && active === index ? (
+                <Kbd variant="outline" aria-hidden>
+                  <CornerDownLeftIcon className="size-3.5" />
+                </Kbd>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      <div
+        className={cn(
+          "mx-2 flex flex-wrap items-center justify-end gap-2 px-1 py-2.5",
+          groups.length > 0 && "border-t border-foreground/7",
+        )}
+      >
+        <Button
+          type="button"
+          size={serchChat ? "sm-pill" : "sm"}
+          variant="ghost-muted"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          <T>Cancel</T>
+        </Button>
+        <Button
+          type="button"
+          size={serchChat ? "sm-pill" : "sm"}
+          variant="secondary"
+          disabled={busy || !canCreate}
+          onClick={onCreate}
+        >
+          <PlusIcon aria-hidden />
+          <T>Create group</T>
+        </Button>
+      </div>
+    </>
+  );
+}
+
 type PendingThread = { thread: Thread; conflict: boolean };
 
 // The conflict can arrive before the shell update. Capture only the first move so a later
@@ -416,11 +598,16 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
   }
   const moving = request.threads.some((thread) => thread.group);
   const title = removing ? gt`Ungroup threads` : moving ? gt`Move to group` : gt`Add to group`;
-  const submit = () => {
-    if (busy) return;
-    if (removing) return void apply(null);
-    if (groupName !== null) void apply(namedGroup ?? { id: randomUUID(), name: groupName });
-  };
+  const available = groups
+    .filter((g) => pendingThreads.some((t) => t.group?.id !== g.group.id) && matchesSearch(g))
+    .map(({ group }) => group);
+  if (
+    namedGroup &&
+    !available.some((group) => group.id === namedGroup.id) &&
+    retryGroups.includes(namedGroup)
+  ) {
+    available.push(namedGroup);
+  }
   return (
     <Dialog
       open
@@ -428,79 +615,58 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
         if (!open && !busy) close();
       }}
     >
-      <DialogPopup className="sm:max-w-md">
-        <form
-          className="flex min-h-0 flex-col"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>
-              <span className="flex items-center gap-2">
-                <ListTreeIcon className="size-4" />
-                {title}
-              </span>
-            </DialogTitle>
-            {removing ? (
+      <DialogPopup
+        className={removing ? "sm:max-w-md" : "max-w-[29rem]"}
+        showCloseButton={removing}
+        bottomStickOnMobile={removing}
+      >
+        {removing ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy) void apply(null);
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                <span className="flex items-center gap-2">
+                  <ListTreeIcon className="size-4" />
+                  {title}
+                </span>
+              </DialogTitle>
               <DialogDescription>
                 <T>Threads stay in their current lists.</T>
               </DialogDescription>
-            ) : null}
-          </DialogHeader>
-          <DialogPanel>
-            {removing ? null : (
-              <Input
-                aria-label={gt`Group name`}
-                autoFocus
-                placeholder={groups.length ? gt`Search groups…` : gt`Group name`}
-                value={name}
-                maxLength={80}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-            {request.kind === "add" && groups.length > 0 ? (
-              <div className="mt-3 flex flex-col">
-                {groups
-                  .filter(
-                    (g) =>
-                      pendingThreads.some((t) => t.group?.id !== g.group.id) && matchesSearch(g),
-                  )
-                  .map(({ group: g }) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void apply(g)}
-                      className="flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent pointer-coarse:h-11"
-                    >
-                      <ThreadGroupIcon
-                        colorKey={
-                          request.threads[0]
-                            ? groupColorKey(request.threads[0].environmentId, g.id)
-                            : undefined
-                        }
-                        icon={g.icon}
-                        className="size-4 shrink-0 [&_svg]:text-inherit!"
-                      />
-                      <span className="truncate" dir={textDirection(g.name)}>
-                        {g.name}
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            ) : null}
-          </DialogPanel>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={close}>
-              <T>Cancel</T>
-            </Button>
-            <Button type="submit" disabled={busy || (!removing && groupName === null)}>
-              {removing || namedGroup ? title : gt`Create group`}
-            </Button>
-          </DialogFooter>
-        </form>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={busy} onClick={close}>
+                <T>Cancel</T>
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {title}
+              </Button>
+            </DialogFooter>
+          </form>
+        ) : (
+          <>
+            <DialogTitle>
+              <span className="block px-4 pt-4 text-sm font-medium">{title}</span>
+            </DialogTitle>
+            <GroupResults
+              name={name}
+              setName={setName}
+              canCreate={!!groupName && !namedGroup}
+              onCancel={close}
+              onCreate={() => {
+                if (groupName) void apply({ id: randomUUID(), name: groupName });
+              }}
+              groups={available}
+              thread={request.threads[0]}
+              busy={busy}
+              onSelect={(group) => void apply(group)}
+            />
+          </>
+        )}
       </DialogPopup>
     </Dialog>
   );

@@ -1,7 +1,7 @@
 {
   "en": {
     "priority": "Priority sidebar",
-    "description": "Replaces project folders and the Working section on this device.",
+    "description": "Show Needs you, Working and Groups first on this device.",
     "needsYou": "Needs you",
     "pinned": "Pinned",
     "groups": "Groups",
@@ -15,7 +15,7 @@
   },
   "es": {
     "priority": "Barra lateral prioritaria",
-    "description": "Sustituye las carpetas de proyectos y la sección En curso en este dispositivo.",
+    "description": "Mostrar primero Requiere tu atención, En curso y Grupos en este dispositivo.",
     "needsYou": "Requiere tu atención",
     "pinned": "Fijados",
     "groups": "Grupos",
@@ -29,7 +29,7 @@
   },
   "de": {
     "priority": "Priorisierte Seitenleiste",
-    "description": "Ersetzt auf diesem Gerät Projektordner und den Abschnitt In Arbeit.",
+    "description": "Auf diesem Gerät zuerst Deine Aufmerksamkeit, In Arbeit und Gruppen anzeigen.",
     "needsYou": "Deine Aufmerksamkeit",
     "pinned": "Angeheftet",
     "groups": "Gruppen",
@@ -43,7 +43,7 @@
   },
   "fr": {
     "priority": "Barre latérale prioritaire",
-    "description": "Remplace les dossiers de projets et la section En cours sur cet appareil.",
+    "description": "Afficher d’abord À traiter, En cours et Groupes sur cet appareil.",
     "needsYou": "À traiter",
     "pinned": "Épinglés",
     "groups": "Groupes",
@@ -57,7 +57,7 @@
   },
   "ja": {
     "priority": "優先サイドバー",
-    "description": "このデバイスでプロジェクトフォルダーと作業中セクションを置き換えます。",
+    "description": "このデバイスで「要対応」「作業中」「グループ」を先に表示します。",
     "needsYou": "要対応",
     "pinned": "ピン留め",
     "groups": "グループ",
@@ -71,7 +71,7 @@
   },
   "ko": {
     "priority": "우선순위 사이드바",
-    "description": "이 기기에서 프로젝트 폴더와 작업 중 섹션을 대체합니다.",
+    "description": "이 기기에서 확인 필요, 작업 중, 그룹을 먼저 표시합니다.",
     "needsYou": "확인 필요",
     "pinned": "고정됨",
     "groups": "그룹",
@@ -85,7 +85,7 @@
   },
   "pl": {
     "priority": "Pasek boczny z priorytetami",
-    "description": "Zastępuje foldery projektów i sekcję W toku na tym urządzeniu.",
+    "description": "Na tym urządzeniu wyświetlaj najpierw sekcje Wymaga uwagi, W toku i Grupy.",
     "needsYou": "Wymaga uwagi",
     "pinned": "Przypięte",
     "groups": "Grupy",
@@ -99,7 +99,7 @@
   },
   "pt-BR": {
     "priority": "Barra lateral por prioridade",
-    "description": "Substitui as pastas de projetos e a seção Em andamento neste dispositivo.",
+    "description": "Mostrar primeiro Requer atenção, Em andamento e Grupos neste dispositivo.",
     "needsYou": "Requer atenção",
     "pinned": "Fixadas",
     "groups": "Grupos",
@@ -113,7 +113,7 @@
   },
   "ru": {
     "priority": "Боковая панель по приоритету",
-    "description": "Заменяет папки проектов и раздел «В работе» на этом устройстве.",
+    "description": "Сначала показывать разделы «Требуют внимания», «В работе» и «Группы» на этом устройстве.",
     "needsYou": "Требуют внимания",
     "pinned": "Закреплённые",
     "groups": "Группы",
@@ -127,7 +127,7 @@
   },
   "sv": {
     "priority": "Prioriterat sidofält",
-    "description": "Ersätter projektmappar och avsnittet Pågår på den här enheten.",
+    "description": "Visa Behöver dig, Pågår och Grupper först på den här enheten.",
     "needsYou": "Behöver dig",
     "pinned": "Fästa",
     "groups": "Grupper",
@@ -141,7 +141,7 @@
   },
   "zh": {
     "priority": "优先级侧边栏",
-    "description": "在此设备上替代项目文件夹和工作中分区。",
+    "description": "在此设备上优先显示“需要你处理”“工作中”和“分组”。",
     "needsYou": "需要你处理",
     "pinned": "已置顶",
     "groups": "分组",

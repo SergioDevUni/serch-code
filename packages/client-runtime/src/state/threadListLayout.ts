@@ -792,6 +792,8 @@ function layoutThreadGroupSection(input: {
 
 export interface ThreadListItem {
   readonly priorityAttention?: true;
+  /** A working row carries its group tint outside the outline. Null uses the project color. */
+  readonly workingGroupColor?: ThreadGroupRow["color"] | null;
   readonly outline?: ThreadGroupRow | undefined;
   /** The last row its group's heading lists. */
   readonly groupEnd?: boolean;
@@ -1007,6 +1009,7 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
         previous.item.thread === item.item.thread &&
         groupRowsEqual(previous.item.outline, item.item.outline) &&
         previous.item.priorityAttention === item.item.priorityAttention &&
+        previous.item.workingGroupColor === item.item.workingGroupColor &&
         previous.item.groupEnd === item.item.groupEnd &&
         previous.item.groupActive === item.item.groupActive &&
         previous.item.variant === item.item.variant &&
@@ -1472,10 +1475,15 @@ export function buildThreadListItems(input: {
           });
     groupHeadings.push(...grouped.headings);
     for (const thread of grouped.threads) {
+      const working = priority?.working.has(thread);
+      const icon = working && thread.group ? groupIcons.get(thread.group.id) : undefined;
       items.push({
         thread,
         outline: grouped.outlines?.get(thread),
         ...(priority?.attention.has(thread) ? { priorityAttention: true } : {}),
+        ...(working
+          ? { workingGroupColor: icon && icon.kind !== "emoji" ? icon.color : null }
+          : {}),
         ...(grouped.ends?.has(thread) ? { groupEnd: true } : {}),
         ...(thread.group && grouped.activeIds?.has(thread.group.id) ? { groupActive: true } : {}),
         ...shape,
@@ -1494,13 +1502,21 @@ export function buildThreadListItems(input: {
       // Indices include group headings, even when a closed group has no visible threads.
       priorityHeaders.push({ index: items.length + groupHeadings.length, section, collapsed });
       if (collapsed) continue;
-      // Keep the original section for collapse keys and pin actions, including promoted groups.
+      // Keep group metadata on lifted rows for actions and tint, without adding a heading.
+      const standalone = section === "working" || section === "needsYou";
       const pinned = threads.filter((thread) => pins.has(thread));
-      push("pinned", pinned, { variant: "card", snoozed: false, pinned: true });
+      push(
+        "pinned",
+        pinned,
+        { variant: "card", snoozed: false, pinned: true },
+        standalone ? null : pinned,
+      );
+      const active = threads.filter((thread) => !pins.has(thread));
       push(
         "active",
-        threads.filter((thread) => !pins.has(thread)),
+        active,
         { variant: "card", snoozed: false, pinned: false },
+        standalone ? null : active,
       );
     }
   } else {

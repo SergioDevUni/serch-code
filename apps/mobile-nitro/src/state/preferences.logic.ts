@@ -350,7 +350,7 @@ const mobileDefaults: Preferences = {
   pullRequestMergeMethod: null,
   pullRequestNewestFirst: true,
   pullRequestSavedViews: [],
-  serchPrioritySidebar: false,
+  serchPrioritySidebar: true,
   collapsedPrioritySections: [],
   issueSavedViews: [],
   workingShelfEnabled: true,

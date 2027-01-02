@@ -171,7 +171,7 @@ describe("buildThreadListItems", () => {
     }
     expect(layout(false, false)).toEqual(original);
   });
-  it("promotes a pinned group once, counts only its request and replaces a collapsed Working shelf", () => {
+  it("lifts individual requests and working members while keeping their group and pin state", () => {
     const base = {
       ...active!,
       runtime: null,
@@ -183,7 +183,11 @@ describe("buildThreadListItems", () => {
       remoteWorking: false,
       group: null,
     };
-    const group = { id: "review", name: "Review" };
+    const group = {
+      id: "review",
+      name: "Review",
+      icon: { kind: "lucide", name: "layers", color: "blue" } as const,
+    };
     const request = { ...base, id: ThreadId.make("request"), group, hasPendingApprovals: true };
     const pin = { ...base, id: ThreadId.make("pin"), pinnedAt: NOW, group };
     const busy = {
@@ -203,7 +207,7 @@ describe("buildThreadListItems", () => {
     const before = buildThreadListItems(input);
     const projection = projectPriorityThreadList(partitionThreadList(input), NOW);
     expect([...projection.attention]).toEqual([request]);
-    expect(projection.sections[0]?.threads).toEqual([pin, request]);
+    expect(projection.sections[0]?.threads).toEqual([request]);
     const solo = { ...pin, id: ThreadId.make("solo"), group: null };
     const member = { ...request, hasPendingApprovals: false, remoteWorking: true };
     const grouped = buildThreadListItems({
@@ -212,19 +216,21 @@ describe("buildThreadListItems", () => {
       serchPrioritySidebar: true,
     });
     expect(grouped.priorityHeaders?.map((header) => header.section)).toEqual([
-      "pinned",
-      "groups",
       "working",
+      "groups",
+      "pinned",
       "idle",
     ]);
     expect(grouped.items.map((item) => item.thread.id)).toEqual([
-      solo.id,
-      pin.id,
       member.id,
       busy.id,
+      pin.id,
+      solo.id,
       base.id,
     ]);
     expect(grouped.groupHeadings).toHaveLength(1);
+    expect(grouped.items[0]?.workingGroupColor).toBe("blue");
+    expect(grouped.items[1]?.workingGroupColor).toBeNull();
     for (const workingShelfEnabled of [false, true]) {
       const layout = buildThreadListItems({
         ...input,
@@ -233,14 +239,15 @@ describe("buildThreadListItems", () => {
       });
       expect(layout.priorityHeaders).toEqual([
         { section: "needsYou", index: 0, collapsed: false },
-        { section: "working", index: 3, collapsed: false },
+        { section: "working", index: 1, collapsed: false },
+        { section: "groups", index: 2, collapsed: false },
         { section: "idle", index: 4, collapsed: false },
       ]);
       expect(layout.workingShelfHeaderIndex).toBeNull();
       expect(layout.items.map((item) => item.thread.id)).toEqual([
-        pin.id,
         request.id,
         busy.id,
+        pin.id,
         base.id,
       ]);
       expect(layout.items.filter((item) => item.pinned).map((item) => item.thread.id)).toEqual([
@@ -250,7 +257,7 @@ describe("buildThreadListItems", () => {
     const collapsed = {
       ...input,
       serchPrioritySidebar: true,
-      collapsedPrioritySections: ["needsYou", "working", "idle"] as const,
+      collapsedPrioritySections: ["needsYou", "working", "groups", "idle"] as const,
     };
     const closed = buildThreadListItems(collapsed);
     expect(closed.items).toEqual([]);
@@ -258,6 +265,7 @@ describe("buildThreadListItems", () => {
     expect(closed.priorityHeaders).toEqual([
       { section: "needsYou", index: 0, collapsed: true },
       { section: "working", index: 0, collapsed: true },
+      { section: "groups", index: 0, collapsed: true },
       { section: "idle", index: 0, collapsed: true },
     ]);
     const search = buildThreadListItems({ ...collapsed, searchQuery: "Compile desktop" });

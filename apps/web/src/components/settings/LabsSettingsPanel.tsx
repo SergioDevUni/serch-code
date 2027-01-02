@@ -1,3 +1,4 @@
+import { useSerchChat } from "~/hooks/useSerchChat";
 import {
   backgroundCompactionDescription,
   managedCapabilityDenial,
@@ -53,6 +54,7 @@ export function LabsSettingsPanel() {
         <ThreadGroupsRow />
         <ThreadGroupTintRow />
         <BroadcastModeRow />
+        <SerchChatRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
@@ -509,6 +511,26 @@ function DeleteOldToolCallsRow() {
           checked={settings.deleteOldToolCalls}
           onCheckedChange={(checked) => updateSettings({ deleteOldToolCalls: Boolean(checked) })}
           aria-label={gt`Delete old tool calls`}
+        />
+      }
+    />
+  );
+}
+
+function SerchChatRow() {
+  const setting = useSearchableSetting();
+  const [enabled, setEnabled] = useSerchChat();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...setting("serch-chat")}
+      devicePreference
+      description={gt`Prioritize requests and working chats. Use the group picker, colored references, activity pills, open questions, side chats and Gemini role controls.`}
+      control={
+        <Switch
+          checked={enabled}
+          onCheckedChange={setEnabled}
+          aria-label={gt`Serch chat and sidebar`}
         />
       }
     />

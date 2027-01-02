@@ -1312,8 +1312,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   // A thread dragged on its own can land in another group, so it drops its tint.
   const groupTint =
-    variant === "outline" && props.dragInGroup == null ? props.groupTint : undefined;
+    (variant === "outline" || props.priorityState) && props.dragInGroup == null
+      ? props.groupTint
+      : undefined;
   const rowSurfaceClassName = cn(
+    variant === "card" &&
+      groupTint &&
+      cn(
+        "isolate before:absolute before:inset-0 before:-z-10",
+        projectIconTintClassName(groupTint),
+      ),
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
@@ -1684,30 +1692,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {runningSubagents}
       </SharedTooltipTrigger>
     ) : null;
-  // Keep status on the leading edge while preserving the configured time slot.
   const priorityPin = props.priorityState === "normal" && !topStatus && showPin;
-  const priorityMark = priorityLabel ? (
-    <PriorityStatusIcon
-      status={status}
-      label={priorityLabel}
-      className={topStatus?.className ?? "text-muted-foreground"}
-      icon={
-        priorityPin
-          ? null
-          : (topStatus?.icon ?? (props.priorityState === "attention" ? "action" : "idle"))
-      }
-    />
-  ) : null;
-  const statusNode = pendingSync ? (
-    <PendingSyncLabel />
-  ) : props.priorityState ? null : topStatus ? (
-    <ThreadTopStatusLabel
-      hideIcon={!!priorityMark}
-      topStatus={topStatus}
-      status={status}
-      thread={thread}
-    />
-  ) : null;
+  const priorityMark =
+    priorityLabel && !priorityPin ? (
+      <PriorityStatusIcon
+        status={status}
+        label={priorityLabel}
+        className={
+          props.priorityState && topStatus?.icon === "input"
+            ? "text-warning-foreground"
+            : (topStatus?.className ?? "text-muted-foreground")
+        }
+        icon={topStatus?.icon ?? (props.priorityState === "attention" ? "action" : "idle")}
+      />
+    ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -1766,7 +1764,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return issueBadge;
       case "agents":
         return (
-          <span aria-hidden className="pointer-events-none inline-flex shrink-0 items-center gap-1">
+          <span
+            aria-hidden
+            className="pointer-events-none inline-flex h-4 min-w-4 shrink-0 items-center justify-center gap-1"
+          >
             {providerIcon}
           </span>
         );
@@ -1782,9 +1783,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         );
       case "time":
         return (
-          // Inline, the status shrinks last rather than spilling, and its icon matches the line's text.
           <span className="min-w-0 shrink-[0.01] truncate text-secondary-label text-xs tabular-nums [&_svg]:size-3.5">
-            {statusNode ?? activityTime}
+            {topStatus ? (
+              <ThreadTopStatusLabel
+                hideIcon
+                topStatus={topStatus}
+                status={status}
+                thread={thread}
+              />
+            ) : (
+              activityTime
+            )}
           </span>
         );
       case "title":
@@ -1903,9 +1912,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // A time that ends the top line sits in the status slot, where hover swaps it for row controls.
   // Read from the layout: agents folded in from another line join after it.
   const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
-  const timeInStatusSlot = slotTime !== undefined;
-  // A hidden time leaves the status in the corner, so a status never goes missing.
-  const statusInSlot = timeInStatusSlot || props.layout.hidden.some((token) => token.id === "time");
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading project icon, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
@@ -2029,14 +2035,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
-                // Lines titles up with the folder name, past its chevron and icon.
-                outline
-                  ? props.projectFolder
-                    ? "ps-3"
-                    : "ps-9"
-                  : props.projectFolder
-                    ? "ps-2"
-                    : inFolder && "ps-9",
+                outline ? "ps-3" : props.projectFolder ? "ps-2" : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2067,11 +2066,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {props.projectFolder ? (
-              priorityMark
-            ) : outline ? (
-              <span className="absolute start-2 top-1/2 flex -translate-y-1/2">{priorityMark}</span>
-            ) : null}
             {draftIndicator}
             {title}
             {props.projectFolder ? (
@@ -2127,16 +2121,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
-                  ) : props.projectFolder ? (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-secondary-label">
-                      {providerIcon}
-                      {activityTime}
+                  ) : priorityMark ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5">
+                      {props.projectFolder ? providerIcon : null}
+                      {priorityMark}
                     </span>
-                  ) : outline ? (
-                    <span className="text-xs">{activityTime}</span>
                   ) : (inFolder || isWokeStatus) && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
-                    // Outline rows keep the room for the title and show the icon alone.
                     <span
                       className={cn(
                         "inline-flex items-center gap-1 text-xs font-medium",
@@ -2144,9 +2135,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       )}
                     >
                       <TopStatusIcon icon={topStatus.icon} />
-                      {outline ? null : topStatus.label}
+                      {topStatus.label}
                     </span>
-                  ) : outline ? null : (
+                  ) : priorityPin ? null : (
                     <span className="text-xs">
                       <RelativeTimeLabel
                         timestamp={
@@ -2316,7 +2307,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <div
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
-            "ps-9",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
           data-two-line-title-first={twoLineTitleFirst || undefined}
@@ -2327,7 +2317,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               titleWraps && titleLine === "top" ? "h-10 items-start" : "h-5 items-center",
             )}
           >
-            <span className="absolute start-2 top-1/2 flex -translate-y-1/2">{priorityMark}</span>
             {/* Clipped, so a crowded line cannot push the status slot and its hover controls out of
                 the card. */}
             <div
@@ -2369,11 +2358,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
                   )}
                 >
-                  {statusInSlot && statusNode !== null ? (
-                    statusNode
-                  ) : timeInStatusSlot && !priorityPin ? (
-                    <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
-                  ) : null}
+                  {pendingSync ? <PendingSyncLabel /> : priorityMark}
                 </span>
                 {hasStatusSlotControls ? (
                   <span

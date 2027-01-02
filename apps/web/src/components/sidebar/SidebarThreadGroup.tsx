@@ -4,6 +4,7 @@ import { groupColorKey } from "../../localCustomColors";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  threadGroupIcons,
   threadGroupPinnable,
   threadGroupPullRequestCount,
   threadGroups,
@@ -158,11 +159,7 @@ function sidebarOutlines(
   const result = new Map<string, Outline>();
   const settledGroups = threadGroups(settledThreads);
   // A group's icon lives on its members; the first that has one shows in every section.
-  const groupIcons = new Map<string, NonNullable<ThreadGroup["icon"]>>();
-  for (const thread of loadedThreads) {
-    if (thread.group?.icon && !groupIcons.has(thread.group.id))
-      groupIcons.set(thread.group.id, thread.group.icon);
-  }
+  const groupIcons = threadGroupIcons(loadedThreads);
   for (const [section, threads] of sections) {
     for (const [groupId, members] of threadGroups(threads)) {
       const keys = members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)));
@@ -211,7 +208,7 @@ function sidebarOutlines(
       }
     }
   }
-  return result;
+  return { outlines: result, groupIcons };
 }
 
 const COLLAPSED_GROUPS_KEY = "t3code:sidebar:collapsed-groups";
@@ -250,7 +247,7 @@ export function useSidebarOutlines(input: {
         : [...ids, key].slice(-MAX_COLLAPSED_GROUPS),
     );
   };
-  const outlines = sidebarOutlines(
+  const { outlines, groupIcons } = sidebarOutlines(
     input.sections,
     new Set(stored),
     routeKey,
@@ -259,6 +256,7 @@ export function useSidebarOutlines(input: {
     input.branches,
   );
   return {
+    groupIcons,
     /** By thread key. */
     outlines,
     /** By heading row id. */

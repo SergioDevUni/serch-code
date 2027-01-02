@@ -14,17 +14,17 @@ describe("decodePreferences", () => {
     expect(decodePreferences(undefined)).toMatchObject({
       theme: "dark",
       darkThemeId: "serch-horizon-planet",
-      serchPrioritySidebar: false,
+      serchPrioritySidebar: true,
     });
     expect(
       decodePreferences('{"collapsedPrioritySections":["working","working","invalid",null]}')
         .collapsedPrioritySections,
     ).toEqual(["working"]);
-    expect(decodePreferences('{"serchPrioritySidebar":"true"}').serchPrioritySidebar).toBe(false);
+    expect(decodePreferences('{"serchPrioritySidebar":"true"}').serchPrioritySidebar).toBe(true);
     expect(
-      decodePreferences(encodePreferences({ ...DEFAULT_PREFERENCES, serchPrioritySidebar: true }))
+      decodePreferences(encodePreferences({ ...DEFAULT_PREFERENCES, serchPrioritySidebar: false }))
         .serchPrioritySidebar,
-    ).toBe(true);
+    ).toBe(false);
     expect(DEFAULT_PREFERENCES.streamingHapticsEnabled).toBe(false);
     expect(DEFAULT_PREFERENCES.resizeImageAttachments).toBe(true);
     expect(decodePreferences(undefined)).toEqual(DEFAULT_PREFERENCES);

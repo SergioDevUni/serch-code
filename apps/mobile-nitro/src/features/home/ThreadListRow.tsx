@@ -39,6 +39,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import {
   threadGroupRowLayout,
+  threadGroupSummaries,
   type ThreadGroupRow,
 } from "@t3tools/client-runtime/state/thread-groups";
 import type { ThreadListProvider } from "@t3tools/client-runtime/state/thread-list-environments";
@@ -522,7 +523,6 @@ const STATUS_BY_STATUS: Partial<Record<ThreadListStatus, StatusEntry>> = {
   waiting: {
     label: msg({ context: "thread status" })`Waiting`,
     icon: "circle.dashed.inset.filled",
-    priorityIcon: "clock",
     color: (theme) => theme.muted,
   },
   failed: {
@@ -870,7 +870,9 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
       ? m(card.entry.label)
       : context.priorityLabel;
   const statusColor =
-    tone.status ?? (card.showsWoke ? theme.working : (card.entry?.color(theme) ?? tone.time));
+    priority && card.status === "input"
+      ? theme.warningForeground
+      : (tone.status ?? (card.showsWoke ? theme.working : (card.entry?.color(theme) ?? tone.time)));
   const statusIcon = card.showsWoke
     ? priority
       ? "alarm"
@@ -1726,6 +1728,12 @@ function ThreadListRowView(props: ThreadRowData) {
     (token) => token.id === "projectIcon",
   );
   const grouped = outline !== undefined;
+  const { workingGroupColor } = item.item;
+  const projectIcon = project?.projectIcon;
+  const workingTint =
+    workingGroupColor === undefined
+      ? undefined
+      : (workingGroupColor ?? (projectIcon?.kind !== "emoji" ? projectIcon?.color : undefined));
   const replacesProjectIcon =
     selectionMode &&
     !grouped &&
@@ -1949,6 +1957,9 @@ function ThreadListRowView(props: ThreadRowData) {
           sidebarPane={sidebarPane}
           theme={theme}
         />
+      ) : null}
+      {workingTint ? (
+        <ThreadGroupTint color={workingTint} heading end inset={sidebarPane ? 0 : 8} />
       ) : null}
       {grouped &&
       item.item.priorityAttention &&
@@ -2177,6 +2188,21 @@ function threadRowMenu(input: {
   const groupMenuItems: RowMenuAction[] = (() => {
     if (!input.canGroupThreads) return [];
     const joinable = input.threadGroups.filter((group) => group.id !== thread.group?.id);
+    const summaries = joinable.length
+      ? threadGroupSummaries(
+          appAtomRegistry.get(environmentThreadShells.navigationThreadShellsAtom),
+        )
+      : null;
+    const destinations = joinable.map((group) => {
+      const summary = summaries?.get(group.id);
+      return {
+        id: `group:join:${group.id}`,
+        title: group.name,
+        ...(summary
+          ? { subtitle: [summary.count, summary.latestTitle].filter(Boolean).join(" · ") }
+          : {}),
+      };
+    });
     const grouped = thread.group != null;
     if (grouped && Platform.OS === "ios") {
       return [
@@ -2185,7 +2211,7 @@ function threadRowMenu(input: {
           title: m(msg({ context: "submenu, a thread's group actions" })`Group`),
           image: "list.bullet.indent",
           subactions: [
-            ...joinable.map((group) => ({ id: `group:join:${group.id}`, title: group.name })),
+            ...destinations,
             { id: "group:new", title: m(msg("New group…")), image: "plus" },
             { id: "group:remove", title: m(msg("Remove from group")), image: "minus" },
           ],
@@ -2203,7 +2229,7 @@ function threadRowMenu(input: {
             title,
             image: "list.bullet.indent",
             subactions: [
-              ...joinable.map((group) => ({ id: `group:join:${group.id}`, title: group.name })),
+              ...destinations,
               { id: "group:new", title: m(msg("New group…")), image: "plus" },
             ],
           },

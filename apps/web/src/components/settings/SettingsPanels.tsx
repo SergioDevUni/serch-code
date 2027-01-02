@@ -1,3 +1,4 @@
+import { useSerchChat } from "~/hooks/useSerchChat";
 import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -935,6 +936,7 @@ export function GeneralSettingsPanel() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const [serchChat] = useSerchChat();
   const [priority, setPriority] = usePrioritySidebar();
   const [folders, setFolders] = useSidebarProjectFolders();
   const [above, setAbove] = useSidebarPriorityAboveFolders();
@@ -1086,11 +1088,15 @@ export function GeneralSettingsPanel() {
           {...setting("priority-sidebar")}
           className="[--primary:var(--info-foreground)]"
           devicePreference
-          description={gt`Replaces project folders and the Working section on this device.`}
+          description={
+            serchChat
+              ? gt`Show Needs you, Working and Groups first on this device.`
+              : gt`Turn on Serch chat and sidebar in Labs to use this setting.`
+          }
           control={
             <Switch
               checked={priority}
-              disabled={folders && !priority}
+              disabled={!serchChat || (folders && !priority)}
               onCheckedChange={setPriority}
               aria-label={gt`Priority sidebar`}
             />

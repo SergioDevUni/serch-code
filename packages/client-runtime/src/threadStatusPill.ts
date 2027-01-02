@@ -11,9 +11,10 @@ const priority = {
   blocked: 2,
   error: 3,
   warning: 4,
-  background: 5,
-  activity: 6,
-  completion: 7,
+  notice: 5,
+  background: 6,
+  activity: 7,
+  completion: 8,
 } as const;
 
 export type ThreadStatusKind = keyof typeof priority;
@@ -25,6 +26,6 @@ export function selectThreadStatusPill<T extends { readonly kind: ThreadStatusKi
   const ordered = [...items].sort((a, b) => priority[a.kind] - priority[b.kind]);
   const primary = ordered[0];
   if (!primary) return null;
-  const more = ordered.slice(1).filter((item) => priority[item.kind] >= priority.background);
+  const more = ordered.slice(1).filter((item) => priority[item.kind] >= priority.notice);
   return { primary, more };
 }

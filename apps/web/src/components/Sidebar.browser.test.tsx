@@ -369,6 +369,13 @@ function selectFreshWorkingSection(stack: DisposableStack) {
 }
 
 function selectCardSidebar(stack: DisposableStack, folders = false) {
+  const priority = "serch-code:priority-sidebar";
+  const previousPriority = localStorage.getItem(priority);
+  localStorage.setItem(priority, "false");
+  stack.defer(() => {
+    if (previousPriority === null) localStorage.removeItem(priority);
+    else localStorage.setItem(priority, previousPriority);
+  });
   const key = "serch-code:sidebar-project-folders";
   const previous = localStorage.getItem(key);
   localStorage.setItem(key, String(folders));
@@ -541,7 +548,7 @@ it("prioritizes attention without double-counting the open thread or duplicating
   });
   const key = "serch-code:priority-sidebar";
   const previous = localStorage.getItem(key);
-  localStorage.setItem(key, "true");
+  localStorage.removeItem(key);
   stack.defer(() => {
     if (previous === null) localStorage.removeItem(key);
     else localStorage.setItem(key, previous);
@@ -584,9 +591,9 @@ it("prioritizes attention without double-counting the open thread or duplicating
   await expect.element(screen.getByRole("heading", { name: "Needs you" })).toBeInTheDocument();
   expect([...document.querySelectorAll("li h2")].map((node) => node.textContent)).toEqual([
     "Needs you",
-    "Pinned",
-    "Groups",
     "Working",
+    "Groups",
+    "Pinned",
     "Idle",
   ]);
   expect(badge.textContent).toMatch(/attention 1$/);
@@ -594,7 +601,7 @@ it("prioritizes attention without double-counting the open thread or duplicating
   await expect.element(screen.getByText("Thread 2").first()).toBeInTheDocument();
   const approval = screen.getByText("Thread 0").first().element().closest("[data-sidebar-row]");
   expect(approval?.getAttribute("data-priority-row")).toBe("attention");
-  expect(approval?.getAttribute("data-priority-status")).toBe("approval");
+  expect(approval?.querySelector('[data-priority-icon="approval"]')).not.toBeNull();
   expect(approval?.getAttribute("aria-label")).toContain("Approval");
   expect(
     screen
@@ -615,8 +622,11 @@ it("prioritizes attention without double-counting the open thread or duplicating
     )!;
   await userEvent.click(groupToggle());
   await expect.element(groupToggle()).toHaveAttribute("aria-expanded", "false");
-  expect(groupToggle().textContent).toContain("Approval");
-  expect(groupToggle().querySelector('[data-priority-icon="approval"]')).not.toBeNull();
+  expect(groupToggle().textContent).not.toContain("Approval");
+  expect(approval?.isConnected).toBe(true);
+  expect(
+    document.querySelector('[data-priority-row="attention"] [data-priority-icon="input"]'),
+  ).not.toBeNull();
   await userEvent.click(groupToggle());
   await needs.click();
   await expect.element(needs).toHaveAttribute("aria-expanded", "false");
@@ -1356,6 +1366,8 @@ describe("sidebar settled placement", () => {
 
   // regression: #61399 Settled rows drew the project icon after the layout hid it
   it("hides the project icon on a settled row when the layout hides it", async () => {
+    using layout = new DisposableStack();
+    selectCardSidebar(layout);
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
@@ -1782,22 +1794,14 @@ describe("sidebar thread card layout", () => {
         expect(inlineTime, `${state}: time outside the status slot`).toBeNull();
       }
       if (state === "working") {
-        // The status takes the time's place: on its line, or the top line when the time is hidden.
-        const timeLine =
-          (["middle", "bottom"] as const).find(
-            (line) =>
-              line in layout && (layout as Record<string, string[]>)[line]!.includes("time"),
-          ) ?? "top";
-        const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
-        let working: Node | null = null;
-        while (working === null && walker.nextNode()) {
-          if (walker.currentNode.textContent === "Working") working = walker.currentNode;
-        }
-        const lines = [...card.children];
-        const statusLine = lines.findIndex((line) => line.contains(working));
-        expect(statusLine, "working: line holding the status").toBe(
-          timeLine === "top" ? 0 : timeLine === "bottom" ? lines.length - 1 : 1,
-        );
+        const marks = card.querySelectorAll('[data-priority-icon="working"]');
+        expect(marks).toHaveLength(1);
+        const mark = marks[0]!;
+        expect(mark.getAttribute("aria-label")).toBe("Working");
+        expect(card.firstElementChild?.contains(mark)).toBe(true);
+        expect(
+          card.getBoundingClientRect().right - mark.getBoundingClientRect().right,
+        ).toBeLessThan(24 * scale);
       }
       // The environment shows wherever the layout places it, as on main, even with one machine.
       const resolved = resolveSidebarRowLayout(layout);
@@ -1821,6 +1825,7 @@ describe("sidebar thread card layout", () => {
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
     selectStandardTheme(stack);
+    selectCardSidebar(stack);
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
@@ -1990,6 +1995,8 @@ describe("sidebar thread group collapse", () => {
 describe("sidebar thread group rows", () => {
   // regression: #62559 grouped rows drew the project icon after the layout hid it
   it("hides the project icon on a grouped row when the layout hides it", async () => {
+    using layout = new DisposableStack();
+    selectCardSidebar(layout);
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
@@ -2057,6 +2064,8 @@ describe("sidebar thread hover card", () => {
 describe("sidebar thread project name", () => {
   // regression: #57096 a thread in a repository's subfolder project showed the repository's name
   it("names a subfolder project, not its repository group, on the thread row", async () => {
+    using layout = new DisposableStack();
+    selectCardSidebar(layout);
     const repositoryIdentity = {
       canonicalKey: "github.com/example-org/demo-repo",
       locator: {

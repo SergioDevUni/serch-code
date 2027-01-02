@@ -23,6 +23,7 @@ import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
+import { useSerchChat } from "~/hooks/useSerchChat";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   ComposerEffortColumn,
@@ -149,6 +150,7 @@ export function ComposerControlsBar(props: {
   });
   const controlSize = composerControlsCollapsed ? "xs" : "sm";
   const gt = useGT();
+  const [serchChat] = useSerchChat();
   const m = useMessages();
   const applyThreadModelPick = useApplyThreadModelPick();
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
@@ -276,7 +278,8 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
-      {selectedProvider === "antigravity" &&
+      {serchChat &&
+      selectedProvider === "antigravity" &&
       selectedModel === ANTIGRAVITY_ORCHESTRATOR &&
       traitsInput &&
       !multipleModelSelections?.length ? (

@@ -11,6 +11,7 @@ import {
   visibleThreadPullRequests,
 } from "../threadPullRequests.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
+import { resolveThreadActivityTimestampMs } from "./threadSort.ts";
 import type { ThreadListSection } from "./threadList.ts";
 
 type Grouped = { readonly group?: ThreadGroup | null | undefined };
@@ -32,6 +33,17 @@ export function threadGroups<T extends Grouped>(threads: readonly T[]) {
     else groups.set(thread.group.id, [thread]);
   }
   return groups;
+}
+
+export function threadGroupSummaries(threads: readonly EnvironmentThreadShell[]) {
+  const summaries = new Map<string, { count: number; latestTitle: string }>();
+  for (const [id, members] of threadGroups(threads)) {
+    const latest = members.reduce((a, b) =>
+      resolveThreadActivityTimestampMs(a) >= resolveThreadActivityTimestampMs(b) ? a : b,
+    );
+    summaries.set(id, { count: members.length, latestTitle: latest.title });
+  }
+  return summaries;
 }
 
 // Each block takes its highest member's position in the shelf order. With `groupsFirst`, the

@@ -30,9 +30,7 @@ const contextChipVariants = cva(
         thread: "[--context-chip-accent:var(--context-chip-thread)]",
         environment: "[--context-chip-accent:var(--context-chip-environment)]",
         citation: "[--context-chip-accent:var(--context-chip-citation)]",
-        // PDF red reads as the invalid state, so only the icon carries it.
-        "doc-pdf":
-          "[--context-chip-accent:var(--context-chip-doc-pdf)] [--context-chip-ink:var(--context-chip-message-ink,currentColor)] [--document-icon-stroke:var(--context-chip-message-ink,var(--context-chip-accent))]",
+        "doc-pdf": "[--context-chip-accent:var(--context-chip-doc-pdf)]",
         "doc-word": "[--context-chip-accent:var(--context-chip-doc-word)]",
         "doc-spreadsheet": "[--context-chip-accent:var(--context-chip-doc-spreadsheet)]",
         "doc-slides": "[--context-chip-accent:var(--context-chip-doc-slides)]",
@@ -61,7 +59,13 @@ interface ContextChipProps extends useRender.ComponentProps<"span"> {
 
 function ContextChip({ className, kind, state, shape, render, ...props }: ContextChipProps) {
   const defaultProps = {
-    className: cn(contextChipVariants({ kind, state, shape }), className),
+    className: cn(
+      contextChipVariants({ kind, state, shape }),
+      kind?.startsWith("doc-") &&
+        !state &&
+        "[--context-chip-ink:var(--context-chip-message-ink,var(--context-chip-file))] [--document-icon-stroke:var(--context-chip-message-ink,var(--context-chip-accent))]",
+      className,
+    ),
     "data-slot": "context-chip",
     "data-state": state,
   };

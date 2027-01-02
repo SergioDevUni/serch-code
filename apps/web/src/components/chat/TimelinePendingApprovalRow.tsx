@@ -5,17 +5,15 @@ import {
   PUSH_HOOKS_APPROVAL_QUESTION,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { msg, T, useMessages, type Msg } from "gt-react";
-import { ShieldIcon } from "lucide-react";
+import { ChevronDownIcon, ShieldIcon } from "lucide-react";
 import { memo, use, useState, type ReactNode } from "react";
 import { type PendingApproval } from "../../session-logic";
-import { InlineButton } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ApprovalText } from "./ApprovalText";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { PushHooksApprovalDetails } from "./PushHooksApprovalDetails";
-import { ChevronDownIcon } from "lucide-react";
-import { Button } from "../ui/button";
-import { RequestSurface } from "./ThreadStatusPill";
+import { RequestPill, RequestSurface, requestPanelClass } from "./ThreadStatusPill";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineRowContext";
 
 const APPROVAL_PRESENTATION = {
@@ -78,9 +76,10 @@ export function PendingApprovalCard({
       data-v2-item-type="approval_request"
       className={
         dock
-          ? "flex min-w-0 flex-col gap-2.5 px-3 pb-3 text-xs"
+          ? `${requestPanelClass} flex flex-col gap-2 px-3.75 py-2.5 text-xs`
           : "my-1.5 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3 text-xs"
       }
+      data-status-surface={dock ? "panel" : undefined}
     >
       {!dock || approval.fullAccessOverride ? (
         <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
@@ -119,7 +118,7 @@ export function PendingApprovalCard({
       <div
         className={
           dock
-            ? "flex min-w-0 flex-col gap-2 px-1 py-1"
+            ? "flex min-w-0 flex-col gap-2"
             : "flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background px-2.5 py-2"
         }
       >
@@ -167,12 +166,12 @@ export function PendingApprovalCard({
   if (!dock) return body;
   return (
     <RequestSurface expanded={expanded} onCollapse={() => setExpanded(false)}>
-      <div className="flex h-7.5 min-w-0 items-center gap-1 px-1">
+      <RequestPill>
         <Button
           type="button"
           data-request-toggle=""
           variant="ghost"
-          size="xs"
+          size="xs-pill"
           className="min-w-0 flex-1 justify-start"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
@@ -185,7 +184,7 @@ export function PendingApprovalCard({
           <ChevronDownIcon aria-hidden className={expanded ? "ms-auto rotate-180" : "ms-auto"} />
         </Button>
         {more}
-      </div>
+      </RequestPill>
       {expanded ? body : null}
     </RequestSurface>
   );

@@ -13,6 +13,7 @@ import { cn } from "~/lib/utils";
 import { T, useGT, useMessages } from "gt-react";
 
 interface ThreadNowDisclosureState {
+  readonly inPill: boolean;
   readonly open: boolean;
   readonly setOpen: (open: boolean) => void;
   readonly panelId: string;
@@ -24,7 +25,9 @@ export function useThreadNowDisclosure(): ThreadNowDisclosureState {
   const ctx = use(ThreadNowDisclosureContext);
   const [fallbackOpen, setFallbackOpen] = useState(false);
   const fallbackPanelId = useId();
-  return ctx ?? { open: fallbackOpen, setOpen: setFallbackOpen, panelId: fallbackPanelId };
+  return (
+    ctx ?? { open: fallbackOpen, setOpen: setFallbackOpen, panelId: fallbackPanelId, inPill: false }
+  );
 }
 
 /** A line of thread state for the end of the timeline. */
@@ -99,7 +102,7 @@ function ThreadNowLine({
   const [open, setOpen] = useState(false);
   const panelId = useId();
   return (
-    <ThreadNowDisclosureContext value={{ open, setOpen, panelId }}>
+    <ThreadNowDisclosureContext value={{ open, setOpen, panelId, inPill: false }}>
       <div className="mx-auto w-full max-w-(--chat-content-max-width)">
         <div
           className={cn(lineClassName, "items-baseline", open && item.work?.details && "pb-0.5")}

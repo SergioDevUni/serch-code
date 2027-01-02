@@ -107,9 +107,7 @@ test(
     await t3.open({ threadId });
 
     const composer = browser.locator('[data-chat-composer-form="true"]');
-    const question = browser.locator(
-      '[data-chat-composer-form="true"] [data-pending-user-input-toggle]',
-    );
+    const question = browser.locator('[data-chat-composer-stack="true"] [data-pending-user-input]');
     await question.waitFor({ timeout: 60_000 });
     await composer.getByRole("textbox").fill("Here is the screenshot.");
     await pasteWideScreenshot(browser);
